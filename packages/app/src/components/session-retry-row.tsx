@@ -28,12 +28,6 @@ export function SessionRetryRow(props: { status: SessionStatus; show?: boolean; 
     ].join("\n"),
   )
   const recovery = useTurnRecovery({ userMessageID: () => props.userMessageID, details })
-  const modelKey = () => {
-    const model = local.model.current()
-    return model ? { providerID: model.provider.id, modelID: model.id } : undefined
-  }
-  let beforeSwitch: { providerID: string; modelID: string } | undefined
-
   return (
     <SessionRetry
       status={props.status}
@@ -46,24 +40,11 @@ export function SessionRetryRow(props: { status: SessionStatus; show?: boolean; 
           <ModelSelectorPopoverV2
             model={local.model}
             trigger={(triggerProps) => (
-              <ButtonV2
-                {...triggerProps}
-                size="small"
-                variant="outline"
-                onClick={(event: MouseEvent) => {
-                  beforeSwitch = modelKey()
-                  triggerProps.onClick?.(event)
-                }}
-              >
+              <ButtonV2 {...triggerProps} size="small" variant="outline">
                 {language.t("ops.settings.recovery.switchModel")}
               </ButtonV2>
             )}
-            onClose={() => {
-              const after = modelKey()
-              if (!after) return
-              if (beforeSwitch?.providerID === after.providerID && beforeSwitch.modelID === after.modelID) return
-              void recovery.retry(after)
-            }}
+            onSelect={(model) => void recovery.retry(model)}
           />
           <ButtonV2 size="small" variant="ghost-muted" onClick={() => void recovery.copy()}>
             {language.t("ops.settings.recovery.copy")}

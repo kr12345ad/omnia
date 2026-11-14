@@ -6,13 +6,23 @@ import { LoaderV2 } from "@opencode-ai/ui/v2/loader-v2"
 import { useLanguage } from "@/context/language"
 
 interface ImportSource {
+  readonly id: string
   readonly kind: "opencode" | "codex" | "claude" | "chatgpt"
+  readonly format:
+    | "opencode-sqlite"
+    | "opencode-json-storage"
+    | "opencode-json-session"
+    | "codex-rollout"
+    | "claude-transcript"
+    | "chatgpt-export"
   readonly path: string
   readonly bytes: number
   readonly sessions: number
   readonly messages: number
   readonly oldest: number | null
   readonly newest: number | null
+  readonly items: { id: string; sessionId: string; title: string; created: number | null; updated: number | null; messages: number }[]
+  readonly notes: string[]
 }
 
 interface ImportReport {
@@ -20,6 +30,7 @@ interface ImportReport {
   readonly importedMessages: number
   readonly importedParts: number
   readonly skippedSessions: number
+  readonly skippedParts: number
   readonly errors: string[]
 }
 
@@ -102,7 +113,7 @@ function ImportStep(props: { onBack: () => void; onNext: () => void }) {
 
   const [sources] = createResource(async (): Promise<ImportSource[]> => {
     const detected = await window.api?.importSourcesDetect?.()
-    return Array.isArray(detected) ? detected : []
+    return detected?.sources ?? []
   })
 
   const toggle = (path: string) => {
@@ -122,7 +133,14 @@ function ImportStep(props: { onBack: () => void; onNext: () => void }) {
     try {
       const done: ImportReport[] = []
       for (const source of chosen) {
-        done.push(await window.api!.importSessionsRun!({ kind: source.kind, path: source.path }))
+        done.push(
+          await window.api!.importSessionsRun!({
+            kind: source.kind,
+            path: source.path,
+            format: source.format,
+            sessionIds: source.items.map((item) => item.id),
+          }),
+        )
       }
       setReports(done)
       // Anything already mounted behind the wizard is reading a cached session

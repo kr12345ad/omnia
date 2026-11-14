@@ -84,7 +84,6 @@
     color-mix(in srgb, var(--v2-background-bg-deep) 88%, var(--v2-background-bg-layer-01)),
     var(--v2-background-bg-deep)
   );
-  box-shadow: inset 0 -0.5px 0 var(--v2-border-border-muted);
 }
 
 [data-slot="titlebar-v2"] [data-component="session-header-v2-actions"] {

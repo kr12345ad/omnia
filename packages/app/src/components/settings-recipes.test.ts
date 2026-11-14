@@ -11,6 +11,12 @@ describe("settings recipes ownership", () => {
     expect(file).toMatch(/\buseServerSync\s*\(/)
   })
 
+  test("does not expose manual recipe creation", async () => {
+    const file = await source(new URL("./settings-recipes.tsx", import.meta.url))
+    expect(file).not.toContain("createFromSession")
+    expect(file).not.toContain("ops.recipes.create")
+  })
+
   test("general settings do not mount the recipes tab", async () => {
     const file = await source(new URL("./settings-v2/general.tsx", import.meta.url))
     expect(file).not.toContain("SettingsRecipes")

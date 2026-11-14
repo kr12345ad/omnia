@@ -1692,13 +1692,6 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
           </div>
         </div>
       </DockShellForm>
-      <Show when={working() || !blank()}>
-        <div class="px-3 pb-1 text-11-regular text-text-weak" data-slot="composer-intent-hint">
-          {language.t(
-            props.shouldQueue?.() ? "ops.attention.composer.hintQueue" : "ops.attention.composer.hintSend",
-          )}
-        </div>
-      </Show>
       <Show when={store.mode === "normal" || store.mode === "shell"}>
         <DockTray attach="top">
           <div class="px-1.75 pt-5.5 pb-2 flex items-center gap-2 min-w-0">

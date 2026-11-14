@@ -127,11 +127,6 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
         }
       />
       <ComposerOpsIndicator />
-      <Show when={props.controller.intentHint()}>
-        {(hint) => (
-          <div class="px-2 text-[10px] font-[440] leading-4 tracking-[-0.04px] text-v2-text-text-faint">{hint()}</div>
-        )}
-      </Show>
     </div>
   )
 }
@@ -491,13 +486,7 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
     setIntent(next)
     void submission.handleSubmit(new Event("submit")).finally(() => setIntent(undefined))
   }
-  const intentHint = () => {
-    if (!working() && !controller.canSubmit()) return undefined
-    return language.t(
-      props.shouldQueue?.() ? "ops.attention.composer.hintQueue" : "ops.attention.composer.hintSend",
-    )
-  }
-  Object.assign(controller, { handleComposerKeyDown, intentHint })
+  Object.assign(controller, { handleComposerKeyDown })
 
   command.register("prompt-input", () => [
     {

@@ -4,7 +4,7 @@ import { useLanguage } from "@/context/language"
 import { useLocal } from "@/context/local"
 import { usePermission } from "@/context/permission"
 import { usePlatform } from "@/context/platform"
-import { useSDK } from "@/context/sdk"
+import { useSDK, type DirectorySDK } from "@/context/sdk"
 import { useSettings } from "@/context/settings"
 import { useSync } from "@/context/sync"
 import { showToast } from "@/utils/toast"
@@ -13,15 +13,26 @@ import {
   projectBasename,
   sessionRecipeEvidence,
   useRecipes,
+  type Recipe,
+  type RecipeInput,
   type RecipeLayout,
 } from "./recipes"
-import { useOpsSettings } from "./ops-settings"
+import {
+  buildRecipeRefinePrompt,
+  extractRecipeProfile,
+  isRecipeRefineSession,
+  mergeRecipeRefinement,
+  RECIPE_REFINE_SYSTEM,
+  RECIPE_REFINE_TIMEOUT_MS,
+  shouldRefineRecipe,
+  type RecipeRefineEvidence,
+} from "./recipe-refine"
+import { isLocalProvider, useOpsSettings } from "./ops-settings"
 import { sessionRecipeBinding } from "./session-recipes"
 
-// A deterministic recipe is captured after this many user prompts. Twelve is
-// long enough to show a working pattern and short enough that the pattern is
-// still recognizable when the recipe appears in Settings.
-export const AUTO_RECIPE_TURNS = 12
+// A deterministic recipe is captured after this many user prompts. Six is
+// enough to show a working pattern while the session is still recognizable.
+export const AUTO_RECIPE_TURNS = 6
 
 const CAPTURED_KEY = "omnia.recipes.auto.v1"
 const MAX_CAPTURED = 400
@@ -64,10 +75,11 @@ const inFlight = new Set<string>()
 
 /**
  * Watches the open session and, once it has enough turns to show how the user
- * actually works, saves a recipe locally. It captures configuration plus a
- * deterministic working-style profile: prompt shape, approval habits, tests,
- * terminal use, conventions evidenced by files, and the attachment context.
- * Nothing is sent anywhere, and a session that already uses a recipe is skipped.
+ * actually works, saves a deterministic recipe locally. Configuration and a
+ * working-style profile are derived from real evidence immediately; then a
+ * compact evidence summary is sent to the session's model to refine the profile.
+ * The deterministic recipe stays if refinement is unavailable or fails, and a
+ * session that already uses a recipe is skipped.
  */
 export function SessionRecipesAuto() {
   const params = useParams<{ id?: string }>()
@@ -127,6 +139,7 @@ export function SessionRecipesAuto() {
     const id = sessionID()
     const project = directory()
     if (!id || !project) return
+    if (isRecipeRefineSession(session()?.metadata)) return
     if (!ops.state.autoRecipes) return
     if (userTurns() < AUTO_RECIPE_TURNS) return
     if (wasCaptured(id) || inFlight.has(id)) return
@@ -151,6 +164,7 @@ export function SessionRecipesAuto() {
     const agent = local.agent.current()?.name
     const model = local.model.current()
     const variant = local.model.variant.current() ?? null
+    const modelIsLocal = model ? isLocalProvider(model.provider) : false
     const autoApprove = permission.isAutoAccepting(id, project)
     const projectName = projectBasename(project)
     const sessionTitle = session()?.title
@@ -183,7 +197,7 @@ export function SessionRecipesAuto() {
           mode: recipeMode,
           projectName,
         })
-        recipes.create({
+        const recipe = recipes.create({
           name,
           project: { directory: project },
           mode: recipeMode,
@@ -214,6 +228,29 @@ export function SessionRecipesAuto() {
           title: language.t("ops.recipes.auto.created"),
           description: name,
         })
+        void refineRecipeInBackground({
+          client: directorySDK.client,
+          directory: project,
+          recipe,
+          evidence: {
+            prompts: evidence.prompts,
+            commands: evidence.commands,
+            changedFiles: evidence.changedFiles,
+            conventions: profile.conventions ?? [],
+            agent,
+            model: recipe.model,
+            mode: recipeMode,
+            layout: recipeLayout,
+            autoApprove,
+            scopes,
+            projectName,
+            sessionTitle,
+          },
+          localOnly: ops.state.localOnly,
+          modelIsLocal,
+          current: () => recipes.get(recipe.id),
+          update: (recipeID, patch) => recipes.update(recipeID, patch),
+        })
       } finally {
         inFlight.delete(id)
       }
@@ -221,4 +258,74 @@ export function SessionRecipesAuto() {
   })
 
   return null
+}
+
+async function refineRecipeInBackground(input: {
+  client: DirectorySDK["client"]
+  directory: string
+  recipe: Recipe
+  evidence: RecipeRefineEvidence
+  localOnly: boolean
+  modelIsLocal: boolean
+  current: () => Recipe | undefined
+  update: (id: string, patch: Partial<RecipeInput>) => void
+}) {
+  const model = input.recipe.model
+  if (!model) return
+  if (!shouldRefineRecipe({ localOnly: input.localOnly, model, isLocal: () => input.modelIsLocal })) return
+
+  let temporaryID: string | undefined
+  try {
+    const created = await input.client.session.create({
+      directory: input.directory,
+      title: "Recipe refinement",
+      metadata: { omnia: { recipeRefine: true } },
+    })
+    temporaryID = created.data?.id
+    if (!temporaryID) return
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), RECIPE_REFINE_TIMEOUT_MS)
+    })
+    const request = input.client.session
+      .prompt({
+        sessionID: temporaryID,
+        model: { providerID: model.providerID, modelID: model.modelID },
+        variant: model.variant ?? undefined,
+        system: RECIPE_REFINE_SYSTEM,
+        parts: [{ type: "text", text: buildRecipeRefinePrompt(input.evidence) }],
+      })
+      .catch(() => undefined)
+    const result = await Promise.race([request, timeout]).finally(() => {
+      if (timer !== undefined) clearTimeout(timer)
+    })
+    const text = (result?.data?.parts ?? [])
+      .flatMap((part) => (part.type === "text" && !part.synthetic && !part.ignored ? [part.text] : []))
+      .join("\n")
+    if (!text) return
+    const refined = extractRecipeProfile(text)
+    const current = input.current()
+    if (!current) return
+    const patch = mergeRecipeRefinement(current, refined)
+    if (patch) {
+      input.update(current.id, {
+        ...patch,
+        attachment: {
+          ...current.attachment,
+          refinedAt: Date.now(),
+          refinedBy: `${model.providerID}/${model.modelID}`,
+        },
+      })
+    }
+  } catch {
+    // Refinement is best-effort; the deterministic recipe remains the fallback.
+  } finally {
+    const sessionID = temporaryID
+    if (sessionID) {
+      await input.client.session
+        .delete({ sessionID })
+        .catch(() => input.client.session.update({ sessionID, time: { archived: Date.now() } }).catch(() => undefined))
+    }
+  }
 }

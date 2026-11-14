@@ -9,11 +9,13 @@ import {
   importClaudeFile,
   importCodexFile,
   importOpencodeDb,
+  importOpencodeJson,
   mintId,
   parseChatGptConversations,
   parseClaudeTranscript,
   parseCodexRollout,
   readLedger,
+  scanImportSources,
 } from "./session-import"
 
 const roots: string[] = []
@@ -322,16 +324,24 @@ describe("importCodexFile", () => {
     expect(report.importedSessions).toBe(1)
     expect(report.importedMessages).toBe(4)
     expect(report.errors).toHaveLength(0)
+    expect(report.sessions).toHaveLength(1)
+    expect(report.sessions[0]).toMatchObject({ directory: "/work/codex" })
+    expect(report.sessions[0].title).toContain("Fix the login bug")
     const check = new DatabaseSync(dest)
     try {
-      const session = check.prepare("SELECT id, title, directory FROM session").get() as {
+      const session = check.prepare("SELECT id, title, directory, time_created, time_updated FROM session").get() as {
         id: string
         title: string
         directory: string
+        time_created: number
+        time_updated: number
       }
       expect(session.id.startsWith("ses_")).toBe(true)
       expect(session.title).toContain("Fix the login bug")
       expect(session.directory).toBe("/work/codex")
+      expect(session.time_created).toBe(1789000002000)
+      expect(session.time_updated).toBe(1789000006000)
+      expect(report.sessions[0].id).toBe(session.id)
       const messages = check.prepare("SELECT id, data FROM message ORDER BY time_created").all() as { id: string; data: string }[]
       expect(messages).toHaveLength(4)
       expect(JSON.parse(messages[0].data)).toMatchObject({
@@ -376,6 +386,120 @@ describe("importCodexFile", () => {
     const rerun = await importCodexFile(dest, file, userData)
     expect(rerun.skippedSessions).toBe(1)
     expect(rerun.importedSessions).toBe(0)
+    expect(rerun.sessions).toEqual([{ id: report.sessions[0].id, directory: "/work/codex", title: report.sessions[0].title }])
+  })
+
+  test("extracts the human line after a Codex context block", async () => {
+    const directory = root()
+    const file = join(directory, "rollout-context.jsonl")
+    writeFileSync(
+      file,
+      [
+        JSON.stringify({ type: "session_meta", timestamp: 1789000000000, payload: { id: "codex-context" } }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: 1789000001000,
+          payload: {
+            type: "message",
+            role: "user",
+            content: "<workstation-context>\n\n</workstation-context>\nhi",
+          },
+        }),
+      ].join("\n"),
+    )
+    const scan = await scanImportSources({ roots: [directory] })
+    const source = scan.sources.find((candidate) => candidate.format === "codex-rollout")
+    expect(source?.items[0].title).toBe("hi")
+  })
+
+  test("repairs a previously imported Codex meta title on the next import", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const file = join(directory, "rollout-2026-11-13T16-34-57-repair.jsonl")
+    writeFileSync(
+      file,
+      [
+        JSON.stringify({ type: "session_meta", timestamp: 1789000000000, payload: { id: "codex-repair", cwd: "/work/repair" } }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: 1789000001000,
+          payload: { type: "message", role: "user", content: "Repair the title" },
+        }),
+      ].join("\n"),
+    )
+    const db = new DatabaseSync(dest)
+    try {
+      db.prepare(
+        "INSERT INTO session (id, title, directory, time_created, time_updated) VALUES (?, ?, ?, ?, ?)",
+      ).run("ses_existing", 'Current selected model ID: "gpt-6-luna"', "/work/repair", 1789000001000, 1789000001000)
+    } finally {
+      db.close()
+    }
+    writeFileSync(
+      join(userData, "session-import.json"),
+      JSON.stringify({
+        version: 1,
+        opencode: {},
+        codex: { [file]: { sessionId: "ses_existing", importedAt: 1, messages: 1 } },
+        claude: {},
+        chatgpt: {},
+      }),
+    )
+    const report = await importCodexFile(dest, file, userData)
+    expect(report.skippedSessions).toBe(1)
+    expect(report.sessions).toEqual([
+      { id: "ses_existing", directory: "/work/repair", title: "Repair the title" },
+    ])
+    const check = new DatabaseSync(dest)
+    try {
+      expect(check.prepare("SELECT title FROM session WHERE id = 'ses_existing'").get()?.title).toBe("Repair the title")
+    } finally {
+      check.close()
+    }
+  })
+
+  test("ignores Codex model-context text when choosing a title", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const file = join(directory, "rollout-2026-11-13T16-34-57-meta.jsonl")
+    writeFileSync(
+      file,
+      [
+        JSON.stringify({ type: "session_meta", timestamp: 1789000000000, payload: { id: "codex-meta", cwd: "/work/meta" } }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: 1789000001000,
+          payload: { type: "message", role: "user", content: 'Current selected model ID: "gpt-6-luna"' },
+        }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: 1789000002000,
+          payload: { type: "message", role: "user", content: "Add a retry to the uploader" },
+        }),
+        JSON.stringify({
+          type: "response_item",
+          timestamp: 1789000003000,
+          payload: { type: "message", role: "assistant", content: "Done." },
+        }),
+      ].join("\n"),
+    )
+    const scan = await scanImportSources({ roots: [directory] })
+    const source = scan.sources.find((candidate) => candidate.format === "codex-rollout")
+    expect(source?.items[0].title).toBe("Add a retry to the uploader")
+    const report = await importCodexFile(dest, file, userData)
+    expect(report.sessions[0].title).toBe("Add a retry to the uploader")
+    const check = new DatabaseSync(dest)
+    try {
+      expect(check.prepare("SELECT title FROM session").get()?.title).toBe("Add a retry to the uploader")
+    } finally {
+      check.close()
+    }
   })
 })
 
@@ -603,11 +727,558 @@ describe("importChatGptFile", () => {
     expect(rerun.skippedSessions).toBe(1)
     expect(readLedger(userData).chatgpt[file].sessions).toBe(1)
   })
+
+  test("imports only selected conversations and keeps reruns idempotent", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const second = structuredClone(CHATGPT_EXPORT[0])
+    second.conversation_id = "chatgpt-conv-2"
+    second.title = "Second conversation"
+    const file = join(directory, "conversations.json")
+    writeFileSync(join(directory, "map.png"), Buffer.from("hello"))
+    writeFileSync(file, JSON.stringify([...CHATGPT_EXPORT, second]))
+    const report = await importChatGptFile(dest, file, userData, undefined, ["chatgpt-conv-1"])
+    expect(report.importedSessions).toBe(1)
+    const check = new DatabaseSync(dest)
+    try {
+      expect(count(check, "session")).toBe(1)
+      expect(check.prepare("SELECT title FROM session").get()?.title).toBe("Plan the trip")
+    } finally {
+      check.close()
+    }
+    const rerun = await importChatGptFile(dest, file, userData, undefined, ["chatgpt-conv-1"])
+    expect(rerun.importedSessions).toBe(0)
+    expect(rerun.skippedSessions).toBe(1)
+    const after = new DatabaseSync(dest)
+    try {
+      expect(count(after, "session")).toBe(1)
+      expect(count(after, "message")).toBe(2)
+    } finally {
+      after.close()
+    }
+  })
 })
 
 describe("detectImportSources", () => {
   test("returns an empty list when neither store exists", async () => {
     const sources = await detectImportSources(join(root(), "OMNIA.db"))
     expect(Array.isArray(sources)).toBe(true)
+  })
+})
+
+const JSON_TIME = 1_800_000_000_000
+
+function writeJson(path: string, value: unknown): void {
+  mkdirSync(join(path, ".."), { recursive: true })
+  writeFileSync(path, JSON.stringify(value, null, 2))
+}
+
+function jsonSessionInfo(id: string, title: string, created: number) {
+  return {
+    id,
+    slug: id.slice(4).toLowerCase(),
+    projectID: "prj-json",
+    directory: "/work/json",
+    title,
+    version: "1",
+    metadata: { mode: "code" },
+    model: { id: "gpt-5", providerID: "openai" },
+    time: { created, updated: created + 1_000 },
+  }
+}
+
+function jsonMessageUser(id: string, sessionID: string, created: number) {
+  return {
+    id,
+    sessionID,
+    role: "user",
+    time: { created },
+    agent: "build",
+    model: { providerID: "openai", modelID: "gpt-5" },
+  }
+}
+
+function jsonMessageAssistant(id: string, sessionID: string, parentID: string, created: number) {
+  return {
+    id,
+    sessionID,
+    role: "assistant",
+    time: { created, completed: created + 100 },
+    parentID,
+    modelID: "gpt-5",
+    providerID: "openai",
+    mode: "code",
+    agent: "build",
+    path: { cwd: "/work/json", root: "/work/json" },
+    cost: 0.02,
+    tokens: { input: 10, output: 20, reasoning: 3, cache: { read: 1, write: 2 } },
+  }
+}
+
+function jsonStorageFixture(directory: string, storage = join(directory, "data", "opencode", "storage")): string {
+  const root = storage
+  writeJson(join(root, "project", "prj-json.json"), {
+    id: "prj-json",
+    worktree: "/work/json",
+    vcs: "git",
+    time: { created: JSON_TIME },
+  })
+  writeJson(join(root, "session", "info", "ses_json_one.json"), jsonSessionInfo("ses_json_one", "JSON session one", JSON_TIME))
+  writeJson(join(root, "session", "info", "ses_json_two.json"), jsonSessionInfo("ses_json_two", "JSON session two", JSON_TIME + 5_000))
+
+  const user = jsonMessageUser("msg_json_user", "ses_json_one", JSON_TIME)
+  const assistant = jsonMessageAssistant("msg_json_assistant", "ses_json_one", "msg_json_user", JSON_TIME + 2_000)
+  writeJson(join(root, "session", "message", "ses_json_one", "msg_json_user.json"), user)
+  writeJson(join(root, "session", "message", "ses_json_one", "msg_json_assistant.json"), assistant)
+  writeJson(
+    join(root, "session", "part", "ses_json_one", "msg_json_user", "prt_json_user_text.json"),
+    { id: "prt_json_user_text", messageID: "msg_json_user", sessionID: "ses_json_one", type: "text", text: "Hello from JSON storage", time: { start: JSON_TIME, end: JSON_TIME } },
+  )
+  writeJson(
+    join(root, "session", "part", "ses_json_one", "msg_json_assistant", "prt_json_reasoning.json"),
+    { id: "prt_json_reasoning", messageID: "msg_json_assistant", sessionID: "ses_json_one", type: "reasoning", text: "Thinking", time: { start: JSON_TIME + 1, end: JSON_TIME + 2 } },
+  )
+  writeJson(
+    join(root, "session", "part", "ses_json_one", "msg_json_assistant", "prt_json_text.json"),
+    { id: "prt_json_text", messageID: "msg_json_assistant", sessionID: "ses_json_one", type: "text", text: "Answer", time: { start: JSON_TIME + 3, end: JSON_TIME + 4 } },
+  )
+  writeJson(
+    join(root, "session", "part", "ses_json_one", "msg_json_assistant", "prt_json_tool.json"),
+    {
+      id: "prt_json_tool",
+      messageID: "msg_json_assistant",
+      sessionID: "ses_json_one",
+      type: "tool",
+      tool: "read",
+      callID: "call_json",
+      state: {
+        status: "completed",
+        input: { path: "a.ts" },
+        output: "contents",
+        title: "read a.ts",
+        metadata: {},
+        time: { start: JSON_TIME + 5, end: JSON_TIME + 6 },
+      },
+    },
+  )
+  writeJson(
+    join(root, "session", "part", "ses_json_one", "msg_json_assistant", "prt_json_file.json"),
+    {
+      id: "prt_json_file",
+      messageID: "msg_json_assistant",
+      sessionID: "ses_json_one",
+      type: "file",
+      mime: "image/png",
+      filename: "shot.png",
+      url: "data:image/png;base64,aGVsbG8=",
+    },
+  )
+  writeJson(
+    join(root, "session", "part", "ses_json_one", "msg_json_assistant", "prt_json_pending.json"),
+    {
+      id: "prt_json_pending",
+      messageID: "msg_json_assistant",
+      sessionID: "ses_json_one",
+      type: "tool",
+      tool: "write",
+      callID: "call_pending",
+      state: { status: "pending", input: {}, raw: "approval required" },
+    },
+  )
+  writeJson(
+    join(root, "session", "message", "ses_json_two", "msg_json_two.json"),
+    jsonMessageUser("msg_json_two", "ses_json_two", JSON_TIME + 5_000),
+  )
+  writeJson(
+    join(root, "session", "part", "ses_json_two", "msg_json_two", "prt_json_two.json"),
+    { id: "prt_json_two", messageID: "msg_json_two", sessionID: "ses_json_two", type: "text", text: "Other session", time: { start: JSON_TIME + 5_000, end: JSON_TIME + 5_000 } },
+  )
+  return root
+}
+
+function sessionJsonFixture(directory: string): string {
+  const file = join(directory, "session.json")
+  writeFileSync(
+    file,
+    JSON.stringify({
+      info: jsonSessionInfo("ses_single", "Exported session", JSON_TIME + 10_000),
+      messages: [
+        {
+          info: jsonMessageUser("msg_single_user", "ses_single", JSON_TIME + 10_000),
+          parts: [{ id: "prt_single_user", type: "text", text: "Exported prompt", time: { start: JSON_TIME + 10_000, end: JSON_TIME + 10_000 } }],
+        },
+        {
+          info: jsonMessageAssistant("msg_single_assistant", "ses_single", "msg_single_user", JSON_TIME + 10_500),
+          parts: [
+            { id: "prt_single_text", type: "text", text: "Exported answer", time: { start: JSON_TIME + 10_500, end: JSON_TIME + 10_600 } },
+            {
+              id: "prt_single_file",
+              type: "file",
+              mime: "image/png",
+              filename: "export.png",
+              url: "data:image/png;base64,aGVsbG8=",
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  return file
+}
+
+function jsonMigratedFixture(directory: string): string {
+  const root = join(directory, "data-v2", "opencode")
+  writeJson(join(root, "project", "prj-v2.json"), {
+    id: "prj-v2",
+    worktree: "/work/v2",
+    vcs: "git",
+    time: { created: JSON_TIME + 20_000 },
+  })
+  writeJson(join(root, "session_diff", "ses_v2.json"), [])
+  writeJson(join(root, "session", "prj-v2", "ses_v2.json"), {
+    ...jsonSessionInfo("ses_v2", "V2 migrated session", JSON_TIME + 20_000),
+    projectID: "prj-v2",
+    directory: "/work/v2",
+    model: { id: "gpt-5", providerID: "openai" },
+    time: { created: JSON_TIME + 20_000, updated: JSON_TIME + 25_000 },
+  })
+  writeJson(
+    join(root, "message", "ses_v2", "msg_v2_user.json"),
+    jsonMessageUser("msg_v2_user", "ses_v2", JSON_TIME + 20_100),
+  )
+  writeJson(
+    join(root, "message", "ses_v2", "msg_v2_assistant.json"),
+    jsonMessageAssistant("msg_v2_assistant", "ses_v2", "msg_v2_user", JSON_TIME + 20_200),
+  )
+  writeJson(join(root, "part", "msg_v2_user", "prt_v2_user.json"), {
+    id: "prt_v2_user",
+    messageID: "msg_v2_user",
+    sessionID: "ses_v2",
+    type: "text",
+    text: "V2 prompt",
+    time: { start: JSON_TIME + 20_100, end: JSON_TIME + 20_100 },
+  })
+  writeJson(join(root, "part", "msg_v2_assistant", "prt_v2_text.json"), {
+    id: "prt_v2_text",
+    messageID: "msg_v2_assistant",
+    sessionID: "ses_v2",
+    type: "text",
+    text: "V2 answer",
+    time: { start: JSON_TIME + 20_200, end: JSON_TIME + 20_300 },
+  })
+  return root
+}
+
+describe("scanImportSources", () => {
+  test("finds a nested OpenCode database and exposes individual sessions", async () => {
+    const directory = root()
+    const nested = join(directory, "one", "two")
+    mkdirSync(nested, { recursive: true })
+    sourceDb(join(nested, "opencode-backup.db"))
+    const result = await scanImportSources({ roots: [directory] })
+    expect(result.truncated).toBe(false)
+    expect(result.sources).toHaveLength(1)
+    expect(result.sources[0]).toMatchObject({ kind: "opencode", format: "opencode-sqlite", sessions: 2, messages: 1 })
+    expect(result.sources[0].items.map((item) => item.sessionId).sort()).toEqual(["ses_one", "ses_two"])
+    expect(result.sources[0].items.find((item) => item.sessionId === "ses_one")?.title).toBe("First session")
+  })
+
+  test("finds an OpenCode JSON storage tree and counts per-session messages", async () => {
+    const directory = root()
+    jsonStorageFixture(directory)
+    const result = await scanImportSources({ roots: [directory] })
+    const source = result.sources.find((candidate) => candidate.format === "opencode-json-storage")
+    expect(source).toBeDefined()
+    expect(source!.items).toHaveLength(2)
+    expect(source!.items.find((item) => item.sessionId === "ses_json_one")).toMatchObject({
+      title: "JSON session one",
+      messages: 2,
+    })
+  })
+
+  test("finds a v2 migrated JSON data root", async () => {
+    const directory = root()
+    const dataRoot = jsonMigratedFixture(directory)
+    const result = await scanImportSources({ roots: [directory] })
+    const source = result.sources.find((candidate) => candidate.path === dataRoot)
+    expect(source).toBeDefined()
+    expect(source!.format).toBe("opencode-json-storage")
+    expect(source!.items).toHaveLength(1)
+    expect(source!.items[0]).toMatchObject({
+      sessionId: "ses_v2",
+      title: "V2 migrated session",
+      messages: 2,
+      created: JSON_TIME + 20_000,
+      updated: JSON_TIME + 25_000,
+    })
+  })
+
+  test("finds a project-local v1 storage tree", async () => {
+    const directory = root()
+    const storage = jsonStorageFixture(directory, join(directory, "project", "prj-local", "storage"))
+    const result = await scanImportSources({ roots: [directory] })
+    const source = result.sources.find((candidate) => candidate.path === storage)
+    expect(source).toBeDefined()
+    expect(source!.format).toBe("opencode-json-storage")
+    expect(source!.items.map((item) => item.sessionId).sort()).toEqual(["ses_json_one", "ses_json_two"])
+  })
+
+  test("finds a single exported session file", async () => {
+    const directory = root()
+    sessionJsonFixture(directory)
+    const result = await scanImportSources({ roots: [directory] })
+    const source = result.sources.find((candidate) => candidate.format === "opencode-json-session")
+    expect(source).toBeDefined()
+    expect(source!.items).toHaveLength(1)
+    expect(source!.items[0].sessionId).toBe("ses_single")
+    expect(source!.items[0].messages).toBe(2)
+  })
+
+  test("does not treat arbitrary JSON as a session", async () => {
+    const directory = root()
+    writeFileSync(join(directory, "ses_junk.json"), JSON.stringify({ hello: "world" }))
+    const result = await scanImportSources({ roots: [directory] })
+    expect(result.sources).toHaveLength(0)
+    expect(result.skipped).toBeGreaterThan(0)
+  })
+
+  test("reports truncation when the entry bound is reached", async () => {
+    const directory = root()
+    for (let index = 0; index < 12; index++) {
+      mkdirSync(join(directory, `folder-${index}`, "nested"), { recursive: true })
+    }
+    const result = await scanImportSources({ roots: [directory], maxEntries: 2 })
+    expect(result.truncated).toBe(true)
+    expect(result.scanned).toBeLessThanOrEqual(2)
+  })
+})
+
+describe("selective OpenCode database import", () => {
+  test("imports only the chosen session and its history", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const source = join(directory, "opencode.db")
+    const dest = join(directory, "OMNIA.db")
+    sourceDb(source)
+    destDb(dest)
+    const report = await importOpencodeDb(dest, source, userData, ["ses_one"])
+    expect(report.importedSessions).toBe(1)
+    expect(report.importedMessages).toBe(1)
+    expect(report.importedParts).toBe(1)
+    const check = new DatabaseSync(dest)
+    try {
+      expect(count(check, "session")).toBe(1)
+      expect(check.prepare("SELECT id FROM session").get()?.id).toBe("ses_one")
+      expect(count(check, "message")).toBe(1)
+      expect(count(check, "part")).toBe(1)
+      expect(count(check, "session_message")).toBe(1)
+      expect(count(check, "todo")).toBe(1)
+      expect(count(check, "project")).toBe(1)
+    } finally {
+      check.close()
+    }
+    const rerun = await importOpencodeDb(dest, source, userData, ["ses_one"])
+    expect(rerun.importedSessions).toBe(0)
+    expect(rerun.skippedSessions).toBe(1)
+  })
+})
+
+describe("importOpencodeJson", () => {
+  test("imports a selected JSON storage session, maps parts and reruns idempotently", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const storage = jsonStorageFixture(directory)
+    const report = await importOpencodeJson(dest, storage, userData, ["ses_json_one"])
+    expect(report.importedSessions).toBe(1)
+    expect(report.importedMessages).toBe(2)
+    expect(report.importedParts).toBe(5)
+    expect(report.skippedParts).toBe(1)
+    expect(report.errors).toHaveLength(0)
+    const check = new DatabaseSync(dest)
+    try {
+      expect(count(check, "session")).toBe(1)
+      expect(count(check, "message")).toBe(2)
+      expect(count(check, "part")).toBe(5)
+      const session = check.prepare("SELECT title, model, metadata FROM session").get() as {
+        title: string
+        model: string
+        metadata: string
+      }
+      expect(session.title).toBe("JSON session one")
+      expect(JSON.parse(session.model)).toMatchObject({ id: "gpt-5", providerID: "openai" })
+      expect(JSON.parse(session.metadata)).toMatchObject({ importedFrom: "opencode-json" })
+      const project = check.prepare("SELECT worktree FROM project").get() as { worktree: string }
+      expect(project.worktree).toBe("/work/json")
+      const partTypes = (check.prepare("SELECT data FROM part").all() as { data: string }[]).map(
+        (row) => JSON.parse(row.data).type,
+      )
+      expect(partTypes).toContain("reasoning")
+      expect(partTypes).toContain("tool")
+      expect(partTypes).toContain("file")
+      expect(partTypes.filter((type) => type === "tool")).toHaveLength(1)
+      const tool = check.prepare("SELECT data FROM part WHERE data LIKE '%\"tool\"%'").get() as { data: string }
+      expect(JSON.parse(tool.data)).toMatchObject({
+        tool: "read",
+        state: { status: "completed", output: "contents" },
+      })
+      expect(check.prepare("SELECT id FROM session WHERE id = 'ses_json_two'").get()).toBeUndefined()
+    } finally {
+      check.close()
+    }
+    const rerun = await importOpencodeJson(dest, storage, userData, ["ses_json_one"])
+    expect(rerun.importedSessions).toBe(0)
+    expect(rerun.importedMessages).toBe(0)
+    expect(rerun.importedParts).toBe(0)
+    const after = new DatabaseSync(dest)
+    try {
+      expect(count(after, "session")).toBe(1)
+      expect(count(after, "message")).toBe(2)
+      expect(count(after, "part")).toBe(5)
+    } finally {
+      after.close()
+    }
+  })
+
+  test("imports the v2 migrated layout and preserves session/message times", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const dataRoot = jsonMigratedFixture(directory)
+    const report = await importOpencodeJson(dest, dataRoot, userData, ["ses_v2"])
+    expect(report.importedSessions).toBe(1)
+    expect(report.importedMessages).toBe(2)
+    expect(report.importedParts).toBe(2)
+    expect(report.sessions).toEqual([
+      { id: "ses_v2", directory: "/work/v2", title: "V2 migrated session" },
+    ])
+    const check = new DatabaseSync(dest)
+    try {
+      const session = check.prepare("SELECT title, time_created, time_updated, directory FROM session").get() as {
+        title: string
+        time_created: number
+        time_updated: number
+        directory: string
+      }
+      expect(session).toMatchObject({
+        title: "V2 migrated session",
+        time_created: JSON_TIME + 20_000,
+        time_updated: JSON_TIME + 25_000,
+        directory: "/work/v2",
+      })
+      const messages = check
+        .prepare("SELECT data FROM message ORDER BY time_created")
+        .all() as { data: string }[]
+      expect(messages.map((message) => JSON.parse(message.data).time.created)).toEqual([
+        JSON_TIME + 20_100,
+        JSON_TIME + 20_200,
+      ])
+      expect(count(check, "part")).toBe(2)
+    } finally {
+      check.close()
+    }
+  })
+
+  test("imports a project-local v1 storage tree", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const storage = jsonStorageFixture(directory, join(directory, "project", "prj-local", "storage"))
+    const report = await importOpencodeJson(dest, storage, userData, ["ses_json_two"])
+    expect(report.importedSessions).toBe(1)
+    expect(report.importedMessages).toBe(1)
+    const check = new DatabaseSync(dest)
+    try {
+      expect(check.prepare("SELECT id FROM session").get()?.id).toBe("ses_json_two")
+      expect(check.prepare("SELECT time_created FROM session").get()?.time_created).toBe(JSON_TIME + 5_000)
+    } finally {
+      check.close()
+    }
+  })
+
+  test("imports a single exported session file", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const file = sessionJsonFixture(directory)
+    const report = await importOpencodeJson(dest, file, userData)
+    expect(report.importedSessions).toBe(1)
+    expect(report.importedMessages).toBe(2)
+    expect(report.importedParts).toBe(3)
+    expect(report.errors).toHaveLength(0)
+    const check = new DatabaseSync(dest)
+    try {
+      expect(count(check, "session")).toBe(1)
+      expect(count(check, "message")).toBe(2)
+      expect(count(check, "part")).toBe(3)
+      expect(check.prepare("SELECT title FROM session").get()?.title).toBe("Exported session")
+      const filePart = check.prepare("SELECT data FROM part WHERE data LIKE '%\"file\"%'").get() as { data: string }
+      expect(JSON.parse(filePart.data)).toMatchObject({ type: "file", mime: "image/png", filename: "export.png" })
+    } finally {
+      check.close()
+    }
+  })
+
+  test("imports a bare session object with inline messages", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const file = join(directory, "ses_bare.json")
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...jsonSessionInfo("ses_bare", "Bare shape", JSON_TIME),
+        messages: [
+          {
+            id: "msg_bare",
+            sessionID: "ses_bare",
+            role: "user",
+            time: { created: JSON_TIME },
+            agent: "build",
+            model: { providerID: "openai", modelID: "gpt-5" },
+            parts: [{ id: "prt_bare", type: "text", text: "bare prompt" }],
+          },
+        ],
+      }),
+    )
+    const report = await importOpencodeJson(dest, file, userData)
+    expect(report.importedSessions).toBe(1)
+    expect(report.importedMessages).toBe(1)
+    expect(report.importedParts).toBe(1)
+    const check = new DatabaseSync(dest)
+    try {
+      expect(check.prepare("SELECT title FROM session").get()?.title).toBe("Bare shape")
+      expect(count(check, "part")).toBe(1)
+    } finally {
+      check.close()
+    }
+  })
+
+  test("skips an unknown JSON shape and reports why", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const file = join(directory, "session.json")
+    writeFileSync(file, JSON.stringify({ hello: "world" }))
+    const report = await importOpencodeJson(dest, file, userData)
+    expect(report.importedSessions).toBe(0)
+    expect(report.skippedSessions).toBe(1)
+    expect(report.errors[0]).toContain("recognizable OpenCode session")
   })
 })

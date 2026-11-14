@@ -108,6 +108,17 @@ describe("normalizeRecipe", () => {
   })
 })
 
+describe("recipe refinement metadata", () => {
+  test("normalizes AI refinement provenance", () => {
+    expect(
+      normalizeRecipe({
+        ...recipe,
+        attachment: { source: "auto", files: [], refinedAt: 123, refinedBy: "provider/model" },
+      })?.attachment,
+    ).toMatchObject({ refinedAt: 123, refinedBy: "provider/model" })
+  })
+})
+
 describe("recipeContextFiles", () => {
   test("merges attachment files with legacy pinned context and dedupes", () => {
     expect(

@@ -56,6 +56,9 @@ export interface RecipeAttachment {
   learnedAt?: number
   files?: string[]
   projectName?: string
+  /** Present after the session model refined the profile. */
+  refinedAt?: number
+  refinedBy?: string
 }
 
 export interface Recipe {
@@ -118,6 +121,7 @@ export interface RecipeProfile {
   persona?: RecipePersona
   habits?: RecipeHabits
   conventions?: string[]
+  notes?: string
 }
 
 export interface SessionRecipeEvidence {
@@ -235,6 +239,22 @@ function normalizeHabits(value: unknown): RecipeHabits | undefined {
   return habits
 }
 
+/** Validates a model-proposed profile against the same schema used by saved recipes. */
+export function normalizeRecipeProfile(value: unknown): RecipeProfile | undefined {
+  if (!isRecord(value)) return
+  const persona = normalizePersona(value.persona)
+  const habits = normalizeHabits(value.habits)
+  const conventions = uniqueStrings(value.conventions, 8)
+  const notes = text(value.notes, 600)
+  if (!persona && !habits && conventions.length === 0 && !notes) return
+  return {
+    ...(persona ? { persona } : {}),
+    ...(habits ? { habits } : {}),
+    ...(conventions.length > 0 ? { conventions } : {}),
+    ...(notes ? { notes } : {}),
+  }
+}
+
 function normalizeAttachment(
   value: unknown,
   legacy: {
@@ -267,6 +287,10 @@ function normalizeAttachment(
     ...(learnedAt !== undefined ? { learnedAt } : {}),
     ...(files.length > 0 ? { files } : {}),
     projectName: text(record.projectName, 240) ?? projectBasename(legacy.directory),
+    ...(typeof record.refinedAt === "number" && Number.isFinite(record.refinedAt)
+      ? { refinedAt: record.refinedAt }
+      : {}),
+    ...(text(record.refinedBy, 200) ? { refinedBy: text(record.refinedBy, 200)! } : {}),
   }
 }
 

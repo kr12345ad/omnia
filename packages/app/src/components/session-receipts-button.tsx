@@ -7,7 +7,7 @@ import { useLanguage } from "@/context/language"
 import { useNotification } from "@/context/notification"
 import { useSync } from "@/context/sync"
 import { SessionReceipt } from "./session-receipt"
-import { buildSessionReceipt } from "./session-receipt-data"
+import { buildSessionReceipt, dedupeReceiptTurns } from "./session-receipt-data"
 import "./session-ops.css"
 
 type Turn = { messageID: string; text: string; at: number }
@@ -23,7 +23,7 @@ export function SessionReceiptsButton() {
   const turns = createMemo<Turn[]>(() => {
     const id = sessionID()
     if (!id) return []
-    return (sync().data.message[id] ?? [])
+    const all = (sync().data.message[id] ?? [])
       .filter((message) => message.role === "user")
       .map((message) => {
         const text = (sync().data.part[message.id] ?? [])
@@ -33,7 +33,8 @@ export function SessionReceiptsButton() {
           .trim()
         return { messageID: message.id, text, at: message.time.created }
       })
-      .reverse()
+      .filter((turn) => turn.text.length > 0)
+    return dedupeReceiptTurns(all).reverse()
   })
   const latest = createMemo(() => turns()[0])
   const receipt = createMemo(() => {
@@ -71,7 +72,7 @@ export function SessionReceiptsButton() {
         aria-label={language.t("ops.attention.receipts.open")}
         title={language.t("ops.attention.receipts.open")}
       >
-        <IconV2 name="status" size="small" class="shrink-0" />
+        <IconV2 name="receipt" size="small" class="shrink-0" />
         <span class="session-ops-pill-label">{language.t("ops.attention.receipts.short")}</span>
         <span class="session-ops-pill-meta">{receipt()?.files.length ?? 0}f</span>
         <span class="session-ops-dot" data-status={verified()} aria-hidden="true" />

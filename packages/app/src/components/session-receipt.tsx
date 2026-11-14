@@ -101,7 +101,7 @@ export function SessionReceipt(props: {
             )}
             onClick={() => setExpanded((value) => !value)}
           >
-            <IconV2 name="status" size="small" class="shrink-0 text-v2-icon-icon-muted" />
+            <IconV2 name="receipt" size="small" class="shrink-0 text-v2-icon-icon-muted" />
             <span class="shrink-0 text-[11px] font-[530] tracking-[-0.04px] text-v2-text-text-muted">
               {language.t("ops.attention.receipt.title")}
             </span>

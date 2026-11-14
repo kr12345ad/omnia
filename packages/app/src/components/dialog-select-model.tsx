@@ -242,12 +242,16 @@ export function ModelSelectorPopoverV2(props: {
   model?: ModelState
   trigger: ModelSelectorTrigger
   onClose?: () => void
+  onSelect?: (model: { providerID: string; modelID: string }) => void
 }) {
   const dialog = useDialog()
   const controller = createModelSelectorController({
     model: props.model,
     provider: () => props.provider,
-    onSelect: () => props.onClose?.(),
+    onSelect: (model) => {
+      props.onSelect?.(model)
+      props.onClose?.()
+    },
   })
 
   return (
@@ -270,7 +274,7 @@ export function ModelSelectorPopoverV2(props: {
 function createModelSelectorController(input: {
   provider: () => string | undefined
   model?: ModelState
-  onSelect: () => void
+  onSelect: (model: { providerID: string; modelID: string }) => void
 }) {
   const model = input.model ?? useLocal().model
   const language = useLanguage()
@@ -312,7 +316,7 @@ function createModelSelectorController(input: {
         return
       }
       model.set({ modelID: item.id, providerID: item.provider.id }, { recent: true })
-      input.onSelect()
+      input.onSelect({ providerID: item.provider.id, modelID: item.id })
     },
   }
 }

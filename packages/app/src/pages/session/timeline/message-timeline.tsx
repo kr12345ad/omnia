@@ -64,7 +64,6 @@ import { normalize } from "@opencode-ai/session-ui/session-diff"
 import { useFileComponent } from "@opencode-ai/ui/context/file"
 import { shouldMarkBoundaryGesture, normalizeWheelDelta } from "@/pages/session/message-gesture"
 import { SessionContextUsage } from "@/components/session-context-usage"
-import { SessionReceipt } from "@/components/session-receipt"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { useLanguage } from "@/context/language"
 import { useSessionKey } from "@/pages/session/session-layout"
@@ -1138,19 +1137,6 @@ export function MessageTimeline(props: {
                 {renderAssistantPartGroup(assistantPartRow, onSizeChange)}
               </div>
             </div>
-            <Show
-              when={
-                !workingTurn(assistantPartRow().userMessageID) &&
-                lastAssistantGroupKey().get(assistantPartRow().userMessageID) === assistantPartRow().group.key &&
-                sessionID()
-              }
-            >
-              <SessionReceipt
-                sessionID={sessionID()!}
-                messageID={assistantPartRow().userMessageID}
-                onUndo={props.actions?.revert}
-              />
-            </Show>
           </TimelineRowFrame>
         )
       }
@@ -1188,19 +1174,6 @@ export function MessageTimeline(props: {
             <div data-slot="session-turn-message-container" class="w-full px-4 md:px-5">
               <TimelineDiffSummaryRow diffs={diffSummaryRow().diffs} />
             </div>
-            <Show
-              when={
-                !workingTurn(diffSummaryRow().userMessageID) &&
-                !lastAssistantGroupKey().has(diffSummaryRow().userMessageID) &&
-                sessionID()
-              }
-            >
-              <SessionReceipt
-                sessionID={sessionID()!}
-                messageID={diffSummaryRow().userMessageID}
-                onUndo={props.actions?.revert}
-              />
-            </Show>
           </TimelineRowFrame>
         )
       }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { AssistantMessage, Message, Part, PermissionRequest, ToolPart, UserMessage } from "@opencode-ai/sdk/v2"
-import { buildSessionReceipt } from "./session-receipt-data"
+import { buildSessionReceipt, dedupeReceiptTurns } from "./session-receipt-data"
 
 const user = (overrides: Partial<UserMessage> = {}): UserMessage => ({
   id: "msg_user",
@@ -223,6 +223,20 @@ describe("buildSessionReceipt", () => {
     expect(unverified.verification).toBe("unverified")
     expect(failed.verification).toBe("failed")
     expect(failed.verificationNote).toContain("dialog is still open")
+  })
+
+  test("dedupes adjacent retried prompts and keeps the later receipt", () => {
+    const turns = [
+      { messageID: "msg_failed", text: "Review the project", at: 1 },
+      { messageID: "msg_retry", text: " Review   the project ", at: 2 },
+      { messageID: "msg_other", text: "Run the tests", at: 3 },
+      { messageID: "msg_repeat", text: "Review the project", at: 4 },
+    ]
+    expect(dedupeReceiptTurns(turns)).toEqual([
+      { messageID: "msg_retry", text: " Review   the project ", at: 2 },
+      { messageID: "msg_other", text: "Run the tests", at: 3 },
+      { messageID: "msg_repeat", text: "Review the project", at: 4 },
+    ])
   })
 
   test("does not claim verification when a turn has no action metadata", () => {

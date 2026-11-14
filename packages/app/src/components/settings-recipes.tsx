@@ -1,5 +1,4 @@
 import { For, Show, createMemo, createResource, createSignal, onMount } from "solid-js"
-import type { Message } from "@opencode-ai/sdk/v2/client"
 import { ButtonV2 } from "@opencode-ai/ui/v2/button-v2"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@opencode-ai/ui/v2/dialog-v2"
 import { DividerV2 } from "@opencode-ai/ui/v2/divider-v2"
@@ -19,13 +18,11 @@ import { useSettings } from "@/context/settings"
 import { useTabs } from "@/context/tabs"
 import {
   activeRecipeHabits,
-  buildRecipePersona,
   projectBasename,
   recipeContextFiles,
   recipeDiff,
   recipeHasPersonality,
   recipeTraits,
-  sessionRecipeEvidence,
   useRecipes,
   type Recipe,
   type RecipeDiff,
@@ -133,49 +130,6 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
     const metadata = session()?.metadata as { mode?: unknown } | undefined
     return metadata?.mode === "chat" ? "chat" : "work"
   })
-  const messages = createMemo(() => {
-    const id = props.sessionID
-    if (!id) return []
-    return serverSync().session.data.message[id] ?? []
-  })
-  const latestAssistant = createMemo(() =>
-    messages().findLast((message): message is Extract<Message, { role: "assistant" }> => message.role === "assistant"),
-  )
-  const latestUser = createMemo(() =>
-    messages().findLast((message): message is Extract<Message, { role: "user" }> => message.role === "user"),
-  )
-  const currentAgent = createMemo(
-    () => local?.agent.current()?.name ?? latestAssistant()?.agent ?? latestUser()?.agent,
-  )
-  const currentModel = createMemo(() => {
-    const model = local?.model.current()
-    if (model) {
-      return {
-        providerID: model.provider.id,
-        modelID: model.id,
-        variant: local?.model.variant.current() ?? null,
-      }
-    }
-    const assistant = latestAssistant()
-    if (assistant) {
-      return {
-        providerID: assistant.providerID,
-        modelID: assistant.modelID,
-        variant: assistant.variant ?? null,
-      }
-    }
-    const user = latestUser()
-    if (user) {
-      return {
-        providerID: user.model.providerID,
-        modelID: user.model.modelID,
-        variant: user.model.variant ?? null,
-      }
-    }
-    const recent = models.recent.list()[0]
-    if (!recent) return
-    return { providerID: recent.providerID, modelID: recent.modelID, variant: null }
-  })
   const observedScopes = createMemo(() => {
     const id = props.sessionID
     if (!id) return []
@@ -199,62 +153,6 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
     layout: currentLayout(),
   }))
   const bound = createMemo(() => sessionRecipes.binding(props.sessionID))
-
-  const createFromSession = async () => {
-    const id = props.sessionID
-    const info = session()
-    const path = directory()
-    if (!id || !info || !path) return
-    const enabled = (await platform.superskills?.list().catch(() => [])) ?? []
-    const autoApprove = permission.isAutoAccepting(id, path)
-    const scopes = observedScopes()
-    const layout = currentLayout()
-    const projectName = projectBasename(path)
-    const evidence = sessionRecipeEvidence({
-      messages: messages(),
-      parts: serverSync().session.data.part,
-    })
-    const profile = buildRecipePersona({
-      prompts: evidence.prompts,
-      files: [...evidence.changedFiles, ...evidence.attachedFiles],
-      changedFiles: evidence.changedFiles,
-      commands: evidence.commands,
-      autoApprove,
-      terminal: layout.showTerminal,
-      localOnly: ops.state.localOnly,
-      scopes,
-      agent: currentAgent(),
-      mode: mode(),
-      projectName,
-    })
-    const recipe = recipes.create({
-      name: language.t("ops.recipes.manual.name", { project: projectName }),
-      project: { directory: path },
-      mode: mode(),
-      agent: currentAgent(),
-      model: currentModel(),
-      permissions: { autoApprove, scopes },
-      superskills: enabled.filter((skill) => skill.enabled).map((skill) => skill.id),
-      layout,
-      pinnedContext: [],
-      ...(profile.persona ? { persona: profile.persona } : {}),
-      ...(profile.habits ? { habits: profile.habits } : {}),
-      ...(profile.conventions?.length ? { conventions: profile.conventions } : {}),
-      attachment: {
-        source: "manual",
-        sessionTitle: info.title,
-        sessionID: id,
-        learnedAt: Date.now(),
-        files: evidence.changedFiles,
-        projectName,
-      },
-      source: "manual",
-      sourceSessionID: id,
-    })
-    setStatus(language.t("ops.recipes.created", { name: recipe.name }))
-    setEditing(recipe.id)
-    setName(recipe.name)
-  }
 
   const saveName = (id: string) => {
     recipes.rename(id, name())
@@ -404,22 +302,13 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
 
   return (
     <div class="settings-v2-section pt-10">
-      <div class="flex items-start justify-between gap-4">
-        <div class="flex flex-col gap-1">
-          <h3 class="settings-v2-section-title flex items-center gap-1.5">
-            <IconV2 name="fork-knife" size="small" />
-            {language.t("ops.recipes.title")}
-          </h3>
-          <p class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("ops.recipes.description")}</p>
-        </div>
-        <ButtonV2
-          size="small"
-          variant="neutral"
-          disabled={!props.sessionID || !directory()}
-          onClick={() => void createFromSession()}
-        >
-          {language.t("ops.recipes.create")}
-        </ButtonV2>
+      <div class="flex flex-col gap-1">
+        <h3 class="settings-v2-section-title flex items-center gap-1.5">
+          <IconV2 name="fork-knife" size="small" />
+          {language.t("ops.recipes.title")}
+        </h3>
+        <p class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("ops.recipes.description")}</p>
+        <p class="text-[11px] font-[440] text-v2-text-text-faint">{language.t("ops.recipes.autoOnly")}</p>
       </div>
 
       <div class="flex flex-col gap-2 pt-3">
@@ -476,6 +365,16 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                       <span class="min-w-0 break-words whitespace-normal" title={attachmentLabel(language, recipe)}>
                         {attachmentLabel(language, recipe)}
                       </span>
+                      <Show when={recipe.attachment?.refinedAt}>
+                        <span
+                          class="shrink-0 rounded-full bg-v2-background-bg-layer-02 px-1.5 py-0.5 text-[9px] font-[600] uppercase tracking-[0.04em] text-v2-text-text-faint"
+                          title={language.t("ops.recipes.attachment.aiTunedHint", {
+                            model: recipe.attachment?.refinedBy ?? "",
+                          })}
+                        >
+                          {language.t("ops.recipes.attachment.aiTuned")}
+                        </span>
+                      </Show>
                     </div>
                   </div>
                 </div>

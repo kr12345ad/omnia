@@ -9,6 +9,72 @@ import type { DesktopNativeBundle } from "@opencode-ai/app/i18n/desktop-native"
 import type { OmniaAPI } from "../main/omnia/types"
 import type { LegalStatus } from "../main/legal"
 
+export type ImportKind = "opencode" | "codex" | "claude" | "chatgpt"
+
+export type ImportFormat =
+  | "opencode-sqlite"
+  | "opencode-json-storage"
+  | "opencode-json-session"
+  | "codex-rollout"
+  | "claude-transcript"
+  | "chatgpt-export"
+
+export type ImportSessionPreview = {
+  id: string
+  sessionId: string
+  title: string
+  created: number | null
+  updated: number | null
+  messages: number
+}
+
+export type ImportSourcePreview = {
+  id: string
+  kind: ImportKind
+  format: ImportFormat
+  path: string
+  bytes: number
+  sessions: number
+  messages: number
+  oldest: number | null
+  newest: number | null
+  items: ImportSessionPreview[]
+  notes: string[]
+}
+
+export type ImportScanResult = {
+  sources: ImportSourcePreview[]
+  truncated: boolean
+  scanned: number
+  skipped: number
+  errors: string[]
+}
+
+export type ImportedSessionRef = {
+  id: string
+  directory: string
+  title: string
+}
+
+export type ImportReport = {
+  source: string
+  kind: ImportKind
+  importedSessions: number
+  importedMessages: number
+  importedParts: number
+  skippedSessions: number
+  skippedParts: number
+  sessions: ImportedSessionRef[]
+  errors: string[]
+}
+
+export type ImportRunInput = {
+  kind: ImportKind
+  path: string
+  format?: ImportFormat
+  sessionIds?: string[]
+}
+
 export type SuperskillSummary = {
   id: string
   name: string
@@ -194,26 +260,8 @@ export type ElectronAPI = {
   setDefaultServerUrl: (url: string | null) => Promise<void>
   isFirstLaunchOnboardingPending: () => Promise<boolean>
   finishFirstLaunchOnboarding: (createDefaultProject: boolean) => Promise<string | null>
-  importSourcesDetect: () => Promise<
-    {
-      kind: "opencode" | "codex" | "claude" | "chatgpt"
-      path: string
-      bytes: number
-      sessions: number
-      messages: number
-      oldest: number | null
-      newest: number | null
-    }[]
-  >
-  importSessionsRun: (input: { kind: "opencode" | "codex" | "claude" | "chatgpt"; path: string }) => Promise<{
-    source: string
-    kind: "opencode" | "codex" | "claude" | "chatgpt"
-    importedSessions: number
-    importedMessages: number
-    importedParts: number
-    skippedSessions: number
-    errors: string[]
-  }>
+  importSourcesDetect: () => Promise<ImportScanResult>
+  importSessionsRun: (input: ImportRunInput) => Promise<ImportReport>
   isOldLayoutEligible: () => Promise<boolean>
   getDisplayBackend: () => Promise<LinuxDisplayBackend | null>
   setDisplayBackend: (backend: LinuxDisplayBackend | null) => Promise<void>

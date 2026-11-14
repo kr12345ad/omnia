@@ -6,6 +6,7 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@op
 import { Icon } from "@opencode-ai/ui/v2/icon"
 import { TextInputV2 } from "@opencode-ai/ui/v2/text-input-v2"
 import { Switch } from "@opencode-ai/ui/v2/switch-v2"
+import { Popover as KobaltePopover } from "@kobalte/core/popover"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { SettingsListV2 } from "./settings-v2/parts/list"
 import { useLanguage } from "@/context/language"
@@ -107,6 +108,8 @@ export const SettingsMcpMarketplace: Component<{ directory?: string }> = (props)
     return counts
   })
   const pageCount = () => Math.max(1, Math.ceil(results().total / PAGE))
+  const activeFilterCount = () =>
+    (category() !== CATEGORY_ALL ? 1 : 0) + (store.runtime !== "all" ? 1 : 0) + (store.sort !== "popular" ? 1 : 0)
   const hasFilters = () =>
     query().trim().length > 0 || category() !== CATEGORY_ALL || store.runtime !== "all" || store.sort !== "popular"
   const resetFilters = () =>
@@ -221,7 +224,10 @@ export const SettingsMcpMarketplace: Component<{ directory?: string }> = (props)
               {language.t("settings.mcpMarketplace.installed")} ({installed().length})
             </ButtonV2>
           </nav>
-          <div class="settings-v2-tab-search">
+          <div
+            class="settings-v2-tab-search"
+            classList={{ "settings-v2-marketplace-search": store.view === "browse" }}
+          >
             <TextInputV2
               type="search"
               appearance="base"
@@ -235,55 +241,83 @@ export const SettingsMcpMarketplace: Component<{ directory?: string }> = (props)
               autocapitalize="off"
               aria-label={language.t("settings.mcpMarketplace.search")}
             />
+            <Show when={store.view === "browse"}>
+              <KobaltePopover placement="bottom-end" gutter={8}>
+                <KobaltePopover.Trigger
+                  as="button"
+                  type="button"
+                  class="settings-v2-marketplace-filter-trigger"
+                  aria-label={language.t("settings.mcpMarketplace.filters")}
+                >
+                  <Icon name="outline-sliders" size="small" />
+                  <span>{language.t("settings.mcpMarketplace.filters")}</span>
+                  <Show when={activeFilterCount() > 0}>
+                    <span class="settings-v2-marketplace-filter-count">{activeFilterCount()}</span>
+                  </Show>
+                </KobaltePopover.Trigger>
+                <KobaltePopover.Portal>
+                  <KobaltePopover.Content class="settings-v2-marketplace-filter-popover">
+                    <div class="settings-v2-marketplace-filter-head">
+                      <span>{language.t("settings.mcpMarketplace.filters")}</span>
+                      <Show when={hasFilters()}>
+                        <button type="button" class="settings-v2-marketplace-filter-reset" onClick={resetFilters}>
+                          {language.t("common.reset")}
+                        </button>
+                      </Show>
+                    </div>
+                    <label class="settings-v2-marketplace-filter-field">
+                      <span>{language.t("settings.mcpMarketplace.runtime")}</span>
+                      <select
+                        value={store.runtime}
+                        onChange={(event) =>
+                          setStore({ runtime: event.currentTarget.value as MarketplaceRuntime, page: 1 })
+                        }
+                      >
+                        <For each={["all", "node", "python", "docker"] as const}>
+                          {(value) => (
+                            <option value={value}>{language.t(`settings.mcpMarketplace.runtime.${value}`)}</option>
+                          )}
+                        </For>
+                      </select>
+                    </label>
+                    <label class="settings-v2-marketplace-filter-field">
+                      <span>{language.t("settings.mcpMarketplace.sort")}</span>
+                      <select
+                        value={store.sort}
+                        onChange={(event) => setStore({ sort: event.currentTarget.value as MarketplaceSort, page: 1 })}
+                      >
+                        <option value="popular">{language.t("settings.mcpMarketplace.sort.popular")}</option>
+                        <option value="name">{language.t("settings.mcpMarketplace.sort.name")}</option>
+                      </select>
+                    </label>
+                    <div class="settings-v2-marketplace-filter-group">
+                      <span class="settings-v2-marketplace-filter-label">
+                        {language.t("settings.mcpMarketplace.categories")}
+                      </span>
+                      <div class="settings-v2-marketplace-categories">
+                        <For each={categories(catalog())}>
+                          {(item) => (
+                            <button
+                              type="button"
+                              class="settings-v2-marketplace-chip"
+                              data-active={category() === item ? "" : undefined}
+                              aria-pressed={category() === item}
+                              onClick={() => setCategory(item)}
+                            >
+                              {categoryName(item)}
+                              <span class="settings-v2-marketplace-chip-count" aria-hidden="true">
+                                {categoryCounts().get(item) ?? 0}
+                              </span>
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </div>
+                  </KobaltePopover.Content>
+                </KobaltePopover.Portal>
+              </KobaltePopover>
+            </Show>
           </div>
-          <Show when={store.view === "browse"}>
-            <div class="settings-v2-marketplace-filters">
-              <label>
-                <span>{language.t("settings.mcpMarketplace.runtime")}</span>
-                <select
-                  value={store.runtime}
-                  onChange={(event) => setStore({ runtime: event.currentTarget.value as MarketplaceRuntime, page: 1 })}
-                >
-                  <For each={["all", "node", "python", "docker"] as const}>
-                    {(value) => <option value={value}>{language.t(`settings.mcpMarketplace.runtime.${value}`)}</option>}
-                  </For>
-                </select>
-              </label>
-              <label>
-                <span>{language.t("settings.mcpMarketplace.sort")}</span>
-                <select
-                  value={store.sort}
-                  onChange={(event) => setStore({ sort: event.currentTarget.value as MarketplaceSort, page: 1 })}
-                >
-                  <option value="popular">{language.t("settings.mcpMarketplace.sort.popular")}</option>
-                  <option value="name">{language.t("settings.mcpMarketplace.sort.name")}</option>
-                </select>
-              </label>
-              <Show when={hasFilters()}>
-                <ButtonV2 variant="ghost" size="small" icon="reset" onClick={resetFilters}>
-                  {language.t("common.reset")}
-                </ButtonV2>
-              </Show>
-            </div>
-            <div class="settings-v2-marketplace-categories">
-              <For each={categories(catalog())}>
-                {(item) => (
-                  <button
-                    type="button"
-                    class="settings-v2-marketplace-chip"
-                    data-active={category() === item ? "" : undefined}
-                    aria-pressed={category() === item}
-                    onClick={() => setCategory(item)}
-                  >
-                    {categoryName(item)}
-                    <span class="settings-v2-marketplace-chip-count" aria-hidden="true">
-                      {categoryCounts().get(item) ?? 0}
-                    </span>
-                  </button>
-                )}
-              </For>
-            </div>
-          </Show>
         </Show>
       </div>
 

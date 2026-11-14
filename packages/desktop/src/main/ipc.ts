@@ -124,19 +124,43 @@ export function registerIpcHandlers(deps: Deps) {
     deps.finishFirstLaunchOnboarding(createDefaultProject),
   )
   ipcMain.handle("import-sources-detect", async () => {
-    const { detectImportSources } = await import("./session-import")
-    return detectImportSources(join(app.getPath("userData"), "OMNIA.db"))
+    const { scanImportSources } = await import("./session-import")
+    const userData = app.getPath("userData")
+    return scanImportSources({ excludePath: join(userData, "OMNIA.db") })
   })
   ipcMain.handle(
     "import-sessions-run",
-    async (_event: IpcMainInvokeEvent, input: { kind: "opencode" | "codex" | "claude" | "chatgpt"; path: string }) => {
-      const { importChatGptFile, importClaudeFile, importCodexFile, importOpencodeDb } = await import("./session-import")
+    async (
+      _event: IpcMainInvokeEvent,
+      input: {
+        kind: "opencode" | "codex" | "claude" | "chatgpt"
+        path: string
+        format?:
+          | "opencode-sqlite"
+          | "opencode-json-storage"
+          | "opencode-json-session"
+          | "codex-rollout"
+          | "claude-transcript"
+          | "chatgpt-export"
+        sessionIds?: string[]
+      },
+    ) => {
+      const { importChatGptFile, importClaudeFile, importCodexFile, importOpencodeDb, importOpencodeJson } =
+        await import("./session-import")
       const userData = app.getPath("userData")
       const destination = join(userData, "OMNIA.db")
-      if (input.kind === "claude") return importClaudeFile(destination, input.path, userData)
-      if (input.kind === "chatgpt") return importChatGptFile(destination, input.path, userData)
-      if (input.kind === "codex") return importCodexFile(destination, input.path, userData)
-      return importOpencodeDb(destination, input.path, userData)
+      if (input.kind === "claude") return importClaudeFile(destination, input.path, userData, undefined, input.sessionIds)
+      if (input.kind === "chatgpt") return importChatGptFile(destination, input.path, userData, undefined, input.sessionIds)
+      if (input.kind === "codex") return importCodexFile(destination, input.path, userData, undefined, input.sessionIds)
+      const { stat } = await import("node:fs/promises")
+      const sourceStat = await stat(input.path).catch(() => undefined)
+      const jsonSource =
+        input.format === "opencode-json-storage" ||
+        input.format === "opencode-json-session" ||
+        input.path.endsWith(".json") ||
+        sourceStat?.isDirectory() === true
+      if (jsonSource) return importOpencodeJson(destination, input.path, userData, input.sessionIds)
+      return importOpencodeDb(destination, input.path, userData, input.sessionIds)
     },
   )
   ipcMain.handle("is-old-layout-eligible", () => deps.isOldLayoutEligible())

@@ -307,6 +307,30 @@ function normalizedStatus(value: string): ComputerUseOutcomeStatus {
   return "unverified"
 }
 
+/**
+ * A retried turn stages the same prompt again, which leaves two adjacent user
+ * messages with identical text. Keep the later one so the receipts dialog
+ * shows one receipt per intent while preserving genuine repeated prompts that
+ * are separated by another turn.
+ */
+export function dedupeReceiptTurns<T extends { text: string }>(turns: readonly T[]): T[] {
+  const out: T[] = []
+  for (const turn of turns) {
+    const normalized = turn.text.trim().replace(/\s+/g, " ").toLowerCase()
+    const previous = out.at(-1)
+    if (
+      normalized.length > 0 &&
+      previous !== undefined &&
+      previous.text.trim().replace(/\s+/g, " ").toLowerCase() === normalized
+    ) {
+      out[out.length - 1] = turn
+      continue
+    }
+    out.push(turn)
+  }
+  return out
+}
+
 export function statusCopy(status: ComputerUseOutcomeStatus) {
   if (status === "verified") return "verified" as const
   if (status === "failed" || status === "not_verified") return "failed" as const

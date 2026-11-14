@@ -1112,6 +1112,8 @@ export const dict = {
     "Install Model Context Protocol servers and choose which ones load when Omnia starts.",
   "settings.mcpMarketplace.count": "{{count}} servers",
   "settings.mcpMarketplace.search": "Search servers",
+  "settings.mcpMarketplace.filters": "Filters",
+  "settings.mcpMarketplace.categories": "Categories",
   "settings.mcpMarketplace.category.all": "All",
   "settings.mcpMarketplace.installed": "Installed",
   "settings.mcpMarketplace.catalog": "Catalog",

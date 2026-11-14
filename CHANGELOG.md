@@ -76,8 +76,25 @@
   insert the result into the prompt. Capture never clicks the app underneath.
 - Added failed-turn recovery: Retry, switch model and retry, copy details, and
   open logs. Retry preserves the draft and reverts to the failed prompt.
-- Added importers for **Claude Code JSONL** and **ChatGPT conversations.json**
-  alongside OpenCode and Codex, preserving attachments and staying idempotent.
+- Added a system-wide session import scanner. It finds OpenCode SQLite
+  databases, OpenCode JSON storage trees, stray `session.json` files, Codex
+  rollouts, Claude transcripts, and ChatGPT exports under the user's data,
+  config, and common document folders.
+- The Sessions settings page now opens a **session picker** after scanning:
+  every discovered session is listed by source with a checkbox, search, and
+  select-all controls. Only checked sessions are imported; the rest are
+  discarded from the import. OpenCode v1/v2 SQLite and JSON formats are parsed
+  read-only and idempotently.
+- OpenCode JSON coverage includes both legacy project-local
+  `storage/session/info` trees and the migrated
+  `session/<projectID>/<sessionID>.json` + `message`/`part` layout. Session and
+  message timestamps are preserved.
+- After a successful import, Omnia opens the first imported session, reloads
+  the renderer, and refreshes the project/session lists so the import appears in
+  the sidebar. The picker uses fit-content sizing with consistent padding and a
+  scrollable list.
+- Codex titles skip environment/model context blocks; existing sessions with an
+  old meta title are repaired on re-import.
 
 ### Personal recipes
 
@@ -89,8 +106,13 @@
 - Recipe cards show a project monogram, attachment line, persona headline,
   trait/habit/convention chips, and a **Personal note** editor. Cards and
   confirmation dialogs use roomier section spacing.
-- Workspace recipes can be auto-learned after 12 user prompts, and the learned
-  profile is included in the system prompt when a recipe is used in a session.
+- Recipes are created by Omnia automatically after six user prompts. Manual
+  "Create from current session" was removed; the user only edits recipes.
+- After the deterministic recipe is saved, a compact evidence summary is sent
+  to the session's model in a temporary background session. The model refines
+  the persona, habits, conventions, and optional notes; the deterministic
+  profile remains if refinement is unavailable or fails. The learned profile is
+  included in the system prompt when a recipe is used in a session.
 - Attachment files are applied to launched drafts and listed in the
   confirmation dialog even when the legacy pinned-context list is empty.
 
@@ -110,6 +132,21 @@
 - Provider connection and computer pairing dialogs layer over Settings instead
   of replacing it, and the pairing code hint no longer repeats the header
   instructions.
+- MCP Marketplace now uses one search bar with a padded **Filters** button at
+  the end. Runtime, sort, and category filters live in a popover instead of
+  stacking below the search field.
+- Removed the hairline under the titlebar and tightened the shell's top edge.
+- Run receipts now appear only in the titlebar Receipts dialog; the inline
+  receipt card in the conversation timeline was removed.
+- Removed the composer intent hint text. Enter/Mod+Enter/Alt+Enter still work.
+- AI-refined recipes show an **AI-tuned** badge with the model that refined the
+  working style.
+- **Switch model and retry** now retries explicitly with the model selected in
+  the picker instead of relying on a before/after comparison.
+- The Receipts dialog de-duplicates retried prompts and hides empty retry
+  turns, so one intent produces one receipt.
+- Replaced the receipt and fork-and-knife glyphs with the Phosphor Icons
+  **receipt** and **fork-knife** outlines. No other icons changed.
 - Pinned the account switcher to the far right of the titlebar. Needs You,
   update controls, and session receipt/budget actions can no longer push it
   left or into the tab strip.

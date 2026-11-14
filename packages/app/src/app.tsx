@@ -286,24 +286,58 @@ declare global {
       exportDebugLogs?: () => Promise<string>
       isFirstLaunchOnboardingPending?: () => Promise<boolean>
       finishFirstLaunchOnboarding?: (createDefaultProject: boolean) => Promise<string | null>
-      importSourcesDetect?: () => Promise<
-        {
+      importSourcesDetect?: () => Promise<{
+        sources: {
+          id: string
           kind: "opencode" | "codex" | "claude" | "chatgpt"
+          format:
+            | "opencode-sqlite"
+            | "opencode-json-storage"
+            | "opencode-json-session"
+            | "codex-rollout"
+            | "claude-transcript"
+            | "chatgpt-export"
           path: string
           bytes: number
           sessions: number
           messages: number
           oldest: number | null
           newest: number | null
+          items: {
+            id: string
+            sessionId: string
+            title: string
+            created: number | null
+            updated: number | null
+            messages: number
+          }[]
+          notes: string[]
         }[]
-      >
-      importSessionsRun?: (input: { kind: "opencode" | "codex" | "claude" | "chatgpt"; path: string }) => Promise<{
+        truncated: boolean
+        scanned: number
+        skipped: number
+        errors: string[]
+      }>
+      importSessionsRun?: (input: {
+        kind: "opencode" | "codex" | "claude" | "chatgpt"
+        path: string
+        format?:
+          | "opencode-sqlite"
+          | "opencode-json-storage"
+          | "opencode-json-session"
+          | "codex-rollout"
+          | "claude-transcript"
+          | "chatgpt-export"
+        sessionIds?: string[]
+      }) => Promise<{
         source: string
         kind: "opencode" | "codex" | "claude" | "chatgpt"
         importedSessions: number
         importedMessages: number
         importedParts: number
         skippedSessions: number
+        skippedParts: number
+        sessions: { id: string; directory: string; title: string }[]
         errors: string[]
       }>
     }
