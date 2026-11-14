@@ -183,6 +183,7 @@ function priceIdFor(plan: PlanId): string | undefined {
 async function createCheckoutSession(options: {
   readonly secret: string
   readonly priceId: string
+  readonly plan: PlanId
   readonly profileId: string
   readonly publicUrl: string
   /** Stable per profile+plan so a double-clicked button cannot double-charge. */
@@ -200,8 +201,8 @@ async function createCheckoutSession(options: {
   form.set("subscription_data[metadata][profileId]", options.profileId)
   form.set("metadata[profileId]", options.profileId)
   form.set("client_reference_id", options.profileId)
-  form.set("success_url", `${options.publicUrl}/?checkout=success`)
-  form.set("cancel_url", `${options.publicUrl}/?checkout=cancelled`)
+  form.set("success_url", `${options.publicUrl}/billing/return?checkout=success&plan=${options.plan}`)
+  form.set("cancel_url", `${options.publicUrl}/billing/return?checkout=cancelled&plan=${options.plan}`)
   let response: Response
   try {
     response = await fetch(`${STRIPE_API}/checkout/sessions`, {
@@ -268,7 +269,7 @@ async function createPortalSession(options: {
 }): Promise<{ readonly url: string } | { readonly error: string }> {
   const form = new URLSearchParams()
   form.set("customer", options.customerId)
-  form.set("return_url", `${options.publicUrl}/?billing=portal`)
+  form.set("return_url", `${options.publicUrl}/billing/return?billing=portal`)
   let response: Response
   try {
     response = await fetch(`${STRIPE_API}/billing_portal/sessions`, {
@@ -639,6 +640,7 @@ export async function handleBillingRoute(
     const session = await createCheckoutSession({
       secret,
       priceId,
+      plan,
       profileId: who,
       publicUrl,
       idempotencyKey: `omnia-checkout-${plan}-${who}`,

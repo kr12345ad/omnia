@@ -49,6 +49,7 @@ import { redactError } from "../security/redaction"
 import { pairingCodeHash } from "../pairing/discovery"
 import {
   eventFrame,
+  handleBillingReturnPage,
   handleRequest,
   InvalidJsonBodyError,
   isAuthorized,
@@ -810,11 +811,15 @@ export async function startOmniaServer(options: OmniaServerOptions = {}): Promis
 
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
     void (async () => {
-      const route = new URL(request.url ?? "/", "http://127.0.0.1").pathname
+      const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1")
+      const route = requestUrl.pathname
       if (auditFailed) {
         json(response, 503, { ok: false, error: "Security audit storage is unavailable." })
         return
       }
+      // Stripe returns the browser here without an Omnia bearer. This page is
+      // static and query-only, so it is served before the credential gate.
+      if (handleBillingReturnPage(request, response, requestUrl)) return
       // The enterprise control plane owns its own credentials, audit trail and
       // static console. It is matched before the bearer gate because a console
       // session is a cookie, not the server token, and a login page must be

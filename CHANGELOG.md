@@ -120,7 +120,9 @@
   to the session's model in a temporary background session. The model refines
   the persona, habits, conventions, and optional notes; the deterministic
   profile remains if refinement is unavailable or fails. The learned profile is
-  included in the system prompt when a recipe is used in a session.
+  included in the system prompt when a recipe is used in a session. The
+  refinement/persona session is internal: it never appears in the sidebar,
+  Home, search, or any session list, and an existing tab for it is closed.
 - Attachment files are applied to launched drafts and listed in the
   confirmation dialog even when the legacy pinned-context list is empty.
 
@@ -145,6 +147,10 @@
   stacking below the search field.
 - Removed the hairline under the titlebar and tightened the shell's top edge.
 - The titlebar **Needs you** control now uses the Phosphor info glyph.
+- The sidebar session list and Receipts dialog now scroll with a visible
+  scrollbar; dialog bodies no longer clip their overflow.
+- Stripe checkout returns to a public confirmation page naming the activated
+  plan instead of the server's `Unauthorized` JSON.
 - Run receipts now appear only in the titlebar Receipts dialog; the inline
   receipt card in the conversation timeline was removed.
 - Removed the composer intent hint text. Enter/Mod+Enter/Alt+Enter still work.

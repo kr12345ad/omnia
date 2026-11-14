@@ -295,7 +295,7 @@ export function ShellSidebar() {
       <nav
         id="shell-sidebar-sessions"
         data-slot="shell-sidebar-sessions"
-        class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto no-scrollbar px-2 py-2"
+        class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-2"
       >
         <For each={groups()}>
           {(group) => (

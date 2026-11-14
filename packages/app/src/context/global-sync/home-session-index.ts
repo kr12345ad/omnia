@@ -1,4 +1,5 @@
 import type { Event, Session, SessionV2Info, V2SessionListResponse } from "@opencode-ai/sdk/v2/client"
+import { isInternalSessionMetadata } from "@opencode-ai/core/session/visibility"
 import type { QueryClient } from "@tanstack/solid-query"
 import { trimSessions } from "./session-trim"
 import { pathKey } from "@/utils/path-key"
@@ -157,7 +158,12 @@ export function retainHomeSessions(sessions: Session[], limit: number, now: numb
 export function applyHomeSessionEvent(sessions: Session[], event: HomeSessionEvent) {
   const info = event.properties.info
   const index = sessions.findIndex((session) => session.id === info.id)
-  if (event.type === "session.deleted" || info.parentID || typeof info.time.archived === "number") {
+  if (
+    event.type === "session.deleted" ||
+    info.parentID ||
+    typeof info.time.archived === "number" ||
+    isInternalSessionMetadata(info.metadata)
+  ) {
     if (index === -1) return sessions
     return sessions.toSpliced(index, 1)
   }

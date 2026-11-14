@@ -1,4 +1,5 @@
 import { Binary } from "@opencode-ai/core/util/binary"
+import { isInternalSessionMetadata } from "@opencode-ai/core/session/visibility"
 import { produce, reconcile, type SetStoreFunction, type Store } from "solid-js/store"
 import type {
   Message,
@@ -131,6 +132,8 @@ export function applyDirectoryEvent(input: {
     }
     case "session.created": {
       const info = (event.properties as { info: Session }).info
+      // Internal background sessions never enter the user's session store.
+      if (isInternalSessionMetadata(info.metadata)) break
       const result = Binary.search(input.store.session, info.id, (s) => s.id)
       if (result.found) {
         input.setStore("session", result.index, reconcile(info))
@@ -147,6 +150,19 @@ export function applyDirectoryEvent(input: {
     case "session.updated": {
       const info = (event.properties as { info: Session }).info
       const result = Binary.search(input.store.session, info.id, (s) => s.id)
+      if (isInternalSessionMetadata(info.metadata)) {
+        if (!result.found) break
+        const removed = input.store.session[result.index]
+        input.setStore(
+          "session",
+          produce((draft) => {
+            draft.splice(result.index, 1)
+          }),
+        )
+        cleanupSessionCaches(input.setStore, info.id, input.setSessionTodo)
+        if (removed && !removed.parentID) input.setStore("sessionTotal", (value) => Math.max(0, value - 1))
+        break
+      }
       if (info.time.archived) {
         if (!result.found) break
         if (input.store.session[result.index]!.time.archived === info.time.archived) break

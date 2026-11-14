@@ -186,8 +186,8 @@ describe("checkout: the request Stripe receives", () => {
       expect(call.form.get("subscription_data[metadata][profileId]")).toBe(PROFILE)
       expect(call.form.get("metadata[profileId]")).toBe(PROFILE)
       expect(call.form.get("client_reference_id")).toBe(PROFILE)
-      expect(call.form.get("success_url")).toBe(`${PUBLIC_URL}/?checkout=success`)
-      expect(call.form.get("cancel_url")).toBe(`${PUBLIC_URL}/?checkout=cancelled`)
+      expect(call.form.get("success_url")).toBe(`${PUBLIC_URL}/billing/return?checkout=success&plan=pro`)
+      expect(call.form.get("cancel_url")).toBe(`${PUBLIC_URL}/billing/return?checkout=cancelled&plan=pro`)
       expect(call.headers.get("Idempotency-Key")).toBe(`omnia-checkout-pro-${PROFILE}`)
     })
   })
@@ -271,12 +271,12 @@ describe("checkout: the request Stripe receives", () => {
       expect((await readBody(await startCheckout(server))).status).toBe(200)
       expect((await readBody(await startPortal(server))).status).toBe(200)
       const success = calls[0].form.get("success_url") ?? ""
-      // "//?checkout=success" is a protocol-relative URL on a host named "?checkout",
+      // "//billing/return" is a protocol-relative URL on a host named "billing",
       // so an unstripped trailing slash silently breaks every return from Stripe.
-      expect(success).toBe(`${PUBLIC_URL}/?checkout=success`)
-      expect(success.slice(0, success.indexOf("?"))).toBe(`${PUBLIC_URL}/`)
-      expect(calls[0].form.get("cancel_url")).toBe(`${PUBLIC_URL}/?checkout=cancelled`)
-      expect(calls[1].form.get("return_url")).toBe(`${PUBLIC_URL}/?billing=portal`)
+      expect(success).toBe(`${PUBLIC_URL}/billing/return?checkout=success&plan=pro`)
+      expect(success.slice(0, success.indexOf("?"))).toBe(`${PUBLIC_URL}/billing/return`)
+      expect(calls[0].form.get("cancel_url")).toBe(`${PUBLIC_URL}/billing/return?checkout=cancelled&plan=pro`)
+      expect(calls[1].form.get("return_url")).toBe(`${PUBLIC_URL}/billing/return?billing=portal`)
     })
   })
 
@@ -309,7 +309,7 @@ describe("portal: the request Stripe receives", () => {
       // the caller's own subscription. A customer id read from the request would
       // hand any signed-in desktop a portal over somebody else's card.
       expect(call.form.get("customer")).toBe(CUSTOMER)
-      expect(call.form.get("return_url")).toBe(`${PUBLIC_URL}/?billing=portal`)
+      expect(call.form.get("return_url")).toBe(`${PUBLIC_URL}/billing/return?billing=portal`)
       // The portal can change the card on a live subscription, so it carries no
       // price, no mode and no profile: every extra field is a new surface.
       expect([...call.form.keys()].sort()).toEqual(["customer", "return_url"])

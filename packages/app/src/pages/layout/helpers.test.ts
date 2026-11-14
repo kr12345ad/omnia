@@ -170,6 +170,25 @@ describe("layout workspace helpers", () => {
     expect(result.map((item) => item.id)).toEqual(["ses_a", "ses_z"])
   })
 
+  test("hides internal background sessions from the conversation list", () => {
+    const result = sortedRootSessions(
+      {
+        path: { directory: "/workspace" },
+        session: [
+          session({ id: "ses_visible", directory: "/workspace" }),
+          session({
+            id: "ses_recipe_refine",
+            directory: "/workspace",
+            metadata: { omnia: { recipeRefine: true } },
+          }),
+        ],
+      },
+      0,
+    )
+
+    expect(result.map((item) => item.id)).toEqual(["ses_visible"])
+  })
+
   test("uses id only to break equal session timestamps", () => {
     const sessions = [
       session({ id: "ses_z", directory: "/workspace", time: { created: 1, updated: 2, archived: undefined } }),

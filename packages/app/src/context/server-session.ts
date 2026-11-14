@@ -1,4 +1,5 @@
 import { Binary } from "@opencode-ai/core/util/binary"
+import { isInternalSessionMetadata } from "@opencode-ai/core/session/visibility"
 import { retry } from "@opencode-ai/core/util/retry"
 import type { OpenCodeEvent, SessionApi, SessionMessageInfo } from "@opencode-ai/client/promise"
 import type {
@@ -258,6 +259,9 @@ export function createServerSession(
   }
 
   const remember = (session: Session) => {
+    // Internal background sessions are never part of the user's store. Return
+    // the value so a deliberate direct resolve still works, but cache nothing.
+    if (isInternalSessionMetadata(session.metadata)) return session
     setData("info", session.id, reconcile(session))
     infoSeen.delete(session.id)
     infoSeen.add(session.id)

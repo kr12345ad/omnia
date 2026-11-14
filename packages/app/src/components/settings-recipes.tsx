@@ -700,7 +700,7 @@ const DialogRecipeLaunch = (props: {
         </DialogTitle>
       </DialogHeader>
       <DividerV2 />
-      <DialogBody class="flex max-h-[min(560px,calc(100vh-160px))] w-full flex-col gap-5 overflow-y-auto px-5 py-5">
+      <DialogBody class="flex max-h-[min(560px,calc(100vh-160px))] w-full flex-col gap-5 overflow-y-auto! px-5 py-5">
         <div class="text-[13px] font-[440] leading-[1.5] text-v2-text-text-base">
           {session()
             ? language.t("ops.recipes.use.description", { name: props.recipe.name })

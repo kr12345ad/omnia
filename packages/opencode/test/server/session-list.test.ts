@@ -276,6 +276,27 @@ describe("session.list", () => {
   )
 
   it.instance(
+    "hides internal background sessions from project and global lists",
+    () =>
+      Effect.gen(function* () {
+        const visible = yield* withSession({ title: "visible" })
+        const internal = yield* withSession({
+          title: "Recipe refinement",
+          metadata: { omnia: { recipeRefine: true } },
+        })
+
+        const projectIDs = (yield* SessionNs.use.list()).map((session) => session.id)
+        expect(projectIDs).toContain(visible.id)
+        expect(projectIDs).not.toContain(internal.id)
+
+        const globalIDs = (yield* SessionNs.use.listGlobal({ limit: 100 })).map((session) => session.id)
+        expect(globalIDs).toContain(visible.id)
+        expect(globalIDs).not.toContain(internal.id)
+      }),
+    { git: true },
+  )
+
+  it.instance(
     "filters root sessions",
     () =>
       Effect.gen(function* () {

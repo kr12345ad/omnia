@@ -92,7 +92,7 @@ function DialogSessionReceipts(props: { sessionID: string; turns: Turn[] }) {
           description={language.t("ops.attention.receipts.description")}
         />
       </DialogHeader>
-      <DialogBody class="min-h-0 overflow-y-auto px-3 pb-3">
+      <DialogBody class="min-h-0 overflow-y-auto! px-3 pb-3">
         <For each={props.turns}>
           {(turn, index) => (
             <SessionReceipt

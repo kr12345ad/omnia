@@ -350,4 +350,33 @@ describe("entitlement and checkout", () => {
       expect(response.status).toBe(404)
     })
   })
+
+  test("the Stripe return page is public, plan-specific and keeps the legacy root query", async () => {
+    await withServer(async (server) => {
+      const pro = await fetch(`${server.url}/billing/return?checkout=success&plan=pro`)
+      expect(pro.status).toBe(200)
+      expect(pro.headers.get("content-type")).toContain("text/html")
+      const proPage = await pro.text()
+      expect(proPage).toContain("Omnia Pro is now activated")
+      expect(proPage).toContain("You may return to the app")
+
+      const business = await fetch(`${server.url}/billing/return?checkout=success&plan=business`)
+      expect(await business.text()).toContain("Omnia Business is now activated")
+
+      // Checkout sessions created before the dedicated return route still send
+      // the browser to the root query; that page must not answer Unauthorized.
+      const legacy = await fetch(`${server.url}/?checkout=success`)
+      expect(legacy.status).toBe(200)
+      expect(await legacy.text()).toContain("Your Omnia plan is now active")
+
+      const cancelled = await fetch(`${server.url}/billing/return?checkout=cancelled&plan=pro`)
+      expect(await cancelled.text()).toContain("Checkout cancelled")
+
+      const portal = await fetch(`${server.url}/billing/return?billing=portal`)
+      expect(await portal.text()).toContain("Billing updated")
+
+      // Only the return query is public; the bare root still needs a credential.
+      expect((await fetch(`${server.url}/`)).status).toBe(401)
+    })
+  })
 })

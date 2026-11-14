@@ -27,6 +27,7 @@ import { lt } from "drizzle-orm"
 import { or } from "drizzle-orm"
 import type { SQL } from "drizzle-orm"
 import { PartTable, SessionTable } from "@opencode-ai/core/session/sql"
+import { isInternalSessionMetadata } from "@opencode-ai/core/session/visibility"
 import { ProjectTable } from "@opencode-ai/core/project/sql"
 import { MessageV2 } from "./message-v2"
 import type { InstanceContext } from "../project/instance-context"
@@ -561,6 +562,7 @@ const layer: Layer.Layer<
       if (input?.search) conditions.push(like(SessionTable.title, `%${input.search}%`))
       if (!input?.archived) conditions.push(isNull(SessionTable.time_archived))
 
+      const limit = input?.limit ?? 100
       const query =
         conditions.length > 0
           ? db
@@ -568,11 +570,14 @@ const layer: Layer.Layer<
               .from(SessionTable)
               .where(and(...conditions))
           : db.select().from(SessionTable)
-      const rows = yield* query
+      const rows = (yield* query
         .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
-        .limit(input?.limit ?? 100)
+        // Internal sessions are filtered below; the margin keeps the page full.
+        .limit(limit + 16)
         .all()
-        .pipe(Effect.orDie)
+        .pipe(Effect.orDie))
+        .filter((row) => !isInternalSessionMetadata(row.metadata))
+        .slice(0, limit)
       const ids = [...new Set(rows.map((row) => row.project_id))]
       const projects = new Map<string, ProjectInfo>()
       if (ids.length > 0) {
@@ -1008,11 +1013,18 @@ function listByProject(
     .from(SessionTable)
     .where(and(...conditions))
     .orderBy(desc(SessionTable.time_updated))
-    .limit(limit)
+    // Internal sessions are filtered below; fetch a small margin so they do
+    // not shorten the caller's page.
+    .limit(limit + 16)
     .all()
     .pipe(
       Effect.orDie,
-      Effect.map((rows) => rows.map(fromRow)),
+      Effect.map((rows) =>
+        rows
+          .filter((row) => !isInternalSessionMetadata(row.metadata))
+          .slice(0, limit)
+          .map(fromRow),
+      ),
     )
 }
 

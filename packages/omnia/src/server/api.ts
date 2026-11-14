@@ -421,6 +421,50 @@ function html(response: ServerResponse, status: number, body: string): void {
   response.end(body)
 }
 
+/**
+ * The page Stripe sends the browser back to after checkout or the billing
+ * portal. It is public by necessity: the browser holds no Omnia bearer. It reads
+ * only the outcome and plan from the query string and renders static copy, so
+ * being reachable without a credential grants nothing.
+ *
+ * The old root query (`/?checkout=success`) is kept so checkout sessions created
+ * before this route existed still land on a useful page.
+ */
+export function handleBillingReturnPage(
+  request: IncomingMessage,
+  response: ServerResponse,
+  url: URL,
+): boolean {
+  if (request.method !== "GET") return false
+  if (url.pathname !== "/" && url.pathname !== "/billing/return") return false
+  const checkout = url.searchParams.get("checkout")
+  const billing = url.searchParams.get("billing")
+  if (checkout === "cancelled") {
+    html(
+      response,
+      200,
+      renderGitHubCallbackPage("Checkout cancelled", "No changes were made. You can return to the app."),
+    )
+    return true
+  }
+  if (billing === "portal") {
+    html(response, 200, renderGitHubCallbackPage("Billing updated", "You may return to the app."))
+    return true
+  }
+  if (checkout !== "success") return false
+  const plan = url.searchParams.get("plan")
+  const label = plan === "pro" ? "Pro" : plan === "business" ? "Business" : undefined
+  html(
+    response,
+    200,
+    renderGitHubCallbackPage(
+      label === undefined ? "Your Omnia plan is now active" : `Omnia ${label} is now activated`,
+      "You may return to the app.",
+    ),
+  )
+  return true
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
@@ -1204,6 +1248,7 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
     json(response, 204, {})
     return true
   }
+  if (handleBillingReturnPage(request, response, parsed.url)) return true
 
   const segments = parsed.segments
   if (segments[0] !== "v1") return false
