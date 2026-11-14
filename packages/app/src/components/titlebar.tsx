@@ -630,7 +630,7 @@ function NeedsYouButton() {
           aria-haspopup="dialog"
           onClick={() => dialog.show(() => <DialogNeedsYou />)}
         >
-          <IconV2 name="status" size="small" />
+          <IconV2 name="info" size="small" />
           <span class="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-v2-icon-icon-accent px-1 text-[9px] font-[600] leading-none text-v2-text-text-contrast">
             {items().length > 9 ? "9+" : items().length}
           </span>

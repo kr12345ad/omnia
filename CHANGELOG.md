@@ -144,6 +144,7 @@
   the end. Runtime, sort, and category filters live in a popover instead of
   stacking below the search field.
 - Removed the hairline under the titlebar and tightened the shell's top edge.
+- The titlebar **Needs you** control now uses the Phosphor info glyph.
 - Run receipts now appear only in the titlebar Receipts dialog; the inline
   receipt card in the conversation timeline was removed.
 - Removed the composer intent hint text. Enter/Mod+Enter/Alt+Enter still work.
