@@ -61,7 +61,7 @@ export function SessionBudgetChip() {
         aria-haspopup="dialog"
         title={label()}
       >
-        <IconV2 name="outline-sliders" size="small" class="shrink-0" />
+        <IconV2 name="currency-circle-dollar" size="small" class="shrink-0" />
         <span class="session-ops-budget-copy">
           <span class="session-ops-budget-amount">{usd().format(cost())}</span>
           <Show when={budget() !== null}>

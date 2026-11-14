@@ -157,7 +157,9 @@
   the end. Runtime, sort, and category filters live in a popover instead of
   stacking below the search field.
 - Removed the hairline under the titlebar and tightened the shell's top edge.
-- The titlebar **Needs you** control now uses the Phosphor info glyph.
+- The titlebar **Needs you** control now uses the Phosphor info glyph. The
+  session budget pill uses **currency-circle-dollar** and the effort selector
+  uses **brain**, both from Phosphor.
 - The sidebar session list and Receipts dialog now scroll with a visible
   scrollbar; dialog bodies no longer clip their overflow.
 - The session budget dialog got a quiet instrument-panel pass guided by

@@ -154,7 +154,7 @@ export function PromptInputV2VariantSlider(props: {
           aria-expanded={expanded()}
           onClick={() => (expanded() ? collapse() : expand(true))}
         >
-          <IconV2 name="outline-sliders" size="small" class="shrink-0 opacity-60" />
+          <IconV2 name="brain" size="small" class="shrink-0 opacity-60" />
           <span class="min-w-0 truncate text-[12px] font-[440] leading-5 capitalize" data-slot="variant-label">
             {label()}
           </span>
