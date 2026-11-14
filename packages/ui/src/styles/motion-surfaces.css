@@ -1,0 +1,247 @@
+@import "./motion.css";
+
+/*
+ * Global motion pass for surfaces that previously had no animation of their
+ * own. It reuses the shared `--ui-motion-*` duration/easing tokens and the v2
+ * surface tokens so it reads as the same motion language as dialogs and menus.
+ *
+ * Every broad selector is wrapped in `:where()` (zero specificity) and the
+ * sheet is imported in the `components` layer, so a component's deliberate
+ * transition, transform, or keyframe always wins. Overlay entrances are not
+ * duplicated here: dialog, menu, popover, tooltip, and toast already own them.
+ */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Buttons, rows, menu items, tabs -------------------------------------- */
+
+  :where(
+    button,
+    [role="button"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="tab"],
+    summary
+  ) {
+    transition:
+      background-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      border-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      box-shadow var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      opacity var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      outline-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      transform var(--ui-motion-duration-fast) var(--ui-motion-ease-out);
+  }
+
+  /* Press feedback is opt-in for the controls that have a full transition
+     list. Many app rows use a narrower Tailwind `transition-colors`, where a
+     transform would snap instead of easing. */
+  :where([data-component="button-v2"]):active:not(:disabled, [data-variant="loading"]) {
+    transform: scale(0.98);
+  }
+
+  /* Small square controls can take a slightly deeper press without moving
+     their labels around. */
+  :where(
+      [data-component="icon-button-v2"],
+      [data-slot="dialog-close-button"],
+      [data-slot="text-input-v2-icon-button"],
+      [data-slot="tabs-v2-close-button"],
+      [data-slot="toast-v2-close-button"],
+      [data-component="split-button-v2-action"],
+      [data-component="split-button-v2-menu-trigger"]
+    ):active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.92);
+  }
+
+  /* Inline prose and settings links only: navigation-shaped links (sidebar
+     rows, titlebar tabs) already own their hover and press treatment. */
+  :where(p, li, blockquote, [data-slot="settings-v2-row-description"], [data-component="markdown"]) a[href] {
+    transition:
+      color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      opacity var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      text-decoration-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out);
+  }
+
+  :where(p, li, blockquote, [data-slot="settings-v2-row-description"], [data-component="markdown"]) a[href]:hover {
+    opacity: 0.86;
+  }
+
+  :where(p, li, blockquote, [data-slot="settings-v2-row-description"], [data-component="markdown"]) a[href]:active {
+    opacity: 0.72;
+  }
+
+  /* Menus ---------------------------------------------------------------- */
+
+  :where(
+    [data-component="menu-v2-item"],
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="context-menu-item"],
+    [data-slot="context-menu-checkbox-item"],
+    [data-slot="context-menu-radio-item"],
+    [data-slot="context-menu-sub-trigger"],
+    [data-slot="select-select-item"]
+  ) {
+    transition:
+      background-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      opacity var(--ui-motion-duration-fast) var(--ui-motion-ease-out);
+  }
+
+  /* Disclosure arrows and chevrons -------------------------------------- */
+
+  :where([data-slot$="-chevron"], [data-slot$="-chevron-wrap"], [data-slot="desktop-app-menu-chevron"]) {
+    transition:
+      color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      opacity var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      transform var(--ui-motion-duration-fast) var(--ui-motion-ease-out);
+  }
+
+  /* Nested icons rotate inside their wrapper. */
+  :where([data-slot$="-chevron"] svg, [data-slot="chevron"] svg) {
+    transition: transform var(--ui-motion-duration-enter) var(--ui-motion-ease-out);
+  }
+
+  /* Tabs and segmented controls ------------------------------------------ */
+
+  :where([data-slot="segmented-control-v2-item"]):hover:not(:disabled, [data-pressed]) {
+    background-color: var(--v2-overlay-simple-overlay-hover);
+    color: var(--v2-text-text-base);
+  }
+
+  :where([data-slot="segmented-control-v2-item"]):active:not(:disabled) {
+    background-color: var(--v2-overlay-simple-overlay-pressed);
+  }
+
+  /* Accordion rows ------------------------------------------------------- */
+
+  :where([data-component="accordion-v2-trigger"]):hover:not([data-disabled]) {
+    background-color: var(--v2-overlay-simple-overlay-hover);
+  }
+
+  :where([data-component="accordion-v2-trigger"]):active:not([data-disabled]) {
+    background-color: var(--v2-overlay-simple-overlay-pressed);
+  }
+
+  /* Inputs --------------------------------------------------------------- */
+
+  :where(
+    input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+    textarea,
+    select
+  ) {
+    transition:
+      background-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      border-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      box-shadow var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      outline-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out);
+  }
+
+  /* Checkboxes and radios pop their indicator in instead of appearing as a
+     hard swap; the control backgrounds keep their component transitions. */
+  :where([data-slot="checkbox-v2-indicator"], [data-slot="radio-v2-item-indicator"]) {
+    animation: ui-motion-indicator-in var(--ui-motion-duration-fast) var(--ui-motion-ease-out) backwards;
+  }
+
+  /* Cards, pills, badges ------------------------------------------------ */
+
+  :where([data-slot="recipe-card"], [data-component="attachment-card-v2"][data-clickable]) {
+    transition:
+      transform var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      box-shadow var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      background-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out);
+  }
+
+  :where([data-slot="recipe-card"], [data-component="attachment-card-v2"][data-clickable]):hover {
+    transform: translateY(-1px);
+  }
+
+  :where([data-component="attachment-card-v2"][data-clickable]):active {
+    transform: translateY(0);
+  }
+
+  :where(.session-ops-pill, .session-budget-preset):active {
+    transform: translateY(0) scale(0.97);
+  }
+
+  :where([data-component="tag"], .session-budget-hero-badge, .settings-budget-badge) {
+    transition:
+      background-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      border-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      box-shadow var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      opacity var(--ui-motion-duration-fast) var(--ui-motion-ease-out);
+  }
+
+  :where(
+    .session-ops-dot,
+    .session-budget-hero-dot,
+    .settings-budget-badge-dot,
+    [data-slot="project-avatar-unread-dot"]
+  ) {
+    transition:
+      background-color var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      box-shadow var(--ui-motion-duration-fast) var(--ui-motion-ease-out),
+      opacity var(--ui-motion-duration-fast) var(--ui-motion-ease-out);
+  }
+
+  /* Badges that mount with an overlay get a single short pop. List-mounted
+     tags do not animate, so scrolling and virtualization stay quiet. */
+  :where([data-component="dialog-v2"], [data-component="menu-v2-content"]) [data-component="tag"],
+  :where(.session-budget-hero) .session-budget-hero-badge {
+    animation: ui-motion-indicator-in var(--ui-motion-duration-enter) var(--ui-motion-ease-out) backwards;
+  }
+
+  /* Settings panels ------------------------------------------------------ */
+
+  :where(.settings-v2-section) {
+    --ui-motion-enter-y: 4px;
+    --ui-motion-enter-scale: 1;
+    animation: ui-motion-surface-in var(--ui-motion-duration-enter) var(--ui-motion-ease-out) backwards;
+  }
+
+  /* Popover-shaped surfaces that are inserted without a Kobalte data state. */
+  :where([data-component="home-session-search-panel"], .directory-picker-v2-suggestions) {
+    --ui-motion-enter-y: -2px;
+    --ui-motion-enter-scale: 0.99;
+    transform-origin: top center;
+    animation: ui-motion-surface-in var(--ui-motion-duration-enter) var(--ui-motion-ease-out) backwards;
+  }
+
+  /* Disclosure content that is revealed by a plain conditional render. */
+  :where([data-component="session-receipt"] > div > button[aria-expanded="true"] + div) {
+    animation: ui-motion-fade-in var(--ui-motion-duration-fast) var(--ui-motion-ease-out) backwards;
+  }
+}
+
+@keyframes ui-motion-indicator-in {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(
+    [data-slot="checkbox-v2-indicator"],
+    [data-slot="radio-v2-item-indicator"],
+    [data-component="dialog-v2"] [data-component="tag"],
+    [data-component="menu-v2-content"] [data-component="tag"],
+    .session-budget-hero .session-budget-hero-badge,
+    .settings-v2-section,
+    [data-component="home-session-search-panel"],
+    .directory-picker-v2-suggestions,
+    [data-component="session-receipt"] > div > button[aria-expanded="true"] + div
+  ) {
+    animation: none;
+  }
+}

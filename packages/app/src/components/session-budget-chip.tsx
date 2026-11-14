@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js"
 import { useParams } from "@solidjs/router"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { ButtonV2 } from "@opencode-ai/ui/v2/button-v2"
@@ -9,6 +9,7 @@ import { useLanguage } from "@/context/language"
 import { useSync } from "@/context/sync"
 import { budgetStatus, useOpsSettings } from "./ops-settings"
 import "./session-ops.css"
+import "./session-budget.css"
 
 const PRESETS = [1, 5, 10, 25]
 
@@ -87,6 +88,12 @@ function DialogSessionBudget(props: { sessionID?: string }) {
     return (sync().session.get?.(id) ?? sync().data.session?.find((item) => item.id === id))?.cost ?? 0
   })
   const budget = createMemo(() => ops.budgetFor(props.sessionID))
+  // The custom field starts from the current cap. Leaving it blank with a
+  // “No limit” placeholder while a cap is active reads as if no cap were set.
+  createEffect(() => {
+    const limit = budget()
+    setValue(limit === null ? "" : String(limit))
+  })
   const status = createMemo(() => budgetStatus(cost(), budget()))
   const percent = createMemo(() => {
     const limit = budget()
@@ -146,10 +153,7 @@ function DialogSessionBudget(props: { sessionID?: string }) {
         <section class="session-budget-hero" data-status={status()}>
           <div class="session-budget-hero-head">
             <div class="session-budget-hero-main">
-              <span class="session-budget-hero-eyebrow">
-                <IconV2 name="outline-sliders" size="small" class="shrink-0" />
-                {language.t("ops.attention.receipt.cost")}
-              </span>
+              <span class="session-budget-hero-eyebrow">{language.t("ops.settings.budget.spent")}</span>
               <span class="session-budget-hero-value">{usd().format(cost())}</span>
               <span class="session-budget-hero-caption">
                 {budget() === null
@@ -157,10 +161,12 @@ function DialogSessionBudget(props: { sessionID?: string }) {
                   : usage()}
               </span>
             </div>
-            <span class="session-budget-hero-badge" data-status={status()}>
-              <span class="session-budget-hero-dot" aria-hidden="true" />
-              {budget() === null ? language.t("ops.settings.budget.placeholder") : `${Math.round(percent())}%`}
-            </span>
+            <Show when={budget() !== null}>
+              <span class="session-budget-hero-badge" data-status={status()}>
+                <span class="session-budget-hero-dot" aria-hidden="true" />
+                {Math.round(percent())}%
+              </span>
+            </Show>
           </div>
           <div
             class="session-budget-hero-track"
@@ -189,7 +195,7 @@ function DialogSessionBudget(props: { sessionID?: string }) {
         </section>
 
         <section class="session-budget-section">
-          <span class="session-budget-section-title">{language.t("ops.settings.budget.quick")}</span>
+          <span class="session-budget-section-title">{language.t("ops.settings.budget.presets")}</span>
           <div class="session-budget-presets" role="group" aria-label={language.t("ops.settings.budget.set")}>
             <For each={PRESETS}>
               {(amount) => (

@@ -211,6 +211,26 @@ const layer = Layer.effect(
       if (!firstUser || firstUser.info.role !== "user") return
       const firstInfo = firstUser.info
 
+      // A default title is not a conversation entry. Use the first real user
+      // text immediately, then let the optional title agent improve it. This
+      // keeps the sidebar useful even when no title agent is configured or the
+      // title model is unavailable.
+      const fallback = firstUser.parts
+        .flatMap((part) => (part.type === "text" && !part.synthetic && !part.ignored ? [part.text] : []))
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim()
+      if (fallback) {
+        const title = fallback.length > 100 ? `${fallback.slice(0, 97)}...` : fallback
+        yield* sessions
+          .setTitle({ sessionID: input.session.id, title })
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logError("failed to set fallback title", { error: Cause.squash(cause) }),
+            ),
+          )
+      }
+
       const subtasks = firstUser.parts.filter((p): p is SessionV1.SubtaskPart => p.type === "subtask")
       const onlySubtasks = subtasks.length > 0 && firstUser.parts.every((p) => p.type === "subtask")
 

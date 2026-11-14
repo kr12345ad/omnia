@@ -30,7 +30,7 @@ import {
   type RecipeLayout,
 } from "./recipes"
 import { isLocalProvider, useOpsSettings } from "./ops-settings"
-import { useSessionRecipes } from "./session-recipes"
+import { MAX_SESSION_RECIPES, useSessionRecipes } from "./session-recipes"
 
 const layoutLabels = {
   showFileTree: "ops.recipes.layout.fileTree",
@@ -152,7 +152,9 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
     superskills: skills.latest ?? [],
     layout: currentLayout(),
   }))
-  const bound = createMemo(() => sessionRecipes.binding(props.sessionID))
+  const bound = createMemo(() => sessionRecipes.bindings(props.sessionID))
+  const full = createMemo(() => bound().length >= MAX_SESSION_RECIPES)
+  const isBound = (id: string) => bound().some((binding) => binding.recipeID === id)
 
   const saveName = (id: string) => {
     recipes.rename(id, name())
@@ -250,19 +252,37 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
     dialog.close()
   }
 
+  const recipeLimitStatus = () =>
+    setStatus(language.t("ops.recipes.limit", { count: String(MAX_SESSION_RECIPES) }))
+
   const applyToSession = async (recipe: Recipe, diff: RecipeDiff) => {
     const id = props.sessionID
     if (!id) return
+    if (sessionRecipes.full(id) && !isBound(recipe.id)) {
+      recipeLimitStatus()
+      dialog.close()
+      return
+    }
     // The model stays with the running session; recipes loaded mid-session
     // must not silently switch the provider a turn is already using.
     await applyPreferences(recipe, diff)
-    sessionRecipes.set(id, recipe)
+    const result = sessionRecipes.set(id, recipe)
+    if (!result.ok) {
+      recipeLimitStatus()
+      dialog.close()
+      return
+    }
     setStatus(language.t("ops.recipes.applied", { name: recipe.name }))
     dialog.close()
   }
 
   const useInSession = async (recipe: Recipe) => {
-    if (!props.sessionID) return
+    const id = props.sessionID
+    if (!id) return
+    if (sessionRecipes.full(id) && !isBound(recipe.id)) {
+      recipeLimitStatus()
+      return
+    }
     const current = currentState()
     const liveSkills =
       skills.latest ??
@@ -292,7 +312,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
   const clearFromSession = (recipe: Recipe) => {
     const id = props.sessionID
     if (!id) return
-    sessionRecipes.clear(id)
+    sessionRecipes.clear(id, recipe.id)
     setStatus(language.t("ops.recipes.cleared", { name: recipe.name }))
   }
 
@@ -309,6 +329,14 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
         </h3>
         <p class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("ops.recipes.description")}</p>
         <p class="text-[11px] font-[440] text-v2-text-text-faint">{language.t("ops.recipes.autoOnly")}</p>
+        <Show when={props.sessionID && bound().length > 0}>
+          <p class="text-[11px] font-[440] text-v2-text-text-muted">
+            {language.t("ops.recipes.active", {
+              count: String(bound().length),
+              max: String(MAX_SESSION_RECIPES),
+            })}
+          </p>
+        </Show>
       </div>
 
       <div class="flex flex-col gap-2 pt-3">
@@ -336,7 +364,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                       fallback={
                         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                           <span class="min-w-0 truncate text-[14px] font-[600] text-v2-text-text-base">{recipe.name}</span>
-                          <Show when={bound()?.recipeID === recipe.id}>
+                          <Show when={isBound(recipe.id)}>
                             <span class="shrink-0 rounded-full bg-v2-background-bg-accent px-1.5 py-0.5 text-[9px] font-[600] uppercase tracking-[0.04em] text-v2-text-text-contrast">
                               {language.t("ops.recipes.inSession")}
                             </span>
@@ -379,11 +407,17 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                   </div>
                 </div>
                 <div class="flex flex-wrap items-center justify-end gap-1">
-                    <Show when={props.sessionID && directory() === recipe.project.directory}>
+                    <Show when={props.sessionID}>
                       <Show
-                        when={bound()?.recipeID === recipe.id}
+                        when={isBound(recipe.id)}
                         fallback={
-                          <ButtonV2 size="small" variant="neutral" onClick={() => void useInSession(recipe)}>
+                          <ButtonV2
+                            size="small"
+                            variant="neutral"
+                            disabled={full()}
+                            title={full() ? language.t("ops.recipes.limit", { count: String(MAX_SESSION_RECIPES) }) : undefined}
+                            onClick={() => void useInSession(recipe)}
+                          >
                             {language.t("ops.recipes.useInSession")}
                           </ButtonV2>
                         }

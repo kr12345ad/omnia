@@ -129,6 +129,13 @@
   written. Click it to manage recipes, or use its × to turn the recipe off for
   the current session. When no recipe is active, a **Recipe** control opens the
   Recipes page without leaving the session.
+- A session can use up to **two** recipes at once. Each active recipe has its
+  own composer chip and off switch; the Recipes page shows the active count and
+  refuses a third until one is removed. Once one recipe is active, the composer
+  offers a compact **+** instead of a second “Recipe” label.
+- **Use in session** no longer disappears when the session lives in a
+  subdirectory or its directory has not resolved yet. The action is available
+  for every open session and the confirmation still shows the recipe’s project.
 
 ### Settings and shell polish
 
@@ -153,6 +160,15 @@
 - The titlebar **Needs you** control now uses the Phosphor info glyph.
 - The sidebar session list and Receipts dialog now scroll with a visible
   scrollbar; dialog bodies no longer clip their overflow.
+- The session budget dialog got a quiet instrument-panel pass guided by
+  **unslop** (Damir Sokolovsky): neutral surfaces, no accent glows or gradients,
+  8px preset controls, one accent, and the 80% ledger tick as the signature
+  detail.
+- Pressing **New session** in the sidebar keeps the current session's project.
+  The draft footer and list no longer jump to the first open project, so a new
+  session is created and listed where the user started it.
+- New sessions take their title from the first prompt immediately, even when no
+  title model is configured, instead of staying as **New session** entries.
 - Stripe checkout returns to a public confirmation page naming the activated
   plan instead of the server's `Unauthorized` JSON.
 - Run receipts now appear only in the titlebar Receipts dialog; the inline

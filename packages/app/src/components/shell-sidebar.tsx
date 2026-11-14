@@ -1,5 +1,5 @@
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { useNavigate, useParams } from "@solidjs/router"
+import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, type JSX } from "solid-js"
 import type { Session } from "@opencode-ai/sdk/v2/client"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
@@ -23,7 +23,7 @@ import { useEnterprise } from "@/context/enterprise"
 import { useServer } from "@/context/server"
 import { useServerSDK } from "@/context/server-sdk"
 import { useServerSync } from "@/context/server-sync"
-import { useTabs } from "@/context/tabs"
+import { tabKey, useTabs } from "@/context/tabs"
 import { errorMessage, sortedRootSessions } from "@/pages/layout/helpers"
 import { sessionPermissionRequest } from "@/pages/session/composer/session-request-tree"
 import { decode64 } from "@/utils/base64"
@@ -79,6 +79,7 @@ export function ShellSidebar() {
   const tabs = useTabs()
   const notification = useNotification()
   const params = useParams<{ serverKey?: string; dir?: string; id?: string }>()
+  const [search] = useSearchParams<{ draftId?: string }>()
   const openSettings = useSettingsDialog()
   const openChatChannels = useSettingsDialog("chat-channels")
   const [searching, setSearching] = createSignal(false)
@@ -105,8 +106,27 @@ export function ShellSidebar() {
     const legacy = decode64(params.dir)
     if (legacy) return legacy
     const id = params.id
-    const active = id ? sync().session.lineage.peek(id)?.session.directory : undefined
-    return active ?? projects()[0]?.worktree
+    if (id) {
+      const active = sync().session.lineage.peek(id)?.session.directory
+      if (active) return active
+      // Before the session resolves, its tab already remembers the directory.
+      const tab = tabs.store.find((item) => item.type === "session" && item.sessionId === id)
+      const remembered = tab ? tabs.info[tabKey(tab)]?.directory : undefined
+      if (remembered) return remembered
+    }
+    // A draft has no session id yet, but it was created in a specific project.
+    // Falling back to the first open project here moved the whole sidebar to a
+    // different project the moment "New session" was pressed.
+    const draftID = search.draftId
+    if (draftID) {
+      const draft = tabs.store.find((item) => item.type === "draft" && item.draftID === draftID)
+      if (draft?.type === "draft") return draft.directory
+    }
+    // On Home the sidebar follows the project the user selected there rather
+    // than whichever project happens to be first in the list.
+    const selected = layout.home.selection().directory
+    if (selected) return selected
+    return projects()[0]?.worktree
   })
   const child = createMemo(() => (directory() ? sync().child(directory()!) : undefined))
   const sessions = createMemo(() => {
