@@ -1,6 +1,6 @@
 # Omnia — Full Feature Context
 
-Omnia is a desktop AI computer environment: an Electron app (forked from OpenCode Desktop) that gives an LLM agent full control of the user's real computer, with real GUI automation, persistent memory, teachable skills, and multi-agent discussion. UI seasonal version v26.10 (client `26.10.0`); the self-hosted control plane ships as `1.0.3`. Lean AppImage (210MB) installed at ~/Applications/Omnia.AppImage with a start-menu entry; no auto-updates, no phone-home, no publishing.
+Omnia is a desktop AI computer environment: an Electron app (forked from OpenCode Desktop) that gives an LLM agent full control of the user's real computer, with real GUI automation, persistent memory, teachable skills, and multi-agent discussion. UI seasonal version v26.10 (client `26.10.4`); the self-hosted control plane ships as `1.0.3`. Lean AppImage (210MB) installed at ~/Applications/Omnia.AppImage with a start-menu entry; no auto-updates, no phone-home, no publishing.
 
 ## Architecture
 - packages/desktop: Electron main process. Hosts the Omnia Server, the embedded OpenCode engine, IPC, overlay window (halo), updater (disabled), packaging (electron-builder, lean AppImage: no models, no CUDA/ROCm; CPU+Vulkan llama.cpp bundled).

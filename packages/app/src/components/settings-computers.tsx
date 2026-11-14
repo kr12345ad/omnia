@@ -318,7 +318,7 @@ export const SettingsComputers = () => {
       </div>
       <div class="settings-v2-tab-body">
         <Show when={store.pairStatus?.paired}>
-          <div class="flex items-center justify-between gap-3 rounded-md border border-v2-border-border-muted p-3">
+          <div class="flex items-center justify-between gap-3 rounded-lg bg-v2-background-bg-layer-01 p-4">
             <div class="flex min-w-0 flex-col">
               <span class="text-[13px] font-[530] text-v2-text-text-base">
                 {language.t("settings.computers.pair.remoteTitle")}
@@ -384,7 +384,7 @@ export const SettingsComputers = () => {
             <Show when={selectedComputer()}>
               {(computer) => (
                 <div class="flex min-w-0 flex-1 flex-col gap-4">
-                  <div class="flex items-center justify-between gap-3 rounded-md border border-v2-border-border-muted p-3">
+                  <div class="flex items-center justify-between gap-3 rounded-lg bg-v2-background-bg-layer-01 p-4">
                     <div class="flex min-w-0 flex-col">
                       <span class="truncate text-[13px] font-[530] text-v2-text-text-base">{computer().name}</span>
                     </div>
@@ -409,7 +409,7 @@ export const SettingsComputers = () => {
                       <span class="text-[13px] font-[530] text-v2-text-text-base">
                         {language.t("settings.computers.credentials.title")}
                       </span>
-                      <span class="text-[11px] font-[440] text-v2-text-text-muted">
+                      <span class="text-[13px] font-[440] leading-5 text-v2-text-text-muted">
                         {language.t("settings.computers.credentials.description")}
                       </span>
                     </div>
@@ -461,7 +461,7 @@ export const SettingsComputers = () => {
 
                   <Show when={store.draft}>
                     {(draft) => (
-                      <div class="flex flex-col gap-3 rounded-md border border-v2-border-border-muted p-3">
+                      <div class="flex flex-col gap-3 rounded-lg bg-v2-background-bg-layer-01 p-4">
                         <div class="grid grid-cols-2 gap-3">
                           <TextField
                             label={language.t("settings.computers.credentials.name")}
@@ -586,7 +586,7 @@ export const SettingsComputers = () => {
                             />
                           </Show>
                         </div>
-                        <div class="text-[11px] font-[440] text-v2-text-text-muted">
+                        <div class="text-[13px] font-[440] leading-5 text-v2-text-text-muted">
                           {language.t("settings.computers.credentials.hint")}
                         </div>
                       </div>
@@ -594,13 +594,13 @@ export const SettingsComputers = () => {
                   </Show>
 
                   <Show when={store.status}>
-                    <div class="rounded-md bg-v2-background-bg-layer-01 p-2 text-[11px] font-[440] text-v2-text-text-muted">
+                    <div class="rounded-lg bg-v2-background-bg-layer-01 p-3 text-[13px] font-[440] text-v2-text-text-muted">
                       {store.status}
                     </div>
                   </Show>
                   <Show when={errorText()}>
-                    <div class="flex flex-col gap-1 rounded-md bg-v2-background-bg-layer-01 p-2">
-                      <span class="text-[11px] font-[440] text-v2-state-fg-danger">{errorText()}</span>
+                    <div class="flex flex-col gap-1 rounded-lg bg-v2-background-bg-layer-01 p-3">
+                      <span class="text-[13px] font-[440] text-v2-state-fg-danger">{errorText()}</span>
                       <button
                         type="button"
                         class="text-left text-[11px] font-[440] text-v2-text-text-muted underline underline-offset-2 hover:text-v2-text-text-base"

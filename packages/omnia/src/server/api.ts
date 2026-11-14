@@ -3069,7 +3069,7 @@ async function handleCuaRequest(
   if (cua === undefined || !cua.available) {
     json(response, 501, {
       ok: false,
-      error: { code: "cua_unavailable", message: "The Cua accessibility engine is not available on this computer." },
+      error: { code: "cua_unavailable", message: "The CUA driver is not available on this computer." },
     })
     return true
   }
@@ -3178,7 +3178,7 @@ async function handleCuaRequest(
 function cuaUnavailable(response: ServerResponse): true {
   json(response, 501, {
     ok: false,
-    error: { code: "cua_unavailable", message: "The Cua accessibility engine does not support this operation." },
+    error: { code: "cua_unavailable", message: "The CUA driver does not support this operation." },
   })
   return true
 }
