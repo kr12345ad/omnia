@@ -1,5 +1,5 @@
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { A, useParams } from "@solidjs/router"
+import { useNavigate, useParams } from "@solidjs/router"
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, type JSX } from "solid-js"
 import type { Session } from "@opencode-ai/sdk/v2/client"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
@@ -8,6 +8,7 @@ import { ButtonV2 } from "@opencode-ai/ui/v2/button-v2"
 import { DialogFooter, DialogHeader, DialogTitleGroup, DialogV2 } from "@opencode-ai/ui/v2/dialog-v2"
 import { Icon as IconV2 } from "@opencode-ai/ui/v2/icon"
 import { IconButtonV2 } from "@opencode-ai/ui/v2/icon-button-v2"
+import { MenuV2 } from "@opencode-ai/ui/v2/menu-v2"
 import { TextInputV2 } from "@opencode-ai/ui/v2/text-input-v2"
 import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
 import { WordmarkV2 } from "@opencode-ai/ui/v2/wordmark-v2"
@@ -76,6 +77,7 @@ export function ShellSidebar() {
   const server = useServer()
   const sync = useServerSync()
   const tabs = useTabs()
+  const notification = useNotification()
   const params = useParams<{ dir?: string; id?: string }>()
   const openSettings = useSettingsDialog()
   const openChatChannels = useSettingsDialog("chat-channels")
@@ -107,23 +109,40 @@ export function ShellSidebar() {
   const filtered = createMemo(() => {
     const needle = query().trim().toLowerCase()
     if (!needle) return sessions()
-    return sessions().filter((session) => (title(session) ?? "").toLowerCase().includes(needle))
+    return sessions().filter((session) => {
+      if ((title(session) ?? "").toLowerCase().includes(needle)) return true
+      // Search what was said, not only the generated title. Messages are loaded
+      // lazily, so this covers sessions the user has opened (and the Home
+      // prefetch); the server-side index can widen it later without changing
+      // this surface.
+      const store = child()?.[0]
+      return (store?.message[session.id] ?? []).some((message) =>
+        (store?.part[message.id] ?? []).some(
+          (part) => part.type === "text" && part.text.toLowerCase().includes(needle),
+        ),
+      )
+    })
   })
   const groups = createMemo(() => {
     const today = startOfDay(Date.now())
     const yesterday = today - DAY
+    const pinned = filtered().filter((session) => notification.session.pinned(session.id))
+    const unpinned = filtered().filter((session) => !notification.session.pinned(session.id))
     const buckets = [
       { label: language.t("home.sessions.group.today"), items: [] as Session[] },
       { label: language.t("home.sessions.group.yesterday"), items: [] as Session[] },
       { label: language.t("home.sessions.group.older"), items: [] as Session[] },
     ]
-    for (const session of filtered()) {
+    for (const session of unpinned) {
       const at = session.time.updated ?? session.time.created
       if (at >= today) buckets[0].items.push(session)
       else if (at >= yesterday) buckets[1].items.push(session)
       else buckets[2].items.push(session)
     }
-    return buckets.filter((bucket) => bucket.items.length > 0)
+    return [
+      ...(pinned.length > 0 ? [{ label: language.t("sidebar.pinned"), items: pinned }] : []),
+      ...buckets.filter((bucket) => bucket.items.length > 0),
+    ]
   })
 
   const title = (session: Session) => sessionTitle(session.title) ?? language.t("command.session.new")
@@ -348,6 +367,7 @@ function SessionLink(props: { session: Session; active: boolean; onOpen: () => v
   const sync = useServerSync()
   const notification = useNotification()
   const permission = usePermission()
+  const navigate = useNavigate()
   const [store] = sync().child(props.session.directory)
   const title = () => sessionTitle(props.session.title) ?? language.t("command.session.new")
   const initial = () => title().trim().slice(0, 1)
@@ -358,6 +378,7 @@ function SessionLink(props: { session: Session; active: boolean; onOpen: () => v
     !!sessionPermissionRequest(store.session, sync().session.data.permission, props.session.id, (item) =>
       !permission.autoResponds(item, props.session.directory),
     )
+  const pinned = () => notification.session.pinned(props.session.id)
   const state = () => {
     if (asking()) return "permission"
     if (working()) return "working"
@@ -367,72 +388,107 @@ function SessionLink(props: { session: Session; active: boolean; onOpen: () => v
   }
 
   return (
-    <div
-      data-slot="shell-sidebar-session-row"
-      // The wrapper is the row's box: the revealed action is positioned against
-      // it and it keeps the row lit while the pointer is on that action, which
-      // sits beside the link so a button never nests inside an anchor.
-      class="group/row relative w-full min-w-0 shrink-0 rounded-[6px] transition-[background-color] duration-[120ms] ease-in-out hover:bg-v2-background-bg-layer-01"
-    >
-      <A
-        href={sessionHref(server.key, props.session.id)}
-        // Opening a result is the end of the search: the row it was found through
-        // is not a filter that outlives the click.
-        onClick={props.onOpen}
-        data-slot="shell-sidebar-session"
-        data-selected={props.active ? "" : undefined}
-        data-state={state()}
-        aria-current={props.active ? "page" : undefined}
-        aria-label={title()}
-        class={ROW}
+    <MenuV2.Context>
+      <div
+        data-slot="shell-sidebar-session-row"
+        // The wrapper is the row's box: the revealed action is positioned against
+        // it and it keeps the row lit while the pointer is on that action, which
+        // sits beside the link so a button never nests inside an anchor.
+        class="group/row relative w-full min-w-0 shrink-0 rounded-[6px] transition-[background-color] duration-[120ms] ease-in-out hover:bg-v2-background-bg-layer-01"
       >
-        <span data-slot="shell-sidebar-session-icon" class={ROW_LETTER}>
-          {initial()}
-        </span>
-        <span data-slot="shell-sidebar-label" class={ROW_LABEL}>
-          {title()}
-        </span>
-        {/* The action's room is reserved inside the row instead of by padding,
-            so the label shortens as the action arrives and the state dot slides
-            left rather than being painted over. */}
+        <MenuV2.Context.Trigger
+          as="a"
+          href={sessionHref(server.key, props.session.id)}
+          // Opening a result is the end of the search: the row it was found through
+          // is not a filter that outlives the click.
+          onClick={(event) => {
+            event.preventDefault()
+            props.onOpen()
+            navigate(sessionHref(server.key, props.session.id))
+          }}
+          data-slot="shell-sidebar-session"
+          data-selected={props.active ? "" : undefined}
+          data-state={state()}
+          aria-current={props.active ? "page" : undefined}
+          aria-haspopup="menu"
+          aria-label={title()}
+          class={ROW}
+        >
+          <span data-slot="shell-sidebar-session-icon" class={ROW_LETTER}>
+            {initial()}
+          </span>
+          <span data-slot="shell-sidebar-label" class={ROW_LABEL}>
+            {title()}
+          </span>
+          {/* The action's room is reserved inside the row instead of by padding,
+              so the label shortens as the action arrives and the state dot slides
+              left rather than being painted over. */}
+          <span
+            data-slot="shell-sidebar-session-action-space"
+            aria-hidden="true"
+            class="shell-sidebar-expanded w-0 shrink-0 transition-[width] duration-[120ms] ease-in-out group-hover/row:w-7 group-focus-within/row:w-7"
+          />
+          <span data-slot="shell-sidebar-state" class="shrink-0" classList={{ hidden: !state() }}>
+            <Switch>
+              <Match when={state() === "working"}>
+                <Spinner class="size-3" />
+              </Match>
+              <Match when={state() === "permission"}>
+                <span class="block size-1.5 rounded-full bg-surface-warning-strong" />
+              </Match>
+              <Match when={state() === "error"}>
+                <span class="block size-1.5 rounded-full bg-text-diff-delete-base" />
+              </Match>
+              <Match when={true}>
+                <span class="block size-1.5 rounded-full bg-text-interactive-base" />
+              </Match>
+            </Switch>
+          </span>
+        </MenuV2.Context.Trigger>
         <span
-          data-slot="shell-sidebar-session-action-space"
-          aria-hidden="true"
-          class="shell-sidebar-expanded w-0 shrink-0 transition-[width] duration-[120ms] ease-in-out group-hover/row:w-7 group-focus-within/row:w-7"
-        />
-        <span data-slot="shell-sidebar-state" class="shrink-0" classList={{ hidden: !state() }}>
-          <Switch>
-            <Match when={state() === "working"}>
-              <Spinner class="size-3" />
-            </Match>
-            <Match when={state() === "permission"}>
-              <span class="block size-1.5 rounded-full bg-surface-warning-strong" />
-            </Match>
-            <Match when={state() === "error"}>
-              <span class="block size-1.5 rounded-full bg-text-diff-delete-base" />
-            </Match>
-            <Match when={true}>
-              <span class="block size-1.5 rounded-full bg-text-interactive-base" />
-            </Match>
-          </Switch>
+          data-slot="shell-sidebar-session-actions"
+          class="shell-sidebar-expanded pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center opacity-0 transition-opacity duration-[120ms] ease-in-out group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100"
+        >
+          <IconButtonV2
+            type="button"
+            variant="ghost"
+            size="small"
+            class="size-6 rounded-md"
+            icon={<IconV2 name="trash" size="small" />}
+            data-slot="shell-sidebar-session-delete"
+            aria-label={language.t("session.delete.button")}
+            onClick={() => dialog.show(() => <DialogDeleteSession session={props.session} name={title()} />)}
+          />
         </span>
-      </A>
-      <span
-        data-slot="shell-sidebar-session-actions"
-        class="shell-sidebar-expanded pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center opacity-0 transition-opacity duration-[120ms] ease-in-out group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100"
-      >
-        <IconButtonV2
-          type="button"
-          variant="ghost"
-          size="small"
-          class="size-6 rounded-md"
-          icon={<IconV2 name="trash" size="small" />}
-          data-slot="shell-sidebar-session-delete"
-          aria-label={language.t("session.delete.button")}
-          onClick={() => dialog.show(() => <DialogDeleteSession session={props.session} name={title()} />)}
-        />
-      </span>
-    </div>
+      </div>
+      <MenuV2.Context.Portal>
+        <MenuV2.Context.Content>
+          <MenuV2.Item onSelect={() => notification.session.togglePinned(props.session.id)}>
+            {language.t(pinned() ? "sidebar.session.unpin" : "sidebar.session.pin")}
+          </MenuV2.Item>
+          <MenuV2.Item
+            onSelect={() => {
+              if (notification.session.manualUnread(props.session.id) || unseen() > 0) {
+                notification.session.markViewed(props.session.id)
+              } else {
+                notification.session.markUnread(props.session.id)
+              }
+            }}
+          >
+            {language.t(
+              notification.session.manualUnread(props.session.id) || unseen() > 0
+                ? "sidebar.session.markRead"
+                : "sidebar.session.markUnread",
+            )}
+          </MenuV2.Item>
+          <MenuV2.Item
+            onSelect={() => dialog.show(() => <DialogDeleteSession session={props.session} name={title()} />)}
+          >
+            {language.t("session.delete.button")}
+          </MenuV2.Item>
+        </MenuV2.Context.Content>
+      </MenuV2.Context.Portal>
+    </MenuV2.Context>
   )
 }
 

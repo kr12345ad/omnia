@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — QoL: attention and retrieval
+
+### Attention
+
+- Permission and question requests now raise a sound, an OS notification, and a
+  persistent toast in the new shell, and they stay in a **Needs you** list until
+  the server reports that they were answered or rejected.
+- Added a titlebar **Needs you** badge with a direct jump to the blocked session
+  and `Mod+Shift+U` to reach the next item.
+- The sidebar session menu can **Pin**, **Mark unread**, and **Mark read**;
+  pinned sessions get their own group above Today.
+- Fixed the follow-up behavior setting. **Steer** and **Queue** are both real
+  choices again, so queued messages can use the existing queue dock.
+- Archiving on a server that does not support it now reports why instead of
+  silently doing nothing.
+
+### Retrieval
+
+- **Jump to message** (`Mod+Alt+G`) searches user turns and their assistant
+  replies and scrolls to the matching turn.
+- The session sidebar search now matches loaded transcript text, not only the
+  generated title.
+
 ## v26.10.4 — UI cleanup and computer-use clarity
 
 ### Computer use

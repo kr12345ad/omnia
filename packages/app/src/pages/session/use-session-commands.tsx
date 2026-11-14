@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router"
+import { DialogJumpToMessage } from "@/components/dialog-jump-to-message"
 import { useCommand, type CommandOption } from "@/context/command"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { previewSelectedLines } from "@opencode-ai/session-ui/pierre/selection-bridge"
@@ -490,6 +491,14 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       slash: "fork",
       disabled: !params.id || visibleUserMessages().length === 0,
       onSelect: fork,
+    }),
+    sessionCommand({
+      id: "session.jumpToMessage",
+      title: language.t("command.session.jumpToMessage"),
+      description: language.t("command.session.jumpToMessage.description"),
+      keybind: "mod+alt+g",
+      disabled: !params.id || visibleUserMessages().length === 0,
+      onSelect: () => dialog.show(() => <DialogJumpToMessage />),
     }),
     sessionCommand({
       id: "session.export",

@@ -13,6 +13,7 @@ Omnia is a desktop AI computer environment: an Electron app (forked from OpenCod
 - Two modes: Agent (internal id "work") and Code. Drafts can switch modes until the first message. Tool surfaces are mode-scoped (e.g., computer tools and Discussion Room only in Agent mode).
 - Tabs with drafts, session tabs, new-tab inherits mode; mode toggle with sliding pill animation; command palette; keybinds.
 - Session timeline: streaming markdown with fade-in, thinking blocks, tool cards, task/subagent cards, permission prompts, retry states, progress indicators.
+- Attention and retrieval: permission/question requests raise a sound, OS notification, persistent toast, and a titlebar **Needs you** list (`Mod+Shift+U` jumps to the next one); the list clears when the server reports the request answered or rejected. The sidebar can pin sessions, mark read/unread, and search loaded transcript text. `Mod+Alt+G` opens **Jump to message**, which searches user turns and assistant replies. Follow-up behavior is a real setting: **Steer** sends into the running turn; **Queue** holds the message in the follow-up dock.
 
 ## Session import
 - Onboarding and Settings → General → Advanced → Sessions import history from an existing OpenCode install (`opencode*.db` under the XDG data dir) and from Codex CLI rollouts (`~/.codex/sessions/**/rollout-*.jsonl`, 50 MB per file). Sources are read-only; everything lands in `<userData>/OMNIA.db`.

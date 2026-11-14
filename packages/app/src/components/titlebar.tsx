@@ -3,6 +3,7 @@ import {
   createMemo,
   createResource,
   createSignal,
+  For,
   Match,
   on,
   onMount,
@@ -19,6 +20,7 @@ import { Tooltip } from "@opencode-ai/ui/tooltip"
 import { IconButtonV2 } from "@opencode-ai/ui/v2/icon-button-v2"
 import { Icon as IconV2 } from "@opencode-ai/ui/v2/icon"
 import { KeybindV2 } from "@opencode-ai/ui/v2/keybind-v2"
+import { MenuV2 } from "@opencode-ai/ui/v2/menu-v2"
 import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
 
 import { LayoutRoute, useLayout } from "@/context/layout"
@@ -35,6 +37,7 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { createMediaQuery } from "@solid-primitives/media"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/components/titlebar-session-events"
 import { useGlobal } from "@/context/global"
+import { useNotification, type AttentionNotification } from "@/context/notification"
 import { ServerConnection, useServer } from "@/context/server"
 import { useServerSync } from "@/context/server-sync"
 import { tabKey, useTabs, type DraftTab } from "@/context/tabs"
@@ -43,6 +46,7 @@ import "./titlebar.css"
 import { newTabTooltipKeybind } from "./command-tooltip-keybind"
 import { normalizeSessionInfo } from "@/utils/session"
 import { resolveSessionMode, type SessionMode } from "@/utils/session-mode"
+import { base64Encode } from "@opencode-ai/core/util/encode"
 
 const legacyTitlebarHeight = 40
 const v2TitlebarHeight = 36
@@ -76,6 +80,7 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
   const location = useLocation()
   const tabs = useTabs()
   const sync = useServerSync()
+  const notification = useNotification()
   const useV2Titlebar = createMemo(() => settings.general.newLayoutDesigns())
   const mobile = createMediaQuery("(max-width: 767px)")
   const bottom = createMemo(() => useV2Titlebar() && mobile() && settings.general.mobileTitlebarPosition() === "bottom")
@@ -189,6 +194,22 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
       category: language.t("command.category.view"),
       keybind: "mod+]",
       onSelect: forward,
+    },
+  ])
+
+  command.register("attention", () => [
+    {
+      id: "attention.next",
+      title: language.t("command.needsYou.next"),
+      category: language.t("command.category.view"),
+      keybind: "mod+shift+u",
+      disabled: notification.attention.count() === 0,
+      onSelect: () => {
+        const next = notification.attention.list()[0]
+        if (!next?.directory || !next.session) return
+        notification.session.markViewed(next.session)
+        navigate(`/${base64Encode(next.directory)}/session/${next.session}`)
+      },
     },
   ])
 
@@ -576,9 +597,61 @@ type TitlebarV2RightState = {
   update: TitlebarUpdatePillState
 }
 
+function NeedsYouButton() {
+  const language = useLanguage()
+  const notification = useNotification()
+  const navigate = useNavigate()
+  const items = createMemo(() => notification.attention.list())
+
+  const open = (item: AttentionNotification) => {
+    if (!item.directory || !item.session) return
+    notification.session.markViewed(item.session)
+    navigate(`/${base64Encode(item.directory)}/session/${item.session}`)
+  }
+
+  return (
+    <Show when={items().length > 0}>
+      <MenuV2 placement="bottom-end" gutter={6}>
+        <MenuV2.Trigger
+          class="relative flex size-7 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted outline-none transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover data-[expanded]:bg-v2-overlay-simple-overlay-pressed"
+          aria-label={language.t("notification.needsYou.title", { count: items().length })}
+        >
+          <IconV2 name="status" size="small" />
+          <span class="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-v2-icon-icon-accent px-1 text-[9px] font-[600] leading-none text-v2-text-text-contrast">
+            {items().length > 9 ? "9+" : items().length}
+          </span>
+        </MenuV2.Trigger>
+        <MenuV2.Portal>
+          <MenuV2.Content class="w-[320px]">
+            <MenuV2.Group>
+              <MenuV2.GroupLabel>
+                {language.t("notification.needsYou.title", { count: items().length })}
+              </MenuV2.GroupLabel>
+              <For each={items()}>
+                {(item) => (
+                  <MenuV2.Item onSelect={() => open(item)}>
+                    <span class="flex min-w-0 flex-1 items-center gap-2">
+                      <IconV2 name={item.type === "permission" ? "check" : "message"} size="small" class="shrink-0" />
+                      <span class="flex min-w-0 flex-1 flex-col">
+                        <span class="truncate text-v2-text-text-base">{item.title}</span>
+                        <span class="truncate text-[11px] text-v2-text-text-faint">{item.detail}</span>
+                      </span>
+                    </span>
+                  </MenuV2.Item>
+                )}
+              </For>
+            </MenuV2.Group>
+          </MenuV2.Content>
+        </MenuV2.Portal>
+      </MenuV2>
+    </Show>
+  )
+}
+
 function TitlebarV2Right(props: { state: TitlebarV2RightState }) {
   return (
     <div class="relative z-20 flex shrink-0 items-center justify-end gap-0 overflow-visible">
+      <NeedsYouButton />
       <GitHubAuthButton />
       <Show when={props.state.update.visible}>
         <TitlebarUpdateIconButton state={props.state.update} />

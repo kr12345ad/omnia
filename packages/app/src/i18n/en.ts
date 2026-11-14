@@ -108,6 +108,9 @@ export const dict = {
   "command.session.compact.description": "Summarize the session to reduce context size",
   "command.session.fork": "Fork from message",
   "command.session.fork.description": "Create a new session from a previous message",
+  "command.session.jumpToMessage": "Jump to message",
+  "command.session.jumpToMessage.description": "Search this session and jump to a message",
+  "command.needsYou.next": "Needs you: next item",
   "command.session.share": "Share session",
   "command.session.share.description": "Share this session and copy the URL to clipboard",
   "command.session.unshare": "Unshare session",
@@ -352,6 +355,8 @@ export const dict = {
   "mcp.auth.clickToAuthenticate": "Click to authenticate",
 
   "dialog.fork.empty": "No messages to fork from",
+  "dialog.jumpToMessage.title": "Jump to message",
+  "dialog.jumpToMessage.empty": "No matching messages",
 
   "dialog.directory.search.placeholder": "Search folders",
   "dialog.directory.empty": "No folders found",
@@ -671,6 +676,7 @@ export const dict = {
 
   "notification.permission.title": "Permission required",
   "notification.permission.description": "{{sessionTitle}} in {{projectName}} needs permission",
+  "notification.needsYou.title": "Needs you ({{count}})",
   "notification.question.title": "Question",
   "notification.question.description": "{{sessionTitle}} in {{projectName}} has a question",
   "notification.action.goToSession": "Go to session",
@@ -882,6 +888,11 @@ export const dict = {
   "sidebar.nav.projectsAndSessions": "Projects and sessions",
   "sidebar.settings": "Settings",
   "sidebar.help": "Help",
+  "sidebar.pinned": "Pinned",
+  "sidebar.session.pin": "Pin session",
+  "sidebar.session.unpin": "Unpin session",
+  "sidebar.session.markUnread": "Mark unread",
+  "sidebar.session.markRead": "Mark read",
   "sidebar.workspaces.enable": "Enable workspaces",
   "sidebar.workspaces.disable": "Disable workspaces",
   "sidebar.gettingStarted.title": "Getting started",
@@ -1603,6 +1614,7 @@ export const dict = {
   "session.delete.title": "Delete session",
   "session.delete.confirm": 'Delete session "{{name}}"?',
   "session.delete.button": "Delete session",
+  "session.archive.unavailable": "Archiving is not available on this server yet.",
 
   "workspace.new": "New workspace",
   "workspace.type.local": "local",

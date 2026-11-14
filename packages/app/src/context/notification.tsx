@@ -9,9 +9,10 @@ import { useLanguage } from "@/context/language"
 import { useSettings } from "@/context/settings"
 import { base64Encode } from "@opencode-ai/core/util/encode"
 import { decode64 } from "@/utils/base64"
-import { EventSessionError } from "@opencode-ai/sdk/v2"
+import { EventSessionError, type PermissionRequest, type QuestionRequest } from "@opencode-ai/sdk/v2"
 import { Persist, persisted } from "@/utils/persist"
 import { playSoundById } from "@/utils/sound"
+import { dismissToast, showToast } from "@/utils/toast"
 import { useGlobal } from "./global"
 import { ServerConnection, useServer } from "./server"
 import { type DraftTab, useTabs } from "./tabs"
@@ -35,7 +36,19 @@ type ErrorNotification = NotificationBase & {
   error: EventSessionError["properties"]["error"]
 }
 
-export type Notification = TurnCompleteNotification | ErrorNotification
+/**
+ * A request that is still blocking an agent. Unlike a turn-complete notice,
+ * this stays in the attention list until the server reports that the request
+ * was answered or rejected.
+ */
+export type AttentionNotification = NotificationBase & {
+  type: "permission" | "question"
+  requestID: string
+  title: string
+  detail: string
+}
+
+export type Notification = TurnCompleteNotification | ErrorNotification | AttentionNotification
 
 type NotificationIndex = {
   session: {
@@ -190,11 +203,20 @@ export const { use: useNotification, provider: NotificationProvider } = createSi
     return {
       ready: () => selected().ready(),
       ensureServerState: ensure,
+      attention: {
+        list: () => selected().attention.list(),
+        count: () => selected().attention.count(),
+      },
       session: {
         all: (session: string) => selected().session.all(session),
         unseen: (session: string) => selected().session.unseen(session),
         unseenCount: (session: string) => selected().session.unseenCount(session),
         unseenHasError: (session: string) => selected().session.unseenHasError(session),
+        manualUnread: (session: string) => selected().session.manualUnread(session),
+        markUnread: (session: string) => selected().session.markUnread(session),
+        markRead: (session: string) => selected().session.markViewed(session),
+        pinned: (session: string) => selected().session.pinned(session),
+        togglePinned: (session: string) => selected().session.togglePinned(session),
         markViewed: (session: string) => selected().session.markViewed(session),
       },
       project: {
@@ -236,6 +258,8 @@ function createServerNotificationState(input: {
     Persist.serverGlobal(serverSDK().scope, "notification", ["notification.v1"]),
     createStore({
       list: [] as Notification[],
+      unread: [] as string[],
+      pins: [] as string[],
     }),
   )
   const [index, setIndex] = createStore<NotificationIndex>(buildNotificationIndex(store.list))
@@ -335,6 +359,117 @@ function createServerNotificationState(input: {
     return sessionID === activeSession
   }
 
+  const attentionToast = new Map<string, number>()
+  const lastAttentionAt = new Map<string, number>()
+  const ATTENTION_COOLDOWN_MS = 5_000
+
+  const directoryName = (directory: string) => directory.split(/[\\/]/).filter(Boolean).pop() ?? directory
+  const isAttention = (notification: Notification): notification is AttentionNotification =>
+    notification.type === "permission" || notification.type === "question"
+
+  const attentionDetail = (type: "permission" | "question", request: PermissionRequest | QuestionRequest) => {
+    if (type === "question" && "questions" in request) {
+      return request.questions[0]?.question ?? language.t("notification.question.title")
+    }
+    if (type === "permission" && "permission" in request) {
+      return [request.permission, ...(request.patterns ?? [])].filter(Boolean).join(" · ")
+    }
+    return language.t(type === "permission" ? "notification.permission.title" : "notification.question.title")
+  }
+
+  const resolvedAttention = (requestID: string) => {
+    const toast = attentionToast.get(requestID)
+    if (toast !== undefined) {
+      dismissToast(toast)
+      attentionToast.delete(requestID)
+    }
+    setStore("list", (list) =>
+      list.filter((notification) => !(isAttention(notification) && notification.requestID === requestID)),
+    )
+  }
+
+  const handleAttention = (
+    directory: string,
+    type: "permission" | "question",
+    request: PermissionRequest | QuestionRequest,
+    time: number,
+  ) => {
+    if (store.list.some((notification) => isAttention(notification) && notification.requestID === request.id)) return
+
+    void lookup(directory, request.sessionID).then((session) => {
+      if (meta.disposed) return
+      if (session?.parentID) return
+
+      const title = session?.title ?? request.sessionID
+      const detail = attentionDetail(type, request)
+      const viewed = viewedInCurrentSession(directory, request.sessionID)
+      append({
+        directory,
+        session: request.sessionID,
+        time,
+        viewed,
+        type,
+        requestID: request.id,
+        title,
+        detail,
+      })
+
+      // The legacy shell runs its own alert listener; only the new shell uses
+      // this one so a permission never produces two toasts or two sounds.
+      if (!settings.general.newLayoutDesigns()) return
+
+      const sessionKey = `${directory}:${request.sessionID}`
+      const last = lastAttentionAt.get(sessionKey) ?? 0
+      if (time - last < ATTENTION_COOLDOWN_MS) return
+      lastAttentionAt.set(sessionKey, time)
+
+      const description =
+        type === "permission"
+          ? language.t("notification.permission.description", { sessionTitle: title, projectName: directoryName(directory) })
+          : language.t("notification.question.description", { sessionTitle: title, projectName: directoryName(directory) })
+      const href = `/${base64Encode(directory)}/session/${request.sessionID}`
+
+      if (type === "permission" && settings.sounds.permissionsEnabled()) {
+        void playSoundById(settings.sounds.permissions())
+      }
+      if (type === "permission" && settings.notifications.permissions()) {
+        void platform.notify(language.t("notification.permission.title"), description, () => input.navigate(href))
+      }
+      if (type === "question" && settings.notifications.agent()) {
+        void platform.notify(language.t("notification.question.title"), description, () => input.navigate(href))
+      }
+
+      // The legacy shell owns its own persistent toast; only the new shell uses
+      // this one, so an alert never appears twice.
+      if (viewed) return
+
+      const dismiss = () => {
+        const toast = attentionToast.get(request.id)
+        if (toast !== undefined) {
+          dismissToast(toast)
+          attentionToast.delete(request.id)
+        }
+      }
+      const toast = showToast({
+        persistent: true,
+        icon: type === "permission" ? "checklist" : "bubble-5",
+        title: type === "permission" ? language.t("notification.permission.title") : language.t("notification.question.title"),
+        description,
+        actions: [
+          {
+            label: language.t("notification.action.goToSession"),
+            onClick: () => {
+              dismiss()
+              input.navigate(href)
+            },
+          },
+          { label: language.t("common.dismiss"), onClick: dismiss },
+        ],
+      })
+      attentionToast.set(request.id, toast)
+    })
+  }
+
   const handleSessionIdle = (directory: string, event: { properties: { sessionID?: string } }, time: number) => {
     const sessionID = event.properties.sessionID
     void lookup(directory, sessionID).then((session) => {
@@ -398,10 +533,29 @@ function createServerNotificationState(input: {
 
   const unsub = serverSDK().event.listen((e) => {
     const event = e.details
-    if (event.type !== "session.idle" && event.type !== "session.error") return
-
     const directory = e.name
     const time = Date.now()
+
+    if (event.type === "permission.asked") {
+      handleAttention(directory, "permission", event.properties as PermissionRequest, time)
+      return
+    }
+    if (event.type === "question.asked") {
+      handleAttention(directory, "question", event.properties as QuestionRequest, time)
+      return
+    }
+    if (
+      event.type === "permission.replied" ||
+      event.type === "question.replied" ||
+      event.type === "question.rejected"
+    ) {
+      const requestID = (event.properties as { requestID?: string }).requestID
+      if (requestID) resolvedAttention(requestID)
+      return
+    }
+
+    if (event.type !== "session.idle" && event.type !== "session.error") return
+
     if (event.type === "session.idle") {
       handleSessionIdle(directory, event, time)
       return
@@ -413,8 +567,14 @@ function createServerNotificationState(input: {
     unsub()
   })
 
+  const attention = createMemo(() => store.list.filter(isAttention).slice().reverse())
+
   return {
     ready,
+    attention: {
+      list: () => attention(),
+      count: () => attention().length,
+    },
     session: {
       all(session: string) {
         return index.session.all[session] ?? empty
@@ -423,20 +583,38 @@ function createServerNotificationState(input: {
         return index.session.unseen[session] ?? empty
       },
       unseenCount(session: string) {
-        return index.session.unseenCount[session] ?? 0
+        const count = index.session.unseenCount[session] ?? 0
+        return (store.unread ?? []).includes(session) && count === 0 ? 1 : count
       },
       unseenHasError(session: string) {
         return index.session.unseenHasError[session] ?? false
       },
+      manualUnread(session: string) {
+        return (store.unread ?? []).includes(session)
+      },
+      markUnread(session: string) {
+        if ((store.unread ?? []).includes(session)) return
+        setStore("unread", (unread = []) => [...unread, session])
+      },
+      pinned(session: string) {
+        return (store.pins ?? []).includes(session)
+      },
+      togglePinned(session: string) {
+        setStore("pins", (pins = []) =>
+          pins.includes(session) ? pins.filter((item) => item !== session) : [...pins, session],
+        )
+      },
       markViewed(session: string) {
         const unseen = index.session.unseen[session] ?? empty
-        if (!unseen.length) return
+        const manual = (store.unread ?? []).includes(session)
+        if (!unseen.length && !manual) return
 
         const projects = [
           ...new Set(unseen.flatMap((notification) => (notification.directory ? [notification.directory] : []))),
         ]
         batch(() => {
           setStore("list", (n) => n.session === session && !n.viewed, "viewed", true)
+          setStore("unread", (unread = []) => unread.filter((item) => item !== session))
           updateUnseen("session", session, [])
           projects.forEach((directory) => {
             const next = (index.project.unseen[directory] ?? empty).filter(
