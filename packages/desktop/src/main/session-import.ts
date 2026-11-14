@@ -549,6 +549,24 @@ export async function importOpencodeDb(
           }
         }
         const placeholders = new Array(ids.length).fill("?").join(", ")
+        // Attachments live in `blob`, which has no session_id of its own. Copy
+        // only the content-addressed blobs referenced by the selected sessions'
+        // `blob_ref` rows, before blob_ref is inserted and enforces its foreign key.
+        const blobColumns = sharedColumns("blob")
+        if (
+          blobColumns.length > 0 &&
+          sourceTables.has("blob_ref") &&
+          destinationTables.has("blob_ref") &&
+          columnsIn("blob").has("hash") &&
+          columnsIn("blob_ref").has("hash")
+        ) {
+          const rows = source
+            .prepare(
+              `SELECT DISTINCT b.* FROM "blob" b INNER JOIN "blob_ref" r ON r.hash = b.hash WHERE r.session_id IN (${placeholders})`,
+            )
+            .all(...ids) as Record<string, unknown>[]
+          for (const row of rows) insertRow("blob", blobColumns, row)
+        }
         for (const table of historyTables) {
           const names = sharedColumns(table)
           // Pages are read by rowid rather than in one result: a chunk of

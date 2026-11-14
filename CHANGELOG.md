@@ -25,6 +25,17 @@
 - Improved the pairing, selected-computer, and credentials surfaces so they read
   as one settings surface instead of a stack of unrelated boxes.
 
+### Storage and import
+
+- Fixed existing-install migration failing on the content-addressed `blob`
+  table. Blob rows are preserved and filtered through `blob_ref` session scope,
+  so an existing Omnia or OpenCode database can launch without a manual reset.
+- Updated the session importer to copy blobs referenced by imported
+  `blob_ref` rows before their foreign key is checked, preserving images and
+  file attachments from OpenCode databases.
+- Aligned the Computers and Computer use settings pages with the shared
+  settings-v2 surfaces and typography.
+
 ### Version
 
 - Client version: **26.10.4**

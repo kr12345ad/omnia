@@ -28,7 +28,9 @@ const SCHEMA = `CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT, time_c
     CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
     CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, time_updated INTEGER, data TEXT);
     CREATE TABLE todo (session_id TEXT, content TEXT, status TEXT, priority TEXT, position INTEGER, time_created INTEGER, time_updated INTEGER, PRIMARY KEY (session_id, position));
-    CREATE TABLE session_input (id TEXT PRIMARY KEY, session_id TEXT, prompt TEXT, delivery TEXT, admitted_seq INTEGER, promoted_seq INTEGER, time_created INTEGER);`
+    CREATE TABLE session_input (id TEXT PRIMARY KEY, session_id TEXT, prompt TEXT, delivery TEXT, admitted_seq INTEGER, promoted_seq INTEGER, time_created INTEGER);
+    CREATE TABLE blob (hash TEXT PRIMARY KEY, mime TEXT, bytes INTEGER, width INTEGER, height INTEGER, data TEXT, time_created INTEGER);
+    CREATE TABLE blob_ref (session_id TEXT, message_id TEXT, hash TEXT, seq INTEGER, PRIMARY KEY (session_id, message_id, hash, seq));`
 
 function sourceDb(path: string): void {
   const db = new DatabaseSync(path)
@@ -41,7 +43,10 @@ function sourceDb(path: string): void {
     INSERT INTO part VALUES ('prt_one', 'msg_one', 'ses_one', 10, 11, '{"type":"text","text":"hi"}');
     INSERT INTO session_message VALUES ('smsg_one', 'ses_one', 'user', 1, 10, 10, '{"type":"user"}');
     INSERT INTO todo VALUES ('ses_one', 'finish the import', 'pending', 'high', 0, 10, 10);
-    INSERT INTO session_input VALUES ('inp_one', 'ses_one', '{}', 'steer', 2, NULL, 10);`)
+    INSERT INTO session_input VALUES ('inp_one', 'ses_one', '{}', 'steer', 2, NULL, 10);
+    INSERT INTO blob VALUES ('hash-used', 'image/png', 3, 1, 1, 'abc', 10);
+    INSERT INTO blob VALUES ('hash-unused', 'image/png', 3, 1, 1, 'xyz', 10);
+    INSERT INTO blob_ref VALUES ('ses_one', 'msg_one', 'hash-used', 0);`)
   db.close()
 }
 
@@ -140,6 +145,9 @@ describe("importOpencodeDb", () => {
       expect(count(check, "session")).toBe(2)
       expect(count(check, "message")).toBe(1)
       expect(count(check, "part")).toBe(1)
+      expect(count(check, "blob")).toBe(1)
+      expect(count(check, "blob_ref")).toBe(1)
+      expect(check.prepare("SELECT hash FROM blob").get()?.hash).toBe("hash-used")
       const child = check.prepare("SELECT parent_id FROM session WHERE id = 'ses_two'").get() as { parent_id: string }
       expect(child.parent_id).toBe("ses_one")
       const data = check.prepare("SELECT data FROM part WHERE id = 'prt_one'").get() as { data: string }

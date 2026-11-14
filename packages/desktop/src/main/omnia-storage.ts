@@ -163,8 +163,10 @@ export async function migrateOmniaStorage(destination: string, source?: string) 
         continue
       }
       // These tables have no session, project, or workspace references: they are
-      // caches/global state, not histories whose rows must be attributed.
-      if (name === "kv" || name === "instruction_blob") continue
+      // caches/global state or content-addressed attachments, not histories
+      // whose rows must be attributed. Blob rows are referenced by blob_ref,
+      // which is filtered by session_id below.
+      if (name === "kv" || name === "instruction_blob" || name === "blob") continue
       if (["session", "project", "workspace", "migration", "__drizzle_migrations", "data_migration"].includes(name))
         continue
       if (fields.includes("session_id")) {
