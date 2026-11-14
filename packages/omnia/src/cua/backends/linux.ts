@@ -2,7 +2,7 @@ import { execFile, spawn, type ChildProcess } from "node:child_process"
 import { readdir, stat, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { ROLES, type Bounds } from "../../protocol"
+import { ROLES, type Bounds, type JsonValue } from "../../protocol"
 import { CLIPBOARD_SCRIPT } from "../../daemon/clipboard-script"
 import { LinuxHostDriver, parseXrandrMonitors, parseXwininfo, type X11Window } from "../../daemon/linux"
 import { createJsonLineHelper } from "../../daemon/persistent-helper"
@@ -14,6 +14,17 @@ import {
   ydotoolMoveArgs,
   type LinuxSessionType,
 } from "../../daemon/wayland"
+import { createKWinClient, type KWinClient, type KWinWindowInfo } from "../../computer-use/kwin"
+import {
+  probeLinuxDesktopCapabilities,
+  type LinuxDesktopCapabilityReport,
+} from "../../computer-use/wayland"
+import {
+  captureWithPortal,
+  probePortalInterface,
+  WaylandPortalInput,
+  type WaylandPortalInputSession,
+} from "../../computer-use/wayland-portal"
 import type {
   CuaAction,
   CuaActionResult,
@@ -532,7 +543,13 @@ function addElement(
       hasComponent: node.interfaces.component,
     }),
     states: node.states,
-    attributes: buildAttributes(node),
+    attributes: {
+      ...buildAttributes(node),
+      // Window identity travels with the element so action evidence can name
+      // "LibreOffice Calc — budget.ods" instead of only a ref or pid.
+      ...(window.title.length === 0 ? {} : { windowTitle: window.title }),
+      ...(window.app.length === 0 ? {} : { windowApplication: window.app }),
+    },
     generation: context.generation,
     windowRef: window.ref,
     application: window.app,
@@ -901,6 +918,15 @@ export interface LinuxCuaBackendOptions {
   // Generation-scoped refs refuse by default. Same-name slug re-resolution
   // (occurrence-shifted refs) is only attempted when this is explicitly true.
   allowRebind?: boolean
+  // KWin scripting bridge. Injected in tests; created lazily on KDE Wayland.
+  // Pass false to disable KWin even on a KDE session.
+  kwin?: KWinClient | false
+  // RemoteDesktop portal session. When provided, it is used for pointer,
+  // keyboard, and text input before ydotool. When omitted, a portal session is
+  // started only if OMNIA_CUA_WAYLAND_PORTAL=1; screenshots still prefer the
+  // Screenshot portal regardless of this option.
+  portal?: WaylandPortalInputSession
+  portalInput?: boolean
 }
 
 interface RefResolution {
@@ -930,6 +956,7 @@ function success(
   generation: number,
   verified: boolean,
   warnings?: readonly string[],
+  evidence?: Record<string, JsonValue>,
 ): CuaActionResult {
   return {
     ok: true,
@@ -939,6 +966,7 @@ function success(
     delivery,
     generation,
     ...(warnings === undefined || warnings.length === 0 ? {} : { warnings: [...warnings] }),
+    ...(evidence === undefined ? {} : { evidence }),
   }
 }
 
@@ -1113,6 +1141,75 @@ function chunkText(text: string, size: number): string[] {
 
 const BUTTON_CODES = { left: 1, middle: 2, right: 3 } as const
 
+const WtypeModifiers: Record<string, string> = {
+  ctrl: "ctrl",
+  control: "ctrl",
+  alt: "alt",
+  option: "alt",
+  shift: "shift",
+  meta: "logo",
+  cmd: "logo",
+  super: "logo",
+  win: "logo",
+}
+
+const WtypeKeys: Record<string, string> = {
+  enter: "Return",
+  return: "Return",
+  esc: "Escape",
+  escape: "Escape",
+  tab: "Tab",
+  backspace: "BackSpace",
+  delete: "Delete",
+  insert: "Insert",
+  home: "Home",
+  end: "End",
+  pageup: "Page_Up",
+  page_up: "Page_Up",
+  pagedown: "Page_Down",
+  page_down: "Page_Down",
+  left: "Left",
+  right: "Right",
+  up: "Up",
+  down: "Down",
+  space: "space",
+}
+
+export function wtypeKeyArgs(keys: string): string[] | undefined {
+  const parts = keys
+    .split("+")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+  if (parts.length === 0) return undefined
+  const modifiers: string[] = []
+  let key: string | undefined
+  for (const part of parts) {
+    const lower = part.toLowerCase()
+    const modifier = WtypeModifiers[lower]
+    if (modifier !== undefined) {
+      modifiers.push(modifier)
+      continue
+    }
+    if (key !== undefined) return undefined
+    if ([...part].length === 1) {
+      key = part
+      continue
+    }
+    const named = WtypeKeys[lower] ?? (/^f(?:[1-9]|1[0-9]|2[0-4])$/.test(lower) ? lower.toUpperCase() : undefined)
+    if (named === undefined) return undefined
+    key = named
+  }
+  if (key === undefined) {
+    if (modifiers.length === 0) return undefined
+    key = modifiers[0]
+  }
+  const args: string[] = []
+  for (const modifier of modifiers) args.push("-M", modifier)
+  args.push("-k", key)
+  for (const modifier of [...modifiers].reverse()) args.push("-m", modifier)
+  return args
+}
+
 export class LinuxCuaBackend implements CuaBackend {
   readonly platform: CuaPlatform = "linux"
   readonly name = "cua-linux"
@@ -1160,6 +1257,15 @@ export class LinuxCuaBackend implements CuaBackend {
   private waylandGeometryCheckedAt = 0
   private waylandGeometryPending: Promise<WaylandGeometry> | undefined
   private clipboardHolders = new Set<ChildProcess>()
+  private readonly kwinClient: KWinClient | undefined
+  private kwinStatus: boolean | undefined
+  private kwinWindowsCache: { at: number; windows: KWinWindowInfo[] } | undefined
+  private readonly injectedPortal: WaylandPortalInputSession | undefined
+  private readonly portalInputEnabled: boolean
+  private portalInput: WaylandPortalInputSession | undefined
+  private portalInputFailure: string | undefined
+  private wtypeStatus: boolean | undefined
+  private wtypePending: Promise<boolean> | undefined
 
   constructor(options: LinuxCuaBackendOptions = {}) {
     this.display = options.display ?? process.env.DISPLAY
@@ -1174,6 +1280,21 @@ export class LinuxCuaBackend implements CuaBackend {
     this.interpreter = options.interpreter
     this.probeDisplay = options.probeDisplay !== false
     this.allowRebind = options.allowRebind === true
+    this.injectedPortal = options.portal
+    this.portalInputEnabled =
+      options.portal !== undefined ||
+      options.portalInput === true ||
+      (options.portalInput !== false && process.env.OMNIA_CUA_WAYLAND_PORTAL === "1")
+    this.kwinClient =
+      options.kwin === false
+        ? undefined
+        : options.kwin ??
+          (this.session === "wayland"
+            ? createKWinClient({
+                runner: this.runner,
+                env: this.env(),
+              })
+            : undefined)
   }
 
   async available(): Promise<boolean> {
@@ -1187,35 +1308,63 @@ export class LinuxCuaBackend implements CuaBackend {
     const ax = readiness.ok
     const wayland = this.session === "wayland"
     const ydotool = wayland ? await this.ydotoolAvailable() : false
-    const pointer = wayland ? ydotool : this.session === "x11"
+    const wtype = wayland ? await this.wtypeAvailable() : false
+    const portalInput = wayland && this.portalInput?.active === true
+    const portalRemote =
+      wayland && !portalInput
+        ? await probePortalInterface("org.freedesktop.portal.RemoteDesktop", {
+            runner: this.runner,
+            env: this.env(),
+          })
+        : false
+    const pointer = wayland ? portalInput || ydotool : this.session === "x11"
     // AT-SPI keyboard events do not need the pointer backend, so a Wayland
     // session with pyatspi but no ydotool still has a working keyboard.
-    const keyboard = wayland ? ydotool || ax : this.session === "x11"
+    const keyboard = wayland ? portalInput || ydotool || wtype || ax : this.session === "x11"
     const screenshot = await this.captureAvailable()
     const limits: string[] = []
     if (!ax) limits.push(readiness.error ?? "pyatspi is missing; snapshots and semantic actions are unavailable.")
-    if (wayland)
-      limits.push("raw background pointer input unavailable on Wayland; pointer input uses ydotool when installed")
+    if (wayland && portalRemote && !portalInput)
+      limits.push(
+        "The RemoteDesktop portal is available but needs a user-consented session; set OMNIA_CUA_WAYLAND_PORTAL=1 or inject a session to use it.",
+      )
     if (wayland && !pointer)
-      limits.push("ydotool is not installed; keyboard and pointer fallbacks are limited on Wayland")
-    if (wayland && ax && !pointer)
-      limits.push("keyboard input still works through AT-SPI key events")
-    if (!screenshot) limits.push("no screenshot backend found; install spectacle, grim, or ffmpeg")
+      limits.push(
+        portalRemote
+          ? "No pointer input is active yet; start the RemoteDesktop portal session (user consent) or install ydotool."
+          : "No Wayland pointer backend: the RemoteDesktop portal is unavailable and ydotool is not installed.",
+      )
+    if (wayland && !keyboard)
+      limits.push("No Wayland keyboard backend: install ydotool/wtype, enable accessibility, or grant a RemoteDesktop portal session.")
+    if (wayland && ax && !pointer && !keyboard)
+      limits.push("AT-SPI semantic actions remain available even though raw input is unavailable.")
+    if (wayland && (await this.kwinAvailable()))
+      limits.push("Window focus and enumeration use KWin scripting; AT-SPI remains the accessibility source.")
+    if (!screenshot)
+      limits.push(
+        wayland
+          ? "No Wayland capture backend found; install grim or enable org.freedesktop.portal.Screenshot."
+          : "No screenshot backend found; install spectacle, grim, or ffmpeg",
+      )
     if (ax) limits.push("semantic refusals never fall back silently to pointer or keyboard input")
     if (ax && this.session === "x11")
       limits.push("windows without an accessibility tree are managed through X11 window properties")
     if (this.a11yWarning !== undefined) limits.push(this.a11yWarning)
+    if (this.portalInputFailure !== undefined) limits.push(this.portalInputFailure)
     return {
       snapshot: ax,
       semanticActions: ax,
       backgroundActions: ax,
+      // The portal injects through the compositor, so it is still foreground
+      // input from the application's point of view; no backend here claims
+      // background delivery on Wayland.
       backgroundInput: false,
       pointer,
       keyboard,
       // Clipboard text/image handling is provided by the host driver on Linux.
       clipboard: true,
       screenshot,
-      windowManagement: ax,
+      windowManagement: ax || (wayland && (await this.kwinAvailable())),
       waitFor: true,
       refs: true,
       actions: [
@@ -1239,6 +1388,21 @@ export class LinuxCuaBackend implements CuaBackend {
       ],
       limits,
     }
+  }
+
+  async desktopCapabilities(): Promise<LinuxDesktopCapabilityReport> {
+    return probeLinuxDesktopCapabilities({
+      session: this.session,
+      runner: this.runner,
+      // The backend's env only carries DISPLAY; compositor detection needs the
+      // full session environment (XDG_CURRENT_DESKTOP, KDE_FULL_SESSION, ...).
+      env: { ...process.env, ...this.env() },
+      ...(this.portalInput === undefined ? {} : { portalInputActive: this.portalInput.active }),
+    })
+  }
+
+  capabilityReport(): Promise<LinuxDesktopCapabilityReport> {
+    return this.desktopCapabilities()
   }
 
   private legacyX11(): LinuxHostDriver {
@@ -1325,6 +1489,59 @@ export class LinuxCuaBackend implements CuaBackend {
         title,
         bounds,
         focused: window.active,
+        generation: snapshot.generation,
+      })
+    }
+    if (additions.length === 0) return snapshot
+    return { ...snapshot, windows: [...snapshot.windows, ...additions] }
+  }
+
+  private async kwinAvailable(): Promise<boolean> {
+    if (this.session !== "wayland" || this.kwinClient === undefined) return false
+    if (this.kwinStatus !== undefined) return this.kwinStatus
+    this.kwinStatus = await this.kwinClient.available().catch(() => false)
+    return this.kwinStatus
+  }
+
+  private async kwinWindowList(force = false): Promise<KWinWindowInfo[]> {
+    if (!(await this.kwinAvailable()) || this.kwinClient === undefined) return []
+    if (!force && this.kwinWindowsCache !== undefined && Date.now() - this.kwinWindowsCache.at < 150) {
+      return this.kwinWindowsCache.windows
+    }
+    const result = await this.kwinClient.listWindows().catch(() => undefined)
+    if (result === undefined || !result.ok || result.value === undefined) return []
+    this.kwinWindowsCache = { at: Date.now(), windows: result.value }
+    return result.value
+  }
+
+  // On Wayland AT-SPI only sees applications that registered on the
+  // accessibility bus. KWin knows every compositor window, so merging its list
+  // gives focus/minimize/close a real target even when the toolkit exposes no
+  // tree. KWin windows carry a `kwin:` backend ref and are never duplicated
+  // with an AT-SPI window of the same title and overlapping bounds.
+  private async mergeKWinWindows(snapshot: CuaSnapshot, requestedApp?: string): Promise<CuaSnapshot> {
+    const windows = await this.kwinWindowList()
+    if (windows.length === 0) return snapshot
+    const additions: CuaWindow[] = []
+    for (const window of windows) {
+      const title = window.title.length > 0 ? window.title : window.app
+      const app = window.app.length > 0 ? window.app : "unknown"
+      if (isSelfApplication(app) || isSelfApplication(title)) continue
+      if (!appMatchesFragment(requestedApp, app, title)) continue
+      if (window.bounds !== undefined && duplicatesWindow([...snapshot.windows, ...additions], title, window.bounds)) continue
+      if (window.bounds === undefined && [...snapshot.windows, ...additions].some((candidate) => candidate.title === title)) continue
+      const occurrenceKey = windowOccurrenceKey(app, title)
+      const occurrence = [...snapshot.windows, ...additions].filter(
+        (candidate) => windowOccurrenceKey(candidate.app, candidate.title) === occurrenceKey,
+      ).length
+      additions.push({
+        ref: buildWindowRef(app, title, occurrence),
+        backendRef: `kwin:${window.id}`,
+        app,
+        title,
+        ...(window.bounds === undefined ? {} : { bounds: window.bounds }),
+        focused: window.active,
+        ...(window.minimized ? { minimized: true } : {}),
         generation: snapshot.generation,
       })
     }
@@ -1436,8 +1653,10 @@ export class LinuxCuaBackend implements CuaBackend {
       ...(warnings.length === 0 ? {} : { warnings }),
       ...(atspiState === undefined ? {} : { accessibility: atspiState }),
     })
-    const mergedRaw = await this.mergeX11Windows(built, options.app)
-    // The AT-SPI build cannot know that an X11 window will satisfy the app
+    const mergedX11 = await this.mergeX11Windows(built, options.app)
+    const mergedRaw =
+      this.session === "wayland" ? await this.mergeKWinWindows(mergedX11, options.app) : mergedX11
+    // The AT-SPI build cannot know that an X11/KWin window will satisfy the app
     // filter, so its no-match warning is stale once the merge succeeds.
     const merged =
       built.windows.length === 0 && mergedRaw.windows.length > 0
@@ -1446,16 +1665,23 @@ export class LinuxCuaBackend implements CuaBackend {
             warnings: mergedRaw.warnings.filter((warning) => !warning.startsWith("No application matched")),
           }
         : mergedRaw
-    // The WM's active window is the only authority for focus on X11. AT-SPI can
-    // report a toolkit-focused window while the WM still has another window
-    // active (often Omnia), so resolving it first lets the limiter keep that
-    // window's controls and lets the ordering below put it first.
+    // The WM/compositor's active window is the only authority for focus. AT-SPI
+    // can report a toolkit-focused window while the compositor still has
+    // another window active (often Omnia), so resolving it first lets the
+    // limiter keep that window's controls and lets the ordering below put it
+    // first.
     const activeWindow =
       this.session === "x11" && this.mergeWindows
         ? await this.legacyX11().activeWindowId().catch(() => undefined)
         : undefined
+    const activeKWin =
+      this.session === "wayland" ? (await this.kwinWindowList()).find((window) => window.active) : undefined
     const activeRef =
-      activeWindow === undefined ? undefined : await this.activeWindowRef(merged.windows, activeWindow)
+      activeWindow !== undefined
+        ? await this.activeWindowRef(merged.windows, activeWindow)
+        : activeKWin === undefined
+          ? undefined
+          : this.kwinActiveWindowRef(merged.windows, activeKWin)
     const focusedWindowBackendRef =
       activeRef === undefined ? undefined : merged.windows.find((window) => window.ref === activeRef)?.backendRef
     const limited = limitSnapshot(merged, maxElements, focusedWindowBackendRef, true)
@@ -1470,12 +1696,21 @@ export class LinuxCuaBackend implements CuaBackend {
             ],
           }
     const focused =
-      activeWindow === undefined
+      activeWindow === undefined && activeKWin === undefined
         ? ordered
         : { ...ordered, windows: ordered.windows.map((window) => ({ ...window, focused: window.ref === activeRef })) }
     this.latest = focused
     this.latestCaptureId = focused.id
     return focused
+  }
+
+  private kwinActiveWindowRef(windows: readonly CuaWindow[], active: KWinWindowInfo): string | undefined {
+    const direct = windows.find((window) => window.backendRef === `kwin:${active.id}`)
+    if (direct !== undefined) return direct.ref
+    // The same window may have arrived through AT-SPI before KWin's list was
+    // merged; accept a unique title match, never an ambiguous one.
+    const matches = windows.filter((window) => window.title.trim() === active.title.trim())
+    return matches.length === 1 ? matches[0]?.ref : undefined
   }
 
   // The persistent helper owns a per-application walk cache. Probing first
@@ -1679,6 +1914,13 @@ export class LinuxCuaBackend implements CuaBackend {
       this.helper ?? (pending === undefined ? undefined : await pending.catch(() => undefined))
     this.helper = undefined
     if (this.injectedHelper === undefined && helper !== undefined) await helper.dispose().catch(() => undefined)
+    if (this.injectedPortal === undefined && this.portalInput !== undefined) {
+      await this.portalInput.dispose().catch(() => undefined)
+    }
+    this.portalInput = undefined
+    this.portalInputFailure = undefined
+    this.kwinStatus = undefined
+    this.kwinWindowsCache = undefined
     for (const holder of this.clipboardHolders) holder.kill("SIGTERM")
     this.clipboardHolders.clear()
     this.latest = undefined
@@ -2072,6 +2314,59 @@ export class LinuxCuaBackend implements CuaBackend {
     return this.ydotoolPending
   }
 
+  // wtype is a Wayland-native text/key tool that does not need a daemon. It
+  // cannot express every named hotkey, so it is a keyboard fallback after
+  // ydotool, not a pointer backend.
+  private wtypeAvailable(): Promise<boolean> {
+    if (this.session !== "wayland") return Promise.resolve(false)
+    if (this.wtypeStatus !== undefined) return Promise.resolve(this.wtypeStatus)
+    if (this.wtypePending === undefined) {
+      this.wtypePending = this.runner("which", ["wtype"], PROBE_TIMEOUT_MS, this.env())
+        .then(
+          () => true,
+          () => false,
+        )
+        .then((available) => {
+          this.wtypeStatus = available
+          return available
+        })
+    }
+    return this.wtypePending
+  }
+
+  private async ensurePortalInput(): Promise<WaylandPortalInputSession | undefined> {
+    if (this.session !== "wayland") return undefined
+    if (this.portalInput?.active === true) return this.portalInput
+    if (this.portalInputFailure !== undefined) return undefined
+    if (this.injectedPortal !== undefined) {
+      this.portalInput = this.injectedPortal
+      const started = await this.injectedPortal.start().catch(() => ({ ok: false, error: "The portal input session failed to start." }))
+      if (!started.ok) {
+        this.portalInputFailure = `The RemoteDesktop portal session could not start: ${started.error ?? "consent was not granted"}.`
+        return undefined
+      }
+      return this.portalInput
+    }
+    if (!this.portalInputEnabled) return undefined
+    if (this.portalInput === undefined) {
+      this.portalInput = new WaylandPortalInput({ env: this.env() })
+    }
+    const started = await this.portalInput.start()
+    if (!started.ok) {
+      this.portalInputFailure = `The RemoteDesktop portal session could not start: ${started.error ?? "consent was not granted"}; falling back to installed input tools.`
+      return undefined
+    }
+    return this.portalInput
+  }
+
+  private async portalScreenshotAvailable(): Promise<boolean> {
+    if (this.session !== "wayland") return false
+    return probePortalInterface("org.freedesktop.portal.Screenshot", {
+      runner: this.runner,
+      env: this.env(),
+    })
+  }
+
   // Accessibility bounds and pointer coordinates are logical pixels, but
   // ydotool injects device pixels. On a HiDPI or fractionally scaled Wayland
   // desktop the scale has to be applied before injection or every click lands
@@ -2166,6 +2461,29 @@ export class LinuxCuaBackend implements CuaBackend {
     return { device }
   }
 
+  private async typeWithWtype(text: string): Promise<{ ok: boolean; error?: string }> {
+    if (!(await this.wtypeAvailable())) return { ok: false, error: "wtype is not installed." }
+    for (const chunk of chunkText(text, CUA_TYPE_CHUNK_SIZE)) {
+      const ran = await this.runner("wtype", ["-t", chunk], HELPER_TIMEOUT_MS, this.env()).then(
+        () => true,
+        () => false,
+      )
+      if (!ran) return { ok: false, error: "wtype did not type the requested text." }
+    }
+    return { ok: true }
+  }
+
+  private async sendKeysWithWtype(keys: string): Promise<{ ok: boolean; error?: string }> {
+    if (!(await this.wtypeAvailable())) return { ok: false, error: "wtype is not installed." }
+    const args = wtypeKeyArgs(keys)
+    if (args === undefined) return { ok: false, error: `wtype cannot express ${keys}.` }
+    const ran = await this.runner("wtype", args, HELPER_TIMEOUT_MS, this.env()).then(
+      () => true,
+      () => false,
+    )
+    return ran ? { ok: true } : { ok: false, error: "wtype did not send the requested key." }
+  }
+
   private captureAvailable(): Promise<boolean> {
     // A transient capture failure must not poison capabilities for the whole
     // process lifetime; re-probe after a cooldown.
@@ -2190,8 +2508,12 @@ export class LinuxCuaBackend implements CuaBackend {
   }
 
   private async probeCapture(): Promise<boolean> {
+    if (this.session === "wayland" && (await this.portalScreenshotAvailable())) return true
+    // ffmpeg x11grab is an X11 path. Under Wayland it only sees XWayland, so it
+    // must not make the capability report claim screen capture works.
+    const tools = this.session === "wayland" ? ["grim", "spectacle"] : ["spectacle", "grim", "ffmpeg"]
     const found = await Promise.all(
-      ["spectacle", "grim", "ffmpeg"].map((file) =>
+      tools.map((file) =>
         this.runner("which", [file], PROBE_TIMEOUT_MS, this.env()).then(
           () => true,
           () => false,
@@ -2201,11 +2523,33 @@ export class LinuxCuaBackend implements CuaBackend {
     return found.some((available) => available)
   }
 
+  captureScreen(region?: Bounds): Promise<{ ok: boolean; path?: string; backend?: string; error?: string }> {
+    return this.capture(region)
+  }
+
   // Internal screenshot helper. CuaSnapshot has no screenshot field and
   // CuaAction has no screenshot variant, so this stays off the frozen
   // interface and only feeds the screenshot capability flag.
   async capture(region?: Bounds): Promise<{ ok: boolean; path?: string; backend?: string; error?: string }> {
     const file = join(tmpdir(), `${SCREENSHOT_PREFIX}-${Date.now()}.png`)
+    // The portal has no region parameter. A region request goes through grim,
+    // which understands compositor geometry, rather than silently capturing
+    // the whole screen and calling it the region.
+    const waylandPortal = region === undefined && this.session === "wayland" && (await this.portalScreenshotAvailable())
+    if (waylandPortal) {
+      const captured = await captureWithPortal({ path: file, runner: this.runner, env: this.env() })
+      if (captured.ok) {
+        this.captureStatus = true
+        this.captureCheckedAt = Date.now()
+        await this.pruneScreenshots()
+        return { ok: true, path: file, backend: captured.backend }
+      }
+      // A denied or failed portal request is final. Falling through to grim
+      // would capture the screen after the user refused it.
+      this.captureStatus = false
+      this.captureCheckedAt = Date.now()
+      return { ok: false, error: captured.error ?? "The Screenshot portal did not return a capture." }
+    }
     const screen = region === undefined ? await this.screenBounds() : undefined
     const width = region?.width ?? screen?.width
     const height = region?.height ?? screen?.height
@@ -2216,7 +2560,7 @@ export class LinuxCuaBackend implements CuaBackend {
       ...(region === undefined ? [{ file: "spectacle", args: ["-b", "-n", "-o", file] }] : []),
       // grim rejects "undefinedxundefined"; a region capture needs real dims.
       ...(hasRegion ? [{ file: "grim", args: ["-g", `${x},${y} ${width}x${height}`, file] }] : [{ file: "grim", args: [file] }]),
-      ...(hasRegion && this.display !== undefined
+      ...(hasRegion && this.display !== undefined && this.session !== "wayland"
         ? [
             {
               file: "ffmpeg",
@@ -2277,6 +2621,12 @@ export class LinuxCuaBackend implements CuaBackend {
     allowClipboardPaste = false,
   ): Promise<{ ok: boolean; error?: string; skipped?: string[] }> {
     if (this.session === "wayland") {
+      const portal = await this.ensurePortalInput()
+      if (portal !== undefined) {
+        const typed = await portal.type(text)
+        if (typed.ok) return { ok: true }
+        return { ok: false, error: typed.error ?? "The RemoteDesktop portal rejected the text input." }
+      }
       // Prefer AT-SPI character events (no ydotool daemon needed); fall back
       // to ydotool for non-ASCII and toolkits that ignore synthetic key events.
       if ((await this.readiness()).ok) {
@@ -2295,31 +2645,33 @@ export class LinuxCuaBackend implements CuaBackend {
         }
         if (typed) return { ok: true }
         // The AT-SPI path typed a prefix; only send the remaining suffix
-        // through ydotool or the prefix would be duplicated.
-        if (!(await this.ydotoolAvailable())) {
-          return {
-            ok: false,
-            error:
-              atspiError === undefined
-                ? "Wayland text input needs accessibility or ydotool."
-                : `${atspiError}; ydotool is not available either.`,
-          }
-        }
+        // through ydotool/wtype or the prefix would be duplicated.
         const remainder = text.slice(typedLength)
-        for (const chunk of chunkText(remainder, CUA_TYPE_CHUNK_SIZE)) {
+        if (await this.ydotoolAvailable()) {
+          for (const chunk of chunkText(remainder, CUA_TYPE_CHUNK_SIZE)) {
+            const ran = await this.runYdotool([["type", chunk]])
+            if (!ran.ok) return { ok: false, error: ran.error }
+          }
+          return { ok: true }
+        }
+        if (await this.wtypeAvailable()) return this.typeWithWtype(remainder)
+        return {
+          ok: false,
+          error:
+            atspiError === undefined
+              ? "Wayland text input needs accessibility, ydotool, or wtype."
+              : `${atspiError}; ydotool and wtype are not available either.`,
+        }
+      }
+      if (await this.ydotoolAvailable()) {
+        for (const chunk of chunkText(text, CUA_TYPE_CHUNK_SIZE)) {
           const ran = await this.runYdotool([["type", chunk]])
           if (!ran.ok) return { ok: false, error: ran.error }
         }
         return { ok: true }
       }
-      if (!(await this.ydotoolAvailable())) {
-        return { ok: false, error: "Wayland text input needs accessibility or ydotool." }
-      }
-      for (const chunk of chunkText(text, CUA_TYPE_CHUNK_SIZE)) {
-        const ran = await this.runYdotool([["type", chunk]])
-        if (!ran.ok) return { ok: false, error: ran.error }
-      }
-      return { ok: true }
+      if (await this.wtypeAvailable()) return this.typeWithWtype(text)
+      return { ok: false, error: "Wayland text input needs accessibility, ydotool, or wtype." }
     }
     // Characters the X11 keyboard layout cannot express (emoji, symbols
     // without a keycode) are detected before typing. Clipboard pasting is
@@ -2416,6 +2768,12 @@ export class LinuxCuaBackend implements CuaBackend {
 
   private async sendKeys(keys: string, axReady: boolean): Promise<{ ok: boolean; error?: string }> {
     if (this.session === "wayland") {
+      const portal = await this.ensurePortalInput()
+      if (portal !== undefined) {
+        const sent = await portal.key(keys)
+        if (sent.ok) return { ok: true }
+        return { ok: false, error: sent.error ?? "The RemoteDesktop portal rejected the key input." }
+      }
       // AT-SPI key events travel through the accessibility bus and work on
       // Wayland without a ydotool daemon. The shared key plan holds named
       // modifiers for the whole sequence, so hotkeys work here too.
@@ -2426,16 +2784,17 @@ export class LinuxCuaBackend implements CuaBackend {
         atspiError = response.response?.error ?? response.transportError
       }
       const sequence = ydotoolKeySequence(keys)
-      if (sequence === undefined) {
-        return {
-          ok: false,
-          error:
-            atspiError === undefined
-              ? `Cannot map ${keys} to key codes; accessibility cannot express modifiers.`
-              : `${atspiError} Cannot map ${keys} to key codes either.`,
-        }
+      if (sequence !== undefined && (await this.ydotoolAvailable())) return this.runYdotool(sequence)
+      if (await this.wtypeAvailable()) return this.sendKeysWithWtype(keys)
+      return {
+        ok: false,
+        error:
+          sequence === undefined
+            ? atspiError === undefined
+              ? `Cannot map ${keys} to key codes; accessibility, ydotool, and wtype cannot express it.`
+              : `${atspiError} Cannot map ${keys} to key codes either.`
+            : atspiError ?? `Wayland key input needs ydotool, wtype, or accessibility.`,
       }
-      return this.runYdotool(sequence)
     }
     const xtest = await this.runXTest(["key", "--keys", keys])
     if (xtest.ok) return { ok: true }
@@ -2669,11 +3028,25 @@ export class LinuxCuaBackend implements CuaBackend {
     const count = Math.max(1, action.count ?? 1)
     const label = `${action.button ?? "left"} click x${count} at ${action.point.x},${action.point.y}`
     if (this.session === "wayland") {
+      const portal = await this.ensurePortalInput()
+      if (portal !== undefined) {
+        const moved = await portal.moveTo(action.point.x, action.point.y)
+        if (!moved.ok) return refuse(action, "input_failed", moved.error ?? "Portal pointer move failed.", generation, true)
+        const portalButton = button === 3 ? "right" : button === 2 ? "middle" : "left"
+        for (let press = 0; press < count; press += 1) {
+          const down = await portal.button(portalButton, true)
+          if (!down.ok) return refuse(action, "input_failed", down.error ?? "Portal pointer button failed.", generation, true)
+          const up = await portal.button(portalButton, false)
+          if (!up.ok) return refuse(action, "input_failed", up.error ?? "Portal pointer button failed.", generation, true)
+        }
+        this.consumeCapture(action.captureId)
+        return success(action, "pointer", `Sent ${label} through the RemoteDesktop portal.`, generation, false)
+      }
       if (!(await this.ydotoolAvailable())) {
         return refuse(
           action,
           "operation_unavailable",
-          "Wayland pointer input needs ydotool and its daemon.",
+          "Wayland pointer input needs the RemoteDesktop portal or ydotool; neither is available.",
           generation,
         )
       }
@@ -2735,11 +3108,30 @@ export class LinuxCuaBackend implements CuaBackend {
     }
     const label = `drag ${action.from.x},${action.from.y} to ${action.to.x},${action.to.y}`
     if (this.session === "wayland") {
+      const portal = await this.ensurePortalInput()
+      if (portal !== undefined) {
+        const start = await portal.moveTo(action.from.x, action.from.y)
+        if (!start.ok) return refuse(action, "input_failed", start.error ?? "Portal pointer move failed.", generation, true)
+        const down = await portal.button("left", true)
+        if (!down.ok) return refuse(action, "input_failed", down.error ?? "Portal pointer button failed.", generation, true)
+        const steps = 10
+        for (let step = 1; step <= steps; step += 1) {
+          const moved = await portal.moveTo(
+            action.from.x + ((action.to.x - action.from.x) * step) / steps,
+            action.from.y + ((action.to.y - action.from.y) * step) / steps,
+          )
+          if (!moved.ok) return refuse(action, "input_failed", moved.error ?? "Portal pointer move failed.", generation, true)
+        }
+        const up = await portal.button("left", false)
+        if (!up.ok) return refuse(action, "input_failed", up.error ?? "Portal pointer button failed.", generation, true)
+        this.consumeCapture(action.captureId)
+        return success(action, "pointer", `Sent ${label} through the RemoteDesktop portal.`, generation, false)
+      }
       if (!(await this.ydotoolAvailable())) {
         return refuse(
           action,
           "operation_unavailable",
-          "Wayland pointer input needs ydotool and its daemon.",
+          "Wayland pointer input needs the RemoteDesktop portal or ydotool; neither is available.",
           generation,
         )
       }
@@ -2814,12 +3206,22 @@ export class LinuxCuaBackend implements CuaBackend {
       point = { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) }
     }
     if (this.session === "wayland") {
-      return refuse(
-        action,
-        "operation_unavailable",
-        "Pointer scrolling is unavailable on Wayland; use keyboard scrolling with Page Up and Page Down.",
-        generation,
-      )
+      const portal = await this.ensurePortalInput()
+      if (portal === undefined) {
+        return refuse(
+          action,
+          "operation_unavailable",
+          "Pointer scrolling on Wayland needs an active RemoteDesktop portal session; use keyboard scrolling with Page Up and Page Down or enable the portal.",
+          generation,
+        )
+      }
+      if (point !== undefined) {
+        const moved = await portal.moveTo(point.x, point.y)
+        if (!moved.ok) return refuse(action, "input_failed", moved.error ?? "Portal pointer move failed.", generation)
+      }
+      const scrolled = await portal.scroll(action.direction, amount)
+      if (!scrolled.ok) return refuse(action, "input_failed", scrolled.error ?? "Portal scroll failed.", generation, true)
+      return success(action, "pointer", `Scrolled ${action.direction} through the RemoteDesktop portal.`, generation, false)
     }
     const params = {
       direction: action.direction,
@@ -2927,6 +3329,94 @@ export class LinuxCuaBackend implements CuaBackend {
     return success(action, "foreground-ax", message, generation, true)
   }
 
+  private async executeKWinWindow(
+    action: Extract<CuaAction, { type: "window" }>,
+    window: CuaWindow | undefined,
+    generation: number,
+  ): Promise<CuaActionResult | undefined> {
+    if (action.action !== "focus" && action.action !== "minimize" && action.action !== "restore" && action.action !== "close") {
+      return undefined
+    }
+    if (this.kwinClient === undefined || !(await this.kwinAvailable())) return undefined
+    const windows = await this.kwinWindowList(true)
+    const backendId = window?.backendRef.startsWith("kwin:") ? window.backendRef.slice("kwin:".length) : undefined
+    const titleMatches =
+      backendId === undefined && window !== undefined
+        ? windows.filter((candidate) => candidate.title.trim() === window.title.trim())
+        : []
+    const target =
+      backendId === undefined
+        ? titleMatches.length === 1
+          ? titleMatches[0]
+          : undefined
+        : windows.find((candidate) => candidate.id === backendId)
+    if (target === undefined) return undefined
+    const identity = `${target.app.length > 0 ? target.app : "window"} — ${target.title}`
+    const client = this.kwinClient
+    const attempt =
+      action.action === "focus"
+        ? await client.activateWindow({ id: target.id })
+        : action.action === "minimize"
+          ? await client.minimizeWindow(target.id)
+          : action.action === "restore"
+            ? await client.restoreWindow(target.id)
+            : await client.closeWindow(target.id)
+    if (!attempt.ok) {
+      return refuse(
+        action,
+        "window_action_unavailable",
+        attempt.error ?? `KWin could not ${action.action} ${identity}.`,
+        generation,
+        true,
+      )
+    }
+    let verified = false
+    let observed = `KWin did not report ${identity} again after the action.`
+    for (let poll = 0; poll < 10 && !verified; poll += 1) {
+      const fresh = await client.listWindows().catch(() => undefined)
+      const current = fresh?.value?.find((candidate) => candidate.id === target.id)
+      if (action.action === "close") {
+        if (fresh?.ok === true && current === undefined) {
+          verified = true
+          observed = `${identity} is no longer present.`
+        }
+      } else if (current !== undefined) {
+        if (action.action === "focus" && current.active) {
+          verified = true
+          observed = `${identity} is the active KWin window.`
+        }
+        if (action.action === "minimize" && current.minimized) {
+          verified = true
+          observed = `${identity} is minimized.`
+        }
+        if (action.action === "restore" && !current.minimized) {
+          verified = true
+          observed = `${identity} is restored.`
+        }
+      }
+      if (!verified) await delay(100)
+    }
+    const warnings = verified ? [] : [`The window ${action.action} could not be confirmed: ${observed}`]
+    return success(
+      action,
+      "foreground-ax",
+      `${action.action === "focus" ? "Focused" : `${action.action === "close" ? "Closed" : action.action === "minimize" ? "Minimized" : "Restored"}`} ${identity}.`,
+      generation,
+      verified,
+      warnings,
+      {
+        window: {
+          id: target.id,
+          application: target.app,
+          title: target.title,
+          desktopIds: target.desktopIds,
+          active: target.active,
+          minimized: target.minimized,
+        },
+      },
+    )
+  }
+
   private async executeWindow(
     action: Extract<CuaAction, { type: "window" }>,
     snapshot: CuaSnapshot | undefined,
@@ -2935,6 +3425,17 @@ export class LinuxCuaBackend implements CuaBackend {
   ): Promise<CuaActionResult> {
     const source = snapshot ?? this.latest
     const known = source?.windows.find((candidate) => candidate.ref === action.ref)
+    if (
+      this.session === "wayland" &&
+      (known?.backendRef.startsWith("kwin:") ||
+        action.action === "focus" ||
+        action.action === "minimize" ||
+        action.action === "restore" ||
+        action.action === "close")
+    ) {
+      const kwinResult = await this.executeKWinWindow(action, known, generation)
+      if (kwinResult !== undefined) return kwinResult
+    }
     // maximize, unmaximize, tile, and move need an X11 window id even when the
     // window came from AT-SPI, so they resolve by title against the X11 list.
     const managed = action.action === "maximize" || action.action === "unmaximize" || action.action === "tile" || action.action === "move"

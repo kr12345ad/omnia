@@ -6,7 +6,7 @@ import { Icon } from "@opencode-ai/ui/v2/icon"
 import { KeybindV2 } from "@opencode-ai/ui/v2/keybind-v2"
 import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
 import type { ReferenceInfo } from "@opencode-ai/sdk/v2/client"
-import { createEffect, createMemo, on, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js"
 import { ModelSelectorPopoverV2 } from "@/components/dialog-select-model"
 import { DialogSelectModelUnpaidV2 } from "@/components/dialog-select-model-unpaid-v2"
 import type { PromptInputProps } from "@/components/prompt-input/contracts"
@@ -30,6 +30,7 @@ import { useSync } from "@/context/sync"
 import { createSessionTabs } from "@/pages/session/helpers"
 import { resolveSessionMode } from "@/utils/session-mode"
 import { showToast } from "@/utils/toast"
+import { ComposerOpsIndicator } from "@/components/composer-ops-indicator"
 import {
   PromptInputV2,
   type PromptInputV2Paywalls,
@@ -50,6 +51,8 @@ export type PromptInputV2ComposerProps = {
 export type PromptInputV2ControllerProps = Omit<PromptInputProps, "class" | "submission">
 export type PromptInputV2ComposerController = PromptInputV2Interaction & {
   readonly model: PromptInputProps["controls"]["model"]
+  handleComposerKeyDown: (event: KeyboardEvent) => void
+  intentHint: () => string | undefined
 }
 
 export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
@@ -60,6 +63,17 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
   const entitlement = useEntitlement()
   const vision = useEntitlementDecision("cloud_vision")
   const shellMode = () => props.controller.state.mode === "shell"
+  let shell: HTMLDivElement | undefined
+
+  // The composer handles plain Enter itself. Mod+Enter and Alt+Enter are
+  // captured before that handler so an explicit steer or a branch never turns
+  // into an ordinary queued submission.
+  onMount(() => {
+    if (!shell) return
+    const keydown = (event: KeyboardEvent) => props.controller.handleComposerKeyDown(event)
+    shell.addEventListener("keydown", keydown, true)
+    onCleanup(() => shell?.removeEventListener("keydown", keydown, true))
+  })
 
   // Asked only once the user has reached for a shell, so mounting a composer
   // never spends a billing read on a capability nobody asked about.
@@ -85,7 +99,7 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
   }
 
   return (
-    <div class="flex flex-col gap-3">
+    <div ref={(element) => (shell = element)} class="flex flex-col gap-3">
       <PromptInputV2
         controller={props.controller}
         borderUnderlay={props.borderUnderlay}
@@ -112,6 +126,12 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
           />
         }
       />
+      <ComposerOpsIndicator />
+      <Show when={props.controller.intentHint()}>
+        {(hint) => (
+          <div class="px-2 text-[10px] font-[440] leading-4 tracking-[-0.04px] text-v2-text-text-faint">{hint()}</div>
+        )}
+      </Show>
     </div>
   )
 }
@@ -243,6 +263,7 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
     if (!id) return permission.isAutoAcceptingDirectory(sdk().directory)
     return permission.isAutoAccepting(id, sdk().directory)
   })
+  const [intent, setIntent] = createSignal<"steer" | "interrupt">()
   const submission = createPromptSubmit({
     prompt,
     info,
@@ -267,6 +288,7 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
     onAbort: props.onAbort,
     onSubmit: props.onSubmit,
     model: props.controls.model.selection,
+    intent,
   })
 
   const referenceDescription = (reference: ReferenceInfo) =>
@@ -459,6 +481,23 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
     },
   })
   Object.defineProperty(controller, "model", { get: () => props.controls.model })
+
+  const handleComposerKeyDown = (event: KeyboardEvent) => {
+    if (event.isComposing || event.key !== "Enter" || event.shiftKey) return
+    const next = event.altKey ? "interrupt" : event.metaKey || event.ctrlKey ? "steer" : undefined
+    if (!next) return
+    event.preventDefault()
+    event.stopPropagation()
+    setIntent(next)
+    void submission.handleSubmit(new Event("submit")).finally(() => setIntent(undefined))
+  }
+  const intentHint = () => {
+    if (!working() && !controller.canSubmit()) return undefined
+    return language.t(
+      props.shouldQueue?.() ? "ops.attention.composer.hintQueue" : "ops.attention.composer.hintSend",
+    )
+  }
+  Object.assign(controller, { handleComposerKeyDown, intentHint })
 
   command.register("prompt-input", () => [
     {

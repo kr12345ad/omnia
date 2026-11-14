@@ -33,6 +33,8 @@ import { KeybindV2 } from "@opencode-ai/ui/v2/keybind-v2"
 import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
 import { reviewTooltipKeybind } from "../command-tooltip-keybind"
 import { useTitlebarRightMount } from "../titlebar"
+import { SessionBudgetChip } from "../session-budget-chip"
+import { SessionReceiptsButton } from "../session-receipts-button"
 
 const OPEN_APPS = [
   "vscode",
@@ -530,7 +532,10 @@ function SessionHeaderV2Actions(props: { state: SessionHeaderV2ActionsState }) {
   const language = useLanguage()
 
   return (
-    <div class="flex items-center gap-2">
+    <div data-component="session-header-v2-actions" class="flex items-center gap-1.5">
+      <SessionReceiptsButton />
+      <SessionBudgetChip />
+      <span class="mx-0.5 h-4 w-px shrink-0 bg-v2-border-border-muted" aria-hidden="true" />
       <Show when={props.state.statusVisible}>
         <Tooltip placement="bottom" value={props.state.statusLabel}>
           <StatusPopoverV2 />

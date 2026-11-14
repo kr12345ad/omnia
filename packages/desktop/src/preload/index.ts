@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron"
 import type { ElectronAPI, OmniaEvent, OmniaFailure, Superskill, WslServersEvent } from "./types"
+import { exposePointAndAsk } from "./point-and-ask"
 import type { BrowserPanelCommand } from "@opencode-ai/app/context/platform"
 import type { UpdaterState } from "@opencode-ai/app/updater"
 
@@ -61,6 +62,35 @@ const api: ElectronAPI = {
     update: (id, patch) => invokeWithServerMessage("runs-update", id, patch),
     remove: (id) => invokeWithServerMessage("runs-remove", id),
     once: (input) => invokeWithServerMessage("runs-once", input),
+  },
+  ops: {
+    leases: {
+      list: (options) => ipcRenderer.invoke("ops-leases-list", options),
+      create: (input) => ipcRenderer.invoke("ops-leases-create", input),
+      revoke: (id) => ipcRenderer.invoke("ops-leases-revoke", id),
+      prune: () => ipcRenderer.invoke("ops-leases-prune"),
+    },
+    receipts: {
+      get: (sessionID) => ipcRenderer.invoke("ops-receipts-get", sessionID),
+    },
+    ledger: {
+      get: (sessionID) => ipcRenderer.invoke("ops-ledger-get", sessionID),
+    },
+    watches: {
+      list: () => ipcRenderer.invoke("ops-watches-list"),
+      create: (input) => ipcRenderer.invoke("ops-watches-create", input),
+      remove: (id) => ipcRenderer.invoke("ops-watches-remove", id),
+    },
+    desktops: {
+      get: () => ipcRenderer.invoke("ops-desktops-get"),
+      create: (name) => ipcRenderer.invoke("ops-desktops-create", name),
+      switch: (id) => ipcRenderer.invoke("ops-desktops-switch", id),
+      move: (windowId, desktopId) => ipcRenderer.invoke("ops-desktops-move", windowId, desktopId),
+    },
+    approvals: {
+      create: (input) => ipcRenderer.invoke("ops-approvals-create", input),
+      decisions: () => ipcRenderer.invoke("ops-approvals-decisions"),
+    },
   },
   auth: {
     status: () => ipcRenderer.invoke("omnia-auth-status"),
@@ -360,3 +390,4 @@ function isBrowserPanelCommand(value: unknown): value is BrowserPanelCommand {
 }
 
 contextBridge.exposeInMainWorld("api", api)
+exposePointAndAsk()

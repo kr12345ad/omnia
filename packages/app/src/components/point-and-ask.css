@@ -1,0 +1,378 @@
+/* Point & Ask panel. Self-contained so it can mount in a dialog, a popover, or
+   a dedicated window without changing the composer. Uses the v2 token layer so
+   it follows light/dark and accent changes. */
+
+.omnia-point-ask {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(780px, calc(100vh - 32px));
+  overflow: hidden;
+  border: 1px solid var(--v2-border-border-base, #0000001a);
+  border-radius: 18px;
+  background: var(--v2-background-bg-base, #ffffff);
+  color: var(--v2-text-text-base, #161616);
+  box-shadow:
+    0 28px 80px -24px rgba(2, 6, 23, 0.55),
+    0 0 0 1px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 12%, transparent),
+    0 0 48px -18px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 45%, transparent);
+}
+
+.omnia-point-ask__halo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 42px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 10%, transparent);
+}
+
+.omnia-point-ask__halo::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 4%,
+    color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 85%, white) 50%,
+    transparent 96%
+  );
+  opacity: 0.9;
+}
+
+.omnia-point-ask__header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px 16px;
+  border-bottom: 1px solid var(--v2-border-border-muted, #00000014);
+}
+
+.omnia-point-ask__heading {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.omnia-point-ask__eyebrow {
+  color: var(--v2-text-text-accent, #3b5cf6);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.omnia-point-ask__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.omnia-point-ask__body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  padding: 18px 22px;
+}
+
+.omnia-point-ask__notice,
+.omnia-point-ask__error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--v2-border-border-muted, #00000014);
+  border-radius: 14px;
+  background: var(--v2-background-bg-deep, #fafafa);
+}
+
+.omnia-point-ask__notice p,
+.omnia-point-ask__error p {
+  margin: 0;
+  color: var(--v2-text-text-muted, #5c5c5c);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.omnia-point-ask__notice strong,
+.omnia-point-ask__error strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.omnia-point-ask__error {
+  border-color: var(--v2-state-border-danger, #f2bbb7);
+  background: var(--v2-state-bg-danger, #fceceb);
+}
+
+.omnia-point-ask__error strong,
+.omnia-point-ask__error p {
+  color: var(--v2-state-fg-danger, #b82d35);
+}
+
+.omnia-point-ask__error details {
+  width: 100%;
+  color: var(--v2-state-fg-danger, #b82d35);
+  font-size: 12px;
+}
+
+.omnia-point-ask__error summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.omnia-point-ask__error pre {
+  margin: 8px 0 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "JetBrainsMono Nerd Font Mono", monospace;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.omnia-point-ask__error-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.omnia-point-ask__capturing {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 6px 0;
+}
+
+.omnia-point-ask__pulse {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border: 1px solid color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 55%, transparent);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 8px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 9%, transparent),
+    0 0 24px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 35%, transparent);
+}
+
+.omnia-point-ask__pulse::after {
+  content: "";
+  position: absolute;
+  inset: 15px;
+  border-radius: 50%;
+  background: var(--v2-icon-icon-accent, #3b5cf6);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .omnia-point-ask__pulse {
+    animation: omnia-point-ask-pulse 2.2s ease-in-out infinite;
+  }
+}
+
+@keyframes omnia-point-ask-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 6px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 8%, transparent),
+      0 0 18px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 30%, transparent);
+    opacity: 0.78;
+  }
+  50% {
+    box-shadow:
+      0 0 0 14px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 4%, transparent),
+      0 0 28px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 48%, transparent);
+    opacity: 1;
+  }
+}
+
+.omnia-point-ask__preview {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--v2-border-border-base, #0000001a);
+  border-radius: 12px;
+  background:
+    linear-gradient(var(--v2-border-border-muted, #00000014) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--v2-border-border-muted, #00000014) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--v2-background-bg-deep, #fafafa);
+}
+
+.omnia-point-ask__preview img {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+}
+
+.omnia-point-ask__preview-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 22%, transparent);
+}
+
+.omnia-point-ask__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.omnia-point-ask__section-label {
+  color: var(--v2-text-text-faint, #808080);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.omnia-point-ask__fields {
+  display: grid;
+  grid-template-columns: minmax(88px, max-content) minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.omnia-point-ask__fields > div {
+  display: contents;
+}
+
+.omnia-point-ask__fields dt {
+  color: var(--v2-text-text-muted, #5c5c5c);
+  font-weight: 450;
+}
+
+.omnia-point-ask__fields dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.omnia-point-ask__fields--inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+
+.omnia-point-ask__fields--inline > div {
+  display: flex;
+  gap: 6px;
+}
+
+.omnia-point-ask__fields--inline dt::after {
+  content: ":";
+}
+
+.omnia-point-ask__muted {
+  margin: 0;
+  color: var(--v2-text-text-muted, #5c5c5c);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.omnia-point-ask__question {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.omnia-point-ask__question > label {
+  color: var(--v2-text-text-muted, #5c5c5c);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.omnia-point-ask__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.omnia-point-ask__preset {
+  appearance: none;
+  padding: 5px 10px;
+  border: 1px solid var(--v2-border-border-base, #0000001a);
+  border-radius: 999px;
+  background: var(--v2-background-bg-deep, #fafafa);
+  color: var(--v2-text-text-muted, #5c5c5c);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background 140ms ease;
+}
+
+.omnia-point-ask__preset:hover {
+  border-color: var(--v2-border-border-strong, #00000033);
+  color: var(--v2-text-text-base, #161616);
+}
+
+.omnia-point-ask__preset[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 45%, transparent);
+  background: color-mix(in srgb, var(--v2-icon-icon-accent, #3b5cf6) 10%, transparent);
+  color: var(--v2-text-text-accent, #3b5cf6);
+}
+
+.omnia-point-ask__question textarea {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  padding: 11px 12px;
+  border: 1px solid var(--v2-border-border-base, #0000001a);
+  border-radius: 10px;
+  outline: none;
+  background: var(--v2-background-bg-deep, #fafafa);
+  color: var(--v2-text-text-base, #161616);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.omnia-point-ask__question textarea::placeholder {
+  color: var(--v2-text-text-faint, #808080);
+}
+
+.omnia-point-ask__question textarea:focus-visible {
+  border-color: var(--v2-border-border-focus, #7698fd);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--v2-border-border-focus, #7698fd) 20%, transparent);
+}
+
+.omnia-point-ask__footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--v2-border-border-muted, #00000014);
+  background: color-mix(in srgb, var(--v2-background-bg-deep, #fafafa) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .omnia-point-ask__preset,
+  .omnia-point-ask__question textarea {
+    transition: none;
+  }
+}

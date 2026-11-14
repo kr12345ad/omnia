@@ -5,9 +5,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   detectImportSources,
+  importChatGptFile,
+  importClaudeFile,
   importCodexFile,
   importOpencodeDb,
   mintId,
+  parseChatGptConversations,
+  parseClaudeTranscript,
   parseCodexRollout,
   readLedger,
 } from "./session-import"
@@ -372,6 +376,232 @@ describe("importCodexFile", () => {
     const rerun = await importCodexFile(dest, file, userData)
     expect(rerun.skippedSessions).toBe(1)
     expect(rerun.importedSessions).toBe(0)
+  })
+})
+
+const CLAUDE_TRANSCRIPT = [
+  JSON.stringify({ type: "summary", summary: "Fix the login bug" }),
+  JSON.stringify({
+    type: "user",
+    sessionId: "claude-session-1",
+    cwd: "/work/claude",
+    timestamp: "2026-10-01T10:00:00.000Z",
+    message: { role: "user", content: "Fix the login bug" },
+  }),
+  JSON.stringify({
+    type: "assistant",
+    timestamp: "2026-10-01T10:00:01.000Z",
+    message: {
+      role: "assistant",
+      model: "claude-sonnet-4",
+      content: [
+        { type: "thinking", thinking: "The session check is wrong." },
+        { type: "text", text: "Reading the auth module." },
+        { type: "tool_use", id: "tool-1", name: "Read", input: { path: "auth.ts" } },
+      ],
+    },
+  }),
+  JSON.stringify({
+    type: "user",
+    timestamp: "2026-10-01T10:00:02.000Z",
+    message: {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "tool-1", content: "export const login = () => {}" }],
+    },
+  }),
+  JSON.stringify({
+    type: "assistant",
+    timestamp: "2026-10-01T10:00:03.000Z",
+    message: {
+      role: "assistant",
+      model: "claude-sonnet-4",
+      content: [
+        { type: "text", text: "Fixed it." },
+        {
+          type: "image",
+          filename: "shot.png",
+          source: { type: "base64", media_type: "image/png", data: "aGVsbG8=" },
+        },
+      ],
+    },
+  }),
+  JSON.stringify({ type: "permission", timestamp: "2026-10-01T10:00:04.000Z", permission: { scopes: ["UI_CONTROL"] } }),
+  JSON.stringify({
+    type: "user",
+    isSidechain: true,
+    timestamp: "2026-10-01T10:00:05.000Z",
+    message: { role: "user", content: "subagent chatter" },
+  }),
+  "not json",
+].join("\n")
+
+const CHATGPT_EXPORT = [
+  {
+    conversation_id: "chatgpt-conv-1",
+    title: "Plan the trip",
+    create_time: 1790000000,
+    update_time: 1790000100,
+    current_node: "node-2",
+    mapping: {
+      "node-0": { id: "node-0", parent: null, children: ["node-1"], message: null },
+      "node-1": {
+        id: "node-1",
+        parent: "node-0",
+        children: ["node-2"],
+        message: {
+          author: { role: "user" },
+          create_time: 1790000000,
+          content: { content_type: "text", parts: ["Plan the trip"] },
+        },
+      },
+      "node-2": {
+        id: "node-2",
+        parent: "node-1",
+        children: [],
+        message: {
+          author: { role: "assistant" },
+          create_time: 1790000010,
+          content: {
+            content_type: "multimodal_text",
+            parts: [
+              { content_type: "image_asset_pointer", asset_pointer: "file-service://map.png" },
+              "Here is the map.",
+            ],
+          },
+          metadata: {
+            model_slug: "gpt-4o",
+            attachments: [{ id: "map.png", name: "map.png", mime_type: "image/png" }],
+          },
+        },
+      },
+      "node-edited": {
+        id: "node-edited",
+        parent: "node-1",
+        children: [],
+        message: {
+          author: { role: "assistant" },
+          create_time: 1790000020,
+          content: { content_type: "text", parts: ["An abandoned edit"] },
+        },
+      },
+    },
+  },
+]
+
+describe("parseClaudeTranscript", () => {
+  test("parses turns, reasoning, tools, images and skips approvals and sidechains", () => {
+    const parsed = parseClaudeTranscript(CLAUDE_TRANSCRIPT, 1)
+    expect(parsed.id).toBe("claude-session-1")
+    expect(parsed.cwd).toBe("/work/claude")
+    expect(parsed.model).toBe("claude-sonnet-4")
+    expect(parsed.title).toBe("Fix the login bug")
+    expect(parsed.messages.map((message) => message.role)).toEqual(["user", "assistant", "assistant"])
+    expect(parsed.messages[1]).toMatchObject({
+      text: "Reading the auth module.",
+      reasoning: "The session check is wrong.",
+    })
+    expect(parsed.messages[1].toolCalls[0]).toMatchObject({ name: "Read", result: "export const login = () => {}" })
+    expect(parsed.messages[2].attachments[0]).toMatchObject({ mime: "image/png", filename: "shot.png" })
+    expect(parsed.messages.some((message) => message.text.includes("subagent chatter"))).toBe(false)
+    expect(parsed.messages.some((message) => message.text.includes("UI_CONTROL"))).toBe(false)
+  })
+
+  test("garbage input yields no messages", () => {
+    expect(parseClaudeTranscript("nope\n{{", 1).messages).toHaveLength(0)
+  })
+})
+
+describe("parseChatGptConversations", () => {
+  test("follows the current branch, maps roles and resolves image attachments", () => {
+    const directory = root()
+    writeFileSync(join(directory, "map.png"), Buffer.from("hello"))
+    const parsed = parseChatGptConversations(CHATGPT_EXPORT, 1, directory)
+    expect(parsed).toHaveLength(1)
+    expect(parsed[0]).toMatchObject({ id: "chatgpt-conv-1", title: "Plan the trip", model: "gpt-4o" })
+    expect(parsed[0].messages.map((message) => message.role)).toEqual(["user", "assistant"])
+    expect(parsed[0].messages[1].text).toBe("Here is the map.")
+    expect(parsed[0].messages[1].attachments).toHaveLength(1)
+    expect(parsed[0].messages[1].attachments[0].dataUrl.startsWith("data:image/png;base64,")).toBe(true)
+    expect(parsed[0].messages.some((message) => message.text.includes("abandoned edit"))).toBe(false)
+  })
+})
+
+describe("importClaudeFile", () => {
+  test("creates a code session with tool and image parts, then reruns idempotently", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const file = join(directory, "session.jsonl")
+    writeFileSync(file, CLAUDE_TRANSCRIPT)
+    const first = await importClaudeFile(dest, file, userData)
+    expect(first.importedSessions).toBe(1)
+    expect(first.importedMessages).toBe(3)
+    expect(first.errors).toHaveLength(0)
+    const check = new DatabaseSync(dest)
+    try {
+      const session = check.prepare("SELECT metadata, model FROM session").get() as { metadata: string; model: string }
+      expect(JSON.parse(session.metadata)).toMatchObject({ mode: "code", importedFrom: "claude" })
+      expect(JSON.parse(session.model)).toMatchObject({ id: "claude-sonnet-4", providerID: "claude" })
+      expect(count(check, "message")).toBe(3)
+      expect(count(check, "blob")).toBe(1)
+      expect(count(check, "blob_ref")).toBe(1)
+      const tool = check.prepare("SELECT data FROM part WHERE data LIKE '%\"tool\"%'").get() as { data: string }
+      expect(JSON.parse(tool.data)).toMatchObject({
+        tool: "Read",
+        state: { status: "completed", output: "export const login = () => {}" },
+      })
+      const image = check.prepare("SELECT data FROM part WHERE data LIKE '%\"file\"%'").get() as { data: string }
+      expect(JSON.parse(image.data)).toMatchObject({ type: "file", mime: "image/png", filename: "shot.png" })
+    } finally {
+      check.close()
+    }
+    const rerun = await importClaudeFile(dest, file, userData)
+    expect(rerun.skippedSessions).toBe(1)
+    // Losing the ledger must not duplicate rows because ids are content-derived.
+    rmSync(join(userData, "session-import.json"))
+    const stable = await importClaudeFile(dest, file, userData)
+    expect(stable.importedSessions).toBe(1)
+    const after = new DatabaseSync(dest)
+    try {
+      expect(count(after, "session")).toBe(1)
+      expect(count(after, "message")).toBe(3)
+    } finally {
+      after.close()
+    }
+  })
+})
+
+describe("importChatGptFile", () => {
+  test("imports every conversation into a chat session and keeps the ledger", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const dest = join(directory, "OMNIA.db")
+    destDb(dest)
+    const file = join(directory, "conversations.json")
+    writeFileSync(join(directory, "map.png"), Buffer.from("hello"))
+    writeFileSync(file, JSON.stringify(CHATGPT_EXPORT))
+    const report = await importChatGptFile(dest, file, userData)
+    expect(report.importedSessions).toBe(1)
+    expect(report.importedMessages).toBe(2)
+    expect(report.errors).toHaveLength(0)
+    const check = new DatabaseSync(dest)
+    try {
+      const session = check.prepare("SELECT title, metadata FROM session").get() as { title: string; metadata: string }
+      expect(session.title).toBe("Plan the trip")
+      expect(JSON.parse(session.metadata)).toMatchObject({ mode: "chat", importedFrom: "chatgpt" })
+      expect(count(check, "message")).toBe(2)
+      expect(count(check, "blob_ref")).toBe(1)
+      const image = check.prepare("SELECT data FROM part WHERE data LIKE '%\"file\"%'").get() as { data: string }
+      expect(JSON.parse(image.data)).toMatchObject({ type: "file", mime: "image/png", filename: "map.png" })
+    } finally {
+      check.close()
+    }
+    const rerun = await importChatGptFile(dest, file, userData)
+    expect(rerun.skippedSessions).toBe(1)
+    expect(readLedger(userData).chatgpt[file].sessions).toBe(1)
   })
 })
 

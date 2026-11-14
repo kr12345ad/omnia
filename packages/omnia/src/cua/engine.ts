@@ -2,6 +2,7 @@ import { createDarwinBackend } from "./backends/darwin"
 import { createLinuxBackend } from "./backends/linux"
 import { createWindowsBackend } from "./backends/windows"
 import { DEFAULT_SNAPSHOT_MAX_ELEMENTS, snapshotForOptions, snapshotOptionsSupersetOf } from "./backends/snapshot-limit"
+import type { Bounds } from "../protocol"
 import type {
   CuaAction,
   CuaActionResult,
@@ -120,6 +121,25 @@ export class CuaEngine {
     return this.backend.capabilities()
   }
 
+  capture(region?: Bounds): Promise<{ ok: boolean; path?: string; backend?: string; error?: string }> {
+    this.assertActive()
+    const capture = this.backend.captureScreen
+    if (capture === undefined) {
+      return Promise.resolve({ ok: false, error: "This backend has no native capture implementation." })
+    }
+    return capture.call(this.backend, region)
+  }
+
+  hasNativeCapture(): boolean {
+    return this.backend.captureScreen !== undefined
+  }
+
+  capabilityReport(): Promise<unknown> {
+    this.assertActive()
+    const report = this.backend.capabilityReport
+    return report === undefined ? Promise.resolve(undefined) : report.call(this.backend)
+  }
+
   latestSnapshot(): CuaSnapshot | undefined {
     return this.latest
   }
@@ -128,7 +148,7 @@ export class CuaEngine {
     this.assertActive()
     const cached = this.reuse(options)
     if (cached !== undefined) return cached
-    return this.capture(options)
+    return this.captureSnapshot(options)
   }
 
   // Reads are never queued behind actions. A read whose options are covered by
@@ -137,7 +157,7 @@ export class CuaEngine {
   // lands mid-action can observe a transient state, so verification never uses
   // a concurrent read as evidence and always captures its own post-action read
   // inside the serialized action path.
-  private async capture(options: CuaSnapshotOptions): Promise<CuaSnapshot> {
+  private async captureSnapshot(options: CuaSnapshotOptions): Promise<CuaSnapshot> {
     for (let attempt = 0; attempt < 4; attempt++) {
       this.assertActive()
       const cached = this.reuse(options)

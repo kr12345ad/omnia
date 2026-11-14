@@ -177,7 +177,7 @@ export function GitHubAuthButton() {
           <DropdownMenu.Trigger
             as="button"
             type="button"
-            class="flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-[440] text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
+            class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[13px] font-[440] text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
             aria-label={language.t("ui.github.signIn")}
           >
             <Icon name="github" size="small" />
@@ -188,7 +188,8 @@ export function GitHubAuthButton() {
         <DropdownMenu.Trigger
           as="button"
           type="button"
-          class="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full border-[0.5px] border-v2-border-border-base bg-v2-background-bg-deep"
+          data-slot="titlebar-account"
+          class="titlebar-account flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full border-[0.5px] border-v2-border-border-base bg-v2-background-bg-deep"
           aria-label={workAccount() ? "Your work account" : language.t("ui.github.account")}
         >
           <Show when={profile()?.avatarUrl} fallback={<Icon name={workAccount() ? "users" : provider()} size="small" />}>

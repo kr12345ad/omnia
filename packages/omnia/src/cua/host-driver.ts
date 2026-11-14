@@ -163,6 +163,12 @@ export class CuaHostDriver implements HostDriver {
     return this.capabilities
   }
 
+  // Structured Linux/Wayland capability report for status surfaces. Undefined
+  // on backends that do not implement one (macOS/Windows).
+  async desktopCapabilities(): Promise<unknown> {
+    return this.engine.capabilityReport().catch(() => undefined)
+  }
+
   async getInfo(): Promise<ComputerInfo> {
     await this.refreshCapabilities()
     const info = await this.legacy()
@@ -254,7 +260,9 @@ export class CuaHostDriver implements HostDriver {
       }
     }
 
-    if (action.type === "screenshot") return this.legacy().captureScreen()
+    if (action.type === "screenshot") {
+      return this.captureScreen(action.region)
+    }
 
     if (action.type === "read") return this.readAction(action)
 
@@ -347,7 +355,7 @@ export class CuaHostDriver implements HostDriver {
    * plane. Throws EntitlementRefusedError when the plan does not include it.
    */
   openLiveView(options: LiveViewOptions = {}): Promise<CuaLiveView> {
-    return CuaLiveView.open(() => this.legacy().captureScreen(), options)
+    return CuaLiveView.open(() => this.captureScreen(), options)
   }
 
   async revalidateTarget(reference: ElementReference): Promise<HostRevalidation> {
@@ -865,7 +873,7 @@ export class CuaHostDriver implements HostDriver {
             generation: target.snapshot.generation,
           }
     const result = await this.engine.execute(bound)
-    const mapped = toActionResult(result, target?.element)
+    const mapped = toActionResult(result, target?.element, target?.snapshot)
     if (!mapped.success) return mapped
     return this.withObservation(mapped)
   }
@@ -888,6 +896,34 @@ export class CuaHostDriver implements HostDriver {
       (snapshot) => toObservation(snapshot, this.backend),
       () => undefined,
     )
+  }
+
+  // Native capture first. Falling back to the legacy X11 path after a denied
+  // portal capture would capture the screen the user just refused.
+  private async captureScreen(region?: Bounds): Promise<ActionResult & { path?: string }> {
+    if (this.engine.hasNativeCapture()) {
+      const captured = await this.engine.capture(region).catch(() => undefined)
+      if (captured?.ok === true && captured.path !== undefined) {
+        return {
+          success: true,
+          status: "success",
+          message: `Captured the screen to ${captured.path}.`,
+          metadata: {
+            path: captured.path,
+            ...(captured.backend === undefined ? {} : { backend: captured.backend }),
+          },
+          path: captured.path,
+        }
+      }
+      const message = captured?.error ?? "Screen capture failed."
+      return {
+        success: false,
+        status: "failed",
+        message,
+        error: { code: "capture_failed", message, retryable: false },
+      }
+    }
+    return this.legacy().captureScreen()
   }
 
   private async withObservation(result: ActionResult): Promise<ActionResult> {
@@ -1076,7 +1112,7 @@ function toWindowUIElement(window: CuaWindow, observationId: string, backend: st
   }
 }
 
-function toActionResult(result: CuaActionResult, target?: CuaElement): ActionResult {
+function toActionResult(result: CuaActionResult, target?: CuaElement, snapshot?: CuaSnapshot): ActionResult {
   const verification: Verification = {
     status: result.ok ? (result.verified ? "verified" : "unverified") : "failed",
     verified: result.ok && result.verified,
@@ -1087,12 +1123,35 @@ function toActionResult(result: CuaActionResult, target?: CuaElement): ActionRes
       ? {}
       : { evidence: [{ kind: "cua-state-delta", value: stateDeltaJson(result.stateDelta) }] }),
   }
+  const targetWindow =
+    target === undefined
+      ? undefined
+      : target.windowRef !== undefined
+        ? snapshot?.windows.find((window) => window.ref === target.windowRef)
+        : target.role === "window"
+          ? snapshot?.windows.find((window) => window.ref === target.ref)
+          : undefined
   const metadata: Metadata = {
     delivery: result.delivery,
     generation: result.generation,
     ...(result.stateDelta === undefined ? {} : { stateDelta: stateDeltaJson(result.stateDelta) }),
     ...(result.warnings === undefined || result.warnings.length === 0 ? {} : { warnings: [...result.warnings] }),
-    ...(target === undefined ? {} : { target: targetJson(target) }),
+    ...(result.evidence === undefined ? {} : { evidence: result.evidence }),
+    ...(target === undefined ? {} : { target: targetJson(target, targetWindow) }),
+    ...(targetWindow === undefined
+      ? {}
+      : {
+          window: {
+            ref: targetWindow.ref,
+            application: targetWindow.app,
+            title: targetWindow.title,
+            identity: `${targetWindow.app.length > 0 ? targetWindow.app : "window"} — ${targetWindow.title}`,
+            focused: targetWindow.focused,
+            ...(targetWindow.bounds === undefined
+              ? {}
+              : { bounds: { x: targetWindow.bounds.x, y: targetWindow.bounds.y, width: targetWindow.bounds.width, height: targetWindow.bounds.height } }),
+          },
+        }),
   }
   return {
     success: result.ok,
@@ -1115,12 +1174,21 @@ function stateDeltaJson(delta: CuaStateDelta): Metadata {
   }
 }
 
-function targetJson(element: CuaElement): Metadata {
+function targetJson(element: CuaElement, window?: CuaWindow): Metadata {
   const bounds = element.bounds
   return {
     ref: element.ref,
     role: element.role,
     name: element.name,
+    ...(element.application === undefined ? {} : { application: element.application }),
+    ...(window === undefined
+      ? {}
+      : {
+          windowTitle: window.title,
+          windowRef: window.ref,
+          windowApplication: window.app,
+          windowIdentity: `${window.app.length > 0 ? window.app : "window"} — ${window.title}`,
+        }),
     ...(bounds === undefined
       ? {}
       : {

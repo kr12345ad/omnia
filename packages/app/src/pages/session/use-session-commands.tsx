@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router"
-import { DialogJumpToMessage } from "@/components/dialog-jump-to-message"
+import { DialogFindAnything } from "@/components/dialog-find-anything"
 import { useCommand, type CommandOption } from "@/context/command"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { previewSelectedLines } from "@opencode-ai/session-ui/pierre/selection-bridge"
@@ -22,10 +22,12 @@ import { useSessionLayout } from "@/pages/session/session-layout"
 import { useSessionArchive } from "@/pages/session/session-archive"
 import { createSessionOwnership } from "./session-ownership"
 import { useLocal } from "@/context/local"
+import { base64Encode } from "@opencode-ai/core/util/encode"
 
 export type SessionCommandContext = {
   navigateMessageByOffset: (offset: number) => void
   setActiveMessage: (message: UserMessage | undefined) => void
+  activeMessage: () => UserMessage | undefined
   focusInput: () => void
   review?: () => boolean
   fileBrowser?: () => boolean
@@ -422,6 +424,31 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     )
   }
 
+  const branchFrom = async (message: UserMessage) => {
+    const sessionID = params.id
+    if (!sessionID) return
+    const directory = sdk().directory
+    const dir = base64Encode(directory)
+    const restored = extractPromptFromParts(sync().data.part[message.id] ?? [], {
+      directory,
+      attachmentName: language.t("common.attachment"),
+    })
+    await sdk()
+      .api.session.fork({ sessionID, messageID: message.id })
+      .then((forked) => {
+        const mode = settings.general.sessionModes.get(sessionID)
+        if (mode) settings.general.sessionModes.remember(forked.id, mode)
+        prompt.set(restored, undefined, { dir, id: forked.id })
+        navigate(`/${dir}/session/${forked.id}`)
+      })
+      .catch((err: unknown) => {
+        showToast({
+          title: language.t("ops.attention.branch.failed"),
+          description: err instanceof Error ? err.message : language.t("common.requestFailed"),
+        })
+      })
+  }
+
   const shareCmds = () => {
     if (sync().data.config.share === "disabled") return []
     return [
@@ -493,12 +520,23 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: fork,
     }),
     sessionCommand({
+      id: "session.branch",
+      title: language.t("ops.attention.branch.command"),
+      description: language.t("ops.attention.branch.description"),
+      slash: "branch",
+      disabled: !params.id || !actions.activeMessage(),
+      onSelect: () => {
+        const message = actions.activeMessage()
+        if (message) void branchFrom(message)
+      },
+    }),
+    sessionCommand({
       id: "session.jumpToMessage",
-      title: language.t("command.session.jumpToMessage"),
-      description: language.t("command.session.jumpToMessage.description"),
+      title: language.t("ops.attention.find.title"),
+      description: language.t("ops.attention.find.description"),
       keybind: "mod+alt+g",
       disabled: !params.id || visibleUserMessages().length === 0,
-      onSelect: () => dialog.show(() => <DialogJumpToMessage />),
+      onSelect: () => dialog.show(() => <DialogFindAnything />),
     }),
     sessionCommand({
       id: "session.export",

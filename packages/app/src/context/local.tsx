@@ -57,7 +57,7 @@ const clone = (value: State | undefined) => {
   } satisfies State
 }
 
-export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+const local = createSimpleContext({
   name: "Local",
   init: () => {
     const params = useParams()
@@ -428,5 +428,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     return result
   },
 })
+
+export const useLocal = local.use
+export const useLocalOptional = local.useOptional
+export const LocalProvider = local.provider
 
 export type ModelSelection = ReturnType<typeof useLocal>["model"]

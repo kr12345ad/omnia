@@ -1248,6 +1248,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     if (!id) return permission.isAutoAcceptingDirectory(sdk().directory)
     return permission.isAutoAccepting(id, sdk().directory)
   })
+  const [submitIntent, setSubmitIntent] = createSignal<"steer" | "interrupt">()
 
   const { abort, handleSubmit } =
     props.submission ??
@@ -1278,6 +1279,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       onAbort: props.onAbort,
       onSubmit: props.onSubmit,
       model: props.controls.model.selection,
+      intent: submitIntent,
     })
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -1392,6 +1394,15 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         event.preventDefault()
         return
       }
+    }
+
+    if (event.key === "Enter" && !event.shiftKey && (event.metaKey || event.ctrlKey || event.altKey)) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.repeat) return
+      setSubmitIntent(event.altKey ? "interrupt" : "steer")
+      void Promise.resolve(handleSubmit(event)).finally(() => setSubmitIntent(undefined))
+      return
     }
 
     if (ctrl && event.code === "KeyG") {
@@ -1681,6 +1692,13 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
           </div>
         </div>
       </DockShellForm>
+      <Show when={working() || !blank()}>
+        <div class="px-3 pb-1 text-11-regular text-text-weak" data-slot="composer-intent-hint">
+          {language.t(
+            props.shouldQueue?.() ? "ops.attention.composer.hintQueue" : "ops.attention.composer.hintSend",
+          )}
+        </div>
+      </Show>
       <Show when={store.mode === "normal" || store.mode === "shell"}>
         <DockTray attach="top">
           <div class="px-1.75 pt-5.5 pb-2 flex items-center gap-2 min-w-0">

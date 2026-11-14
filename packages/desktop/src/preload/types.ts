@@ -131,6 +131,32 @@ export type FatalRendererError = {
   os?: string
 }
 
+export type OpsPlatform = {
+  leases: {
+    list(options?: { activeOnly?: boolean }): Promise<unknown>
+    create(input: unknown): Promise<unknown>
+    revoke(id: string): Promise<unknown>
+    prune(): Promise<unknown>
+  }
+  receipts: { get(sessionID: string): Promise<unknown> }
+  ledger: { get(sessionID: string): Promise<unknown> }
+  watches: {
+    list(): Promise<unknown>
+    create(input: unknown): Promise<unknown>
+    remove(id: string): Promise<unknown>
+  }
+  desktops: {
+    get(): Promise<unknown>
+    create(name: string): Promise<unknown>
+    switch(id: string): Promise<unknown>
+    move(windowId: string, desktopId: string): Promise<unknown>
+  }
+  approvals: {
+    create(input: unknown): Promise<unknown>
+    decisions(): Promise<unknown>
+  }
+}
+
 export type ElectronAPI = {
   /** Plan, allowance and per-capability decisions. Absent meant the renderer
    *  could never learn its entitlements, so the paywall rendered nothing. */
@@ -145,6 +171,7 @@ export type ElectronAPI = {
   memory: MemoryPlatform
   specialists: SpecialistsPlatform
   runs: RunsPlatform
+  ops: OpsPlatform
   auth: GitHubAuthPlatform
   computers: ComputerPlatform
   chat: ChatPlatform
@@ -169,7 +196,7 @@ export type ElectronAPI = {
   finishFirstLaunchOnboarding: (createDefaultProject: boolean) => Promise<string | null>
   importSourcesDetect: () => Promise<
     {
-      kind: "opencode" | "codex"
+      kind: "opencode" | "codex" | "claude" | "chatgpt"
       path: string
       bytes: number
       sessions: number
@@ -178,9 +205,9 @@ export type ElectronAPI = {
       newest: number | null
     }[]
   >
-  importSessionsRun: (input: { kind: "opencode" | "codex"; path: string }) => Promise<{
+  importSessionsRun: (input: { kind: "opencode" | "codex" | "claude" | "chatgpt"; path: string }) => Promise<{
     source: string
-    kind: "opencode" | "codex"
+    kind: "opencode" | "codex" | "claude" | "chatgpt"
     importedSessions: number
     importedMessages: number
     importedParts: number

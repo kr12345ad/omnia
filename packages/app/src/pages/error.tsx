@@ -275,6 +275,18 @@ export const ErrorPage: Component<ErrorPageProps> = (props) => {
       })
   }
 
+  const [copied, setCopied] = createSignal(false)
+
+  async function copyDetails() {
+    try {
+      await navigator.clipboard.writeText(formattedError())
+      setCopied(true)
+      setStore("actionError", undefined)
+    } catch (err) {
+      setStore("actionError", formatError(err, language.t))
+    }
+  }
+
   return (
     <div
       class="relative flex-1 h-screen w-screen min-h-0 flex flex-col items-center justify-center font-sans"
@@ -301,9 +313,12 @@ export const ErrorPage: Component<ErrorPageProps> = (props) => {
           </Button>
           <Show when={platform.platform === "desktop" && platform.exportDebugLogs}>
             <Button size="large" variant="ghost" onClick={exportDebugLogs}>
-              {language.t("error.page.action.exportLogs")}
+              {language.t("ops.settings.recovery.openLogs")}
             </Button>
           </Show>
+          <Button size="large" variant="ghost" onClick={copyDetails}>
+            {language.t(copied() ? "ops.settings.recovery.detailsCopied" : "ops.settings.recovery.copyDetails")}
+          </Button>
           <Show when={Sentry.isEnabled}>
             {(_) => {
               const [reported, setReported] = createSignal(false)

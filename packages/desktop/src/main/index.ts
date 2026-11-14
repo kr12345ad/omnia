@@ -71,6 +71,7 @@ import { migrate } from "./migrate"
 import { cleanupStoreFiles } from "./store-cleanup"
 import { startBackgroundCli } from "./background-cli"
 import { setNativeTranslations } from "./native-translations"
+import { createPointAndAskController, registerPointAndAskIpc } from "./point-and-ask"
 
 const APP_NAMES: Record<string, string> = {
   dev: "Omnia Dev",
@@ -476,6 +477,11 @@ const main = Effect.gen(function* () {
     legal,
     quit: () => app.quit(),
   })
+  const pointAndAsk = createPointAndAskController({
+    onError: (error) => logger.warn("point and ask failed", error),
+  })
+  registerPointAndAskIpc(pointAndAsk)
+  app.once("will-quit", () => pointAndAsk.dispose())
   registerWslIpcHandlers(wslServers)
   registerBrowserViewIpc()
   if (UPDATER_ENABLED) {

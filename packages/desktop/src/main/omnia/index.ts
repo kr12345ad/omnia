@@ -1,4 +1,12 @@
 export { createOmniaOperations } from "./operations"
+export { DesktopSession } from "./desktop-session"
+export type {
+  DesktopCapabilities,
+  DesktopDriverKind,
+  DesktopInfo,
+  DesktopOperation,
+  DesktopRunResult,
+} from "./desktop-session"
 export {
   createOmniaDriverRegistry,
   getOmniaDriver,

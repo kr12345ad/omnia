@@ -288,7 +288,7 @@ declare global {
       finishFirstLaunchOnboarding?: (createDefaultProject: boolean) => Promise<string | null>
       importSourcesDetect?: () => Promise<
         {
-          kind: "opencode" | "codex"
+          kind: "opencode" | "codex" | "claude" | "chatgpt"
           path: string
           bytes: number
           sessions: number
@@ -297,9 +297,9 @@ declare global {
           newest: number | null
         }[]
       >
-      importSessionsRun?: (input: { kind: "opencode" | "codex"; path: string }) => Promise<{
+      importSessionsRun?: (input: { kind: "opencode" | "codex" | "claude" | "chatgpt"; path: string }) => Promise<{
         source: string
-        kind: "opencode" | "codex"
+        kind: "opencode" | "codex" | "claude" | "chatgpt"
         importedSessions: number
         importedMessages: number
         importedParts: number

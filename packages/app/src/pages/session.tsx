@@ -49,6 +49,8 @@ import { useLanguage } from "@/context/language"
 import { useLayout } from "@/context/layout"
 import { ModelsProvider } from "@/context/models"
 import { useNotification } from "@/context/notification"
+import { PointAndAskHost } from "@/components/point-and-ask-host"
+import { SessionRecipesAuto } from "@/components/session-recipes-auto"
 import { PromptProvider, usePrompt } from "@/context/prompt"
 import { usePlatform } from "@/context/platform"
 import { SDKProvider, useSDK } from "@/context/sdk"
@@ -65,6 +67,7 @@ import { useSettingsCommand } from "@/components/settings-dialog"
 import { setCursorPosition } from "@/components/prompt-input/editor-dom"
 import { promptLength } from "@/components/prompt-input/history"
 import { type FollowupDraft, sendFollowupDraft } from "@/components/prompt-input/submit"
+import { sendGate, useOpsSettings } from "@/components/ops-settings"
 import {
   createPromptInputController,
   createSessionComposerController,
@@ -363,6 +366,7 @@ export default function Page() {
   const sdk = useSDK()
   const serverSDK = useServerSDK()
   const settings = useSettings()
+  const ops = useOpsSettings()
   const platform = usePlatform()
   const prompt = usePrompt()
   const comments = useComments()
@@ -807,6 +811,12 @@ export default function Page() {
     setStore("messageId", message?.id)
   }
 
+  const commandMessage = () => {
+    const messages = visibleUserMessages()
+    const active = store.messageId ? messages.find((message) => message.id === store.messageId) : undefined
+    return active ?? messages.at(-1)
+  }
+
   const anchor = (id: string) => `message-${id}`
 
   const cursor = () => {
@@ -1174,6 +1184,7 @@ export default function Page() {
   useSessionCommands({
     navigateMessageByOffset,
     setActiveMessage,
+    activeMessage: commandMessage,
     focusInput,
     review: reviewTab,
     fileBrowser: () => newSessionDesign() && isDesktop() && !!params.id,
@@ -1756,6 +1767,35 @@ export default function Page() {
 
       if (input.manual) setFollowup("paused", input.sessionID, undefined)
       setFollowup("failed", input.sessionID, undefined)
+
+      const cost = sync().session.get(input.sessionID)?.cost ?? 0
+      const gate = sendGate({
+        localOnly: ops.state.localOnly,
+        provider: { id: item.model.providerID },
+        cost,
+        budget: ops.budgetFor(input.sessionID),
+      })
+      if (gate === "local-only") {
+        setFollowup("failed", input.sessionID, input.id)
+        showToast({
+          variant: "error",
+          title: language.t("ops.settings.localOnly.blockedTitle"),
+          description: language.t("ops.settings.localOnly.blockedDescription", { provider: item.model.providerID }),
+        })
+        return
+      }
+      if (gate === "budget") {
+        setFollowup("failed", input.sessionID, input.id)
+        showToast({
+          variant: "error",
+          title: language.t("ops.settings.budget.blockedTitle"),
+          description: language.t("ops.settings.budget.blockedDescription", {
+            cost: cost.toFixed(2),
+            budget: (ops.budgetFor(input.sessionID) ?? 0).toFixed(2),
+          }),
+        })
+        return
+      }
 
       const ok = await sendFollowupDraft({
         api: sdk().api.session,
@@ -2458,6 +2498,8 @@ export default function Page() {
           onDismissShell={() => entitlement.dismiss("remote_shell")}
         />
       </Show>
+      <PointAndAskHost />
+      <SessionRecipesAuto />
     </SessionRouteFrame>
   )
 }

@@ -8,9 +8,34 @@
 }
 
 [data-component="prompt-variant-slider"]:hover,
-[data-component="prompt-variant-slider"]:focus-within {
+[data-component="prompt-variant-slider"]:focus-within,
+[data-component="prompt-variant-slider"][data-expanded] {
   background-color: var(--v2-overlay-simple-overlay-hover);
   color: var(--v2-text-text-base);
+}
+
+[data-component="prompt-variant-slider"] [data-slot="variant-trigger"] {
+  flex-shrink: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+[data-component="prompt-variant-slider"] [data-slot="variant-rail-wrap"] {
+  width: 0;
+  margin-inline-start: 0;
+  opacity: 0;
+  transition:
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-inline-start 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease;
+}
+
+[data-component="prompt-variant-slider"][data-expanded] [data-slot="variant-rail-wrap"] {
+  width: 3.5rem;
+  margin-inline-start: 0.5rem;
+  opacity: 1;
 }
 
 [data-component="prompt-variant-slider"] [data-slot="variant-rail"] {
@@ -72,6 +97,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-component="prompt-variant-slider"],
+  [data-component="prompt-variant-slider"] [data-slot="variant-rail-wrap"],
   [data-component="prompt-variant-slider"] [data-slot="variant-fill"],
   [data-component="prompt-variant-slider"] [data-slot="variant-thumb"],
   [data-component="prompt-variant-slider"] [data-slot="variant-stop"] {

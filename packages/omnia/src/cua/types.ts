@@ -1,4 +1,4 @@
-import type { Bounds } from "../protocol"
+import type { Bounds, JsonValue } from "../protocol"
 
 export type CuaPlatform = "linux" | "darwin" | "win32"
 
@@ -163,6 +163,10 @@ export interface CuaActionResult {
   delivery: CuaDelivery
   generation: number
   stateDelta?: CuaStateDelta
+  // Structured readback/identity attached by a backend that observed the
+  // target (for example a KWin window title or a verified field value). Receipts
+  // use it as evidence, never as a substitute for the post-action observation.
+  evidence?: Record<string, JsonValue>
   // A snapshot the backend captured while executing the action. The engine
   // uses it as the post-action state only when it is a distinct, generation-
   // consistent read; it must be complete for the backend's default scope
@@ -246,5 +250,12 @@ export interface CuaBackend {
   // Optional backend-level cache invalidation. Backends that cache trees keyed
   // by OS generation implement it so callers can force a fresh walk.
   invalidate?(): void
+  // Optional native capture. Wayland backends implement it so screenshots use
+  // the Screenshot portal/grim instead of the X11-only legacy capture path.
+  // Named captureScreen so it cannot collide with a backend's private
+  // snapshot-capture helper.
+  captureScreen?(region?: Bounds): Promise<{ ok: boolean; path?: string; backend?: string; error?: string }>
+  // Optional structured platform capability report for status surfaces.
+  capabilityReport?(): Promise<unknown>
   dispose(): Promise<void>
 }

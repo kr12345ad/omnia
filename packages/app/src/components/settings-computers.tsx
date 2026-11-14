@@ -283,7 +283,7 @@ export const SettingsComputers = () => {
                 size="small"
                 icon="enter"
                 onClick={() =>
-                  dialog.show(() => (
+                  dialog.push(() => (
                     <DialogJoinComputer
                       onPaired={() => {
                         void refreshPairStatus()
@@ -299,7 +299,7 @@ export const SettingsComputers = () => {
                 size="small"
                 icon="plus-small"
                 onClick={() =>
-                  dialog.show(() => (
+                  dialog.push(() => (
                     <DialogAddComputer
                       existing={store.computers.map((computer) => computer.id)}
                       onPaired={(id) => {

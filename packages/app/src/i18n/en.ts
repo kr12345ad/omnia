@@ -1,7 +1,17 @@
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
+import { OPS_ATTENTION } from "./ops-attention"
+import { OPS_SETTINGS } from "./ops-settings"
+import { OPS_RUNS } from "./ops-runs"
+import { OPS_POINT } from "./ops-point"
+import { OPS_CONTROL } from "./ops-control"
 
 export const dict = {
   ...DESKTOP_NATIVE_ENGLISH,
+  ...OPS_ATTENTION,
+  ...OPS_SETTINGS,
+  ...OPS_RUNS,
+  ...OPS_POINT,
+  ...OPS_CONTROL,
   "command.category.suggested": "Suggested",
   "command.category.view": "View",
   "command.category.project": "Project",
@@ -1320,8 +1330,7 @@ export const dict = {
   "settings.computers.pair.code": "Pairing code",
   "settings.computers.pair.copyCode": "Copy code",
   "settings.computers.pair.copied": "Copied",
-  "settings.computers.pair.codeHint":
-    "On the other computer, open Settings > Computer > Computers, choose Pair with a code, and paste this code.",
+  "settings.computers.pair.codeHint": "The code is single-use and expires automatically.",
   "settings.computers.pair.waiting": "Waiting for the other computer to connect...",
   "settings.computers.pair.expiresIn": "Code expires in {{time}}.",
   "settings.computers.pair.expired": "This code expired. Generate a new one below.",

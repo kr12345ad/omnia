@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 import { SettingsListV2 } from "./settings-v2/parts/list"
 import { SettingsRowV2 } from "./settings-v2/parts/row"
+import { SettingsDesktop } from "./settings-desktop"
 import type {
   ComputerUseModelState,
   ComputerUseModelStatus,
@@ -239,6 +240,8 @@ export const SettingsComputerUse = () => {
                 </SettingsRowV2>
               </SettingsListV2>
             </section>
+
+            <SettingsDesktop />
 
             <section class="settings-v2-section">
               <h3 class="settings-v2-section-title">{language.t("settings.computerUse.localModels.title")}</h3>

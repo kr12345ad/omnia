@@ -25,6 +25,8 @@ import { createPromptSubmissionState } from "./submission-state"
 import { normalizeSessionInfo } from "@/utils/session"
 import { Event } from "@opencode-ai/schema/event"
 import { blobDataUrl } from "@/utils/draft-store"
+import { sendGate, useOpsSettings } from "@/components/ops-settings"
+import { sessionRecipeSystem } from "@/components/session-recipes"
 
 type PendingPrompt = {
   abort: AbortController
@@ -171,12 +173,14 @@ export async function sendFollowupDraft(input: FollowupSendInput) {
       return false
     }
 
+    const recipe = sessionRecipeSystem(input.draft.sessionID)
     await input.api.prompt({
       sessionID: input.draft.sessionID,
       id: messageID,
       agent: input.draft.agent,
       model: input.draft.model,
       variant: input.draft.variant,
+      ...(recipe === undefined ? {} : { system: recipe }),
       legacyParts: requestParts,
       text: requestParts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
       files: requestParts.flatMap((part) => {
@@ -235,6 +239,8 @@ type PromptSubmitInput = {
   onAbort?: () => void
   onSubmit?: () => void
   model?: ModelSelection
+  /** What the composer explicitly asked for: plain Enter leaves this unset. */
+  intent?: Accessor<"steer" | "interrupt" | undefined>
 }
 
 export function createPromptSubmit(input: PromptSubmitInput) {
@@ -324,6 +330,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
 
   const handleSubmit = async (event: Event) => {
     event.preventDefault()
+    const intent = input.intent?.()
 
     const target = prompt.capture()
     const submission = createPromptSubmissionState({
@@ -353,6 +360,52 @@ export function createPromptSubmit(input: PromptSubmitInput) {
         description: language.t("prompt.toast.modelAgentRequired.description"),
       })
       return
+    }
+
+    // Sender-side guards run before anything is admitted or any draft is
+    // cleared. A blocked send leaves the prompt, comments and attachments in
+    // place so the user can fix the provider or raise the budget.
+    const ops = useOpsSettings()
+    const sessionID = params.id
+    const sessionInfo = sessionID
+      ? (sync().session?.get?.(sessionID) ?? sync().data.session?.find((item) => item.id === sessionID))
+      : undefined
+    const cost = sessionInfo?.cost ?? 0
+    const gate =
+      mode === "normal"
+        ? sendGate({
+            localOnly: ops.state.localOnly,
+            provider: currentModel.provider,
+            cost,
+            budget: ops.budgetFor(sessionID),
+          })
+        : "ok"
+    if (gate === "local-only") {
+      showToast({
+        variant: "error",
+        title: language.t("ops.settings.localOnly.blockedTitle"),
+        description: language.t("ops.settings.localOnly.blockedDescription", { provider: currentModel.provider.name }),
+      })
+      return
+    }
+    if (gate === "budget") {
+      showToast({
+        variant: "error",
+        title: language.t("ops.settings.budget.blockedTitle"),
+        description: language.t("ops.settings.budget.blockedDescription", {
+          cost: cost.toFixed(2),
+          budget: (ops.budgetFor(sessionID) ?? 0).toFixed(2),
+        }),
+      })
+      return
+    }
+    if (gate === "warning") {
+      showToast({
+        title: language.t("ops.settings.budget.warningTitle"),
+        description: language.t("ops.settings.budget.warningDescription", {
+          percent: String(Math.round((cost / (ops.budgetFor(sessionID) ?? 1)) * 100)),
+        }),
+      })
     }
 
     input.addToHistory(currentPrompt, mode)
@@ -457,6 +510,33 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       return
     }
 
+    if (!isNewSession && intent === "interrupt") {
+      await sdk()
+        .api.session.interrupt({ sessionID: session.id })
+        .catch(() => {})
+      const current = (sync().data.message[session.id] ?? []).findLast((item) => item.role === "user")
+      if (current) {
+        const forked = await sdk()
+          .api.session.fork({ sessionID: session.id, messageID: current.id })
+          .catch((err: unknown) => {
+            showToast({
+              title: language.t("ops.attention.composer.branchFailed"),
+              description: errorMessage(err),
+            })
+            return undefined
+          })
+        if (!forked) return
+        const forkedSession = normalizeSessionInfo(forked)
+        seed(sessionDirectory, forkedSession)
+        const mode = settings.general.sessionModes.get(session.id)
+        if (mode) settings.general.sessionModes.remember(forkedSession.id, mode)
+        const dir = base64Encode(sessionDirectory)
+        submission.retarget(prompt.capture({ dir, id: forkedSession.id }))
+        navigate(`/${dir}/session/${forkedSession.id}`)
+        session = forkedSession
+      }
+    }
+
     const model = {
       modelID: currentModel.id,
       providerID: currentModel.provider.id,
@@ -497,7 +577,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       return true
     }
 
-    if (!isNewSession && mode === "normal" && input.shouldQueue?.()) {
+    if (!isNewSession && mode === "normal" && !intent && input.shouldQueue?.()) {
       input.onQueue?.(draft)
       clearContext(submission.target())
       clearInput()

@@ -16,6 +16,7 @@ import { ExternalLink } from "../external-link"
 import { SettingsListV2 } from "./parts/list"
 import { SettingsRowV2 } from "./parts/row"
 import { LayoutRetirementNotice, LayoutTransitionToggle } from "./interface-transition"
+import { SettingsOpsSection } from "../settings-ops"
 import {
   createAppearanceSettingsController,
   createPermissionScopeController,
@@ -618,6 +619,8 @@ export const SettingsGeneralV2: Component<{
         </Show>
 
         <GeneralSection />
+
+        <SettingsOpsSection />
 
         <AppearanceSection controller={appearance} />
 

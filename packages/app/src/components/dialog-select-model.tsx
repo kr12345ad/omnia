@@ -22,6 +22,8 @@ import { handleDocumentSearchKeydown } from "@/utils/search-keydown"
 import { createMenuDismissController } from "@/utils/menu-dismiss-controller"
 import { createEventListener } from "@solid-primitives/event-listener"
 import { matchesModelSearch } from "./dialog-select-model-search"
+import { isLocalProvider, useOpsSettings } from "./ops-settings"
+import { showToast } from "@/utils/toast"
 
 const isFree = (provider: string, cost: { input: number } | undefined) =>
   provider === "opencode" && (!cost || cost.input === 0)
@@ -53,19 +55,23 @@ const ModelList: Component<{
 }> = (props) => {
   const model = props.model ?? useLocal().model
   const language = useLanguage()
+  const ops = useOpsSettings()
 
   const models = createMemo(() =>
     model
       .list()
       .filter((m) => model.visible({ modelID: m.id, providerID: m.provider.id }))
-      .filter((m) => (props.provider ? m.provider.id === props.provider : true)),
+      .filter((m) => (props.provider ? m.provider.id === props.provider : true))
+      .filter((m) => !ops.state.localOnly || isLocalProvider(m.provider)),
   )
 
   return (
     <List
       class={`flex-1 px-3 min-h-0 [&_[data-slot=list-scroll]]:flex-1 [&_[data-slot=list-scroll]]:min-h-0 ${props.class ?? ""}`}
       search={{ placeholder: language.t("dialog.model.search.placeholder"), autofocus: true, action: props.action }}
-      emptyMessage={language.t("dialog.model.empty")}
+      emptyMessage={
+        ops.state.localOnly ? language.t("ops.settings.localOnly.noModels") : language.t("dialog.model.empty")
+      }
       key={(x) => `${x.provider.id}:${x.id}`}
       items={models}
       current={model.current()}
@@ -91,7 +97,16 @@ const ModelList: Component<{
         </Tooltip>
       )}
       onSelect={(x) => {
-        model.set(x ? { modelID: x.id, providerID: x.provider.id } : undefined, {
+        if (!x) return
+        if (ops.state.localOnly && !isLocalProvider(x.provider)) {
+          showToast({
+            variant: "error",
+            title: language.t("ops.settings.localOnly.blockedTitle"),
+            description: language.t("ops.settings.localOnly.blockedDescription", { provider: x.provider.name }),
+          })
+          return
+        }
+        model.set({ modelID: x.id, providerID: x.provider.id }, {
           recent: true,
         })
         props.onSelect()
@@ -258,11 +273,14 @@ function createModelSelectorController(input: {
   onSelect: () => void
 }) {
   const model = input.model ?? useLocal().model
+  const language = useLanguage()
+  const ops = useOpsSettings()
   const allModels = createMemo(() =>
     model
       .list()
       .filter((item) => model.visible({ modelID: item.id, providerID: item.provider.id }))
-      .filter((item) => (input.provider() ? item.provider.id === input.provider() : true)),
+      .filter((item) => (input.provider() ? item.provider.id === input.provider() : true))
+      .filter((item) => !ops.state.localOnly || isLocalProvider(item.provider)),
   )
 
   return {
@@ -285,6 +303,14 @@ function createModelSelectorController(input: {
       return value ? modelKey(value) : undefined
     },
     select: (item: ModelItem) => {
+      if (ops.state.localOnly && !isLocalProvider(item.provider)) {
+        showToast({
+          variant: "error",
+          title: language.t("ops.settings.localOnly.blockedTitle"),
+          description: language.t("ops.settings.localOnly.blockedDescription", { provider: item.provider.name }),
+        })
+        return
+      }
       model.set({ modelID: item.id, providerID: item.provider.id }, { recent: true })
       input.onSelect()
     },
@@ -301,6 +327,7 @@ function ModelSelectorPopoverV2View(props: {
   onClose: () => void
 }) {
   const language = useLanguage()
+  const ops = useOpsSettings()
   const [store, setStore] = createStore({ open: false, search: "", active: "" })
   let searchRef: HTMLInputElement | undefined
   let contentRef: HTMLDivElement | undefined
@@ -443,7 +470,7 @@ function ModelSelectorPopoverV2View(props: {
                 when={models().length > 0}
                 fallback={
                   <div class="flex h-12 items-center px-3 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-faint">
-                    {language.t("dialog.model.empty")}
+                    {ops.state.localOnly ? language.t("ops.settings.localOnly.noModels") : language.t("dialog.model.empty")}
                   </div>
                 }
               >

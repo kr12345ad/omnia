@@ -11,7 +11,7 @@ import { useFileComponent } from "@opencode-ai/ui/context/file"
 
 import { Binary } from "@opencode-ai/core/util/binary"
 import { getDirectory, getFilename } from "@opencode-ai/core/util/path"
-import { createEffect, createMemo, createSignal, For, on, ParentProps, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, on, ParentProps, Show, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Dynamic } from "solid-js/web"
 import { AssistantParts, Message, MessageDivider, PART_MAPPING, type UserActions } from "./message-part"
@@ -162,6 +162,8 @@ export function SessionTurn(
     active?: boolean
     status?: SessionStatus
     onUserInteracted?: () => void
+    /** Mounted at the end of a completed turn; the app supplies the receipt. */
+    receipt?: (input: { sessionID: string; messageID: string }) => JSX.Element
     classes?: {
       root?: string
       content?: string
@@ -531,6 +533,9 @@ export function SessionTurn(
                 <Card variant="error" class="error-card">
                   {errorText()}
                 </Card>
+              </Show>
+              <Show when={!working() && props.receipt}>
+                {(_) => props.receipt?.({ sessionID: props.sessionID, messageID: props.messageID })}
               </Show>
             </div>
           </Show>

@@ -2,7 +2,7 @@
 
 **Status:** planning record · no feature in this document is claimed shipped  
 **Owner:** product/strategy  
-**Basis:** Omnia `main` @ `9487c78` (v26.10.4), primary-source review of 19 agent products, 13–14 November 2026  
+**Basis:** Omnia `main` @ `9487c78` (v26.10.4), primary-source review of 26 agent products and surfaces, 13–14 November 2026  
 **Question:** what quality-of-life (QoL) work makes Omnia meaningfully better than the 2026 agent market, not just feature-complete?
 
 ---
@@ -175,22 +175,85 @@ QoL is not visual polish. It is the reduction of friction in the loop between *i
 
 **Lesson for Omnia.** The Activity View is the right mental model for always-on work. Omnia's counter-position is that the activity happens on *your* computer, with local receipts and leases.
 
-### 2.15 Manus
+### 2.15 Manus / Manus Studio
 
-**QoL shipped.** Cloud Computer, My Computer (controls local apps), browser operator, Wide Research parallel agents, automations, projects, agent skills, a large connector catalog, mobile, and media generation.
+**QoL shipped.** Cloud Computer, My Computer (controls local apps), browser operator, Wide Research parallel agents, automations, projects, agent skills, a large connector catalog, mobile, and media generation. Manus Studio adds a desktop workspace that works directly with local files, folders, and tools; Computer Use runs in its own workspace on your computer while you stay in yours; you can speak a request from your phone and watch it work on the desktop; agents follow you across devices.
 
-**Where it still hurts.** Cloud-first, broad but shallow, no local-first trust model.
+**Where it still hurts.** Cloud-first, broad but shallow. The separate workspace is safer but can be the wrong side of the boundary when the task needs your real session. There is no local read-back proof or signed audit, and no deterministic replay.
 
-**Lesson for Omnia.** Output breadth and connectors drive adoption, but Omnia should not chase 100 integrations before it nails attention, receipts, and retrieval.
+**Lesson for Omnia.** “A second pair of hands” in a separate workspace, voice from the phone, and cross-device continuity are the right shape. Omnia can combine the separate workspace with an explicit “use my real desktop” mode, local receipts, and phone approvals.
 
-### 2.16 ChatGPT agent / desktop
+### 2.16 ChatGPT Work / ChatGPT agent
 
-**QoL shipped.** Scheduled tasks, projects, persistent memory, voice mode, connectors, and Computer Use on macOS/Windows with per-app approval cards and “Always allow.” Tasks and notifications give the agent an ambient presence outside a single chat; the desktop app can operate local apps while the cloud agent handles browser work.
+**QoL shipped.** ChatGPT Work takes a goal, gathers context from apps/files/tools/browser and approved business context, makes a plan, and checks in when judgment or approval matters. It can schedule recurring work and watch for updates; desktop adds local files, apps, browser access, and Codex; web and mobile let you start, review, and steer. It produces documents, decks, spreadsheets, sites, reports, and analyses, and can review the approach before work begins.
 
-**Where it still hurts.** Inference is cloud-hosted, desktop control is platform-limited, and the permission model is per-app rather than a user-held lease with a local journal. There is no per-turn local egress ledger, and history is vendor-held.
+**Where it still hurts.** Inference is cloud-hosted, local access is desktop-only, approvals are vendor-managed, and there is no read-back proof that a save landed, no signed local audit, no deterministic replay, and no per-turn local egress ledger.
 
-**Lesson for Omnia.** Ambient task management and clear approval cards are the right shape. Omnia can pair them with local receipts and leases so the same experience is auditable on the user's machine.
+**Lesson for Omnia.** Goal + schedule + watch + approval checkpoints is the shape of a work agent. Omnia can keep that shape while adding local proof: read-back, receipts, leases, and an egress ledger.
 
+### 2.17 Claude Cowork (Claude desktop)
+
+**QoL shipped.** Cowork works in folders and tools you choose and delivers polished work for review. It shows each step, lets you follow and redirect from anywhere, and runs on web, desktop, and mobile. It can keep working after you close the laptop, schedule recurring tasks, split big projects into parallel chunks, and use a built-in browser that is separate from your own browser, logins, and tabs (with cookie import when needed). It reaches for connectors and integrations first, falls back to the browser, and uses your screen only as a last resort. Computer use asks permission before each application; deleting needs approval; plans and significant actions can require approval. Skills, connectors, sub-agents, and plugins extend it.
+
+**Where it still hurts.** Computer use is a research preview and deliberately last-resort. “Close the laptop and it keeps going” means cloud execution, not your local machine. There is no read-back verification that a GUI save actually landed, no signed local receipt, no deterministic replay, and no user-held local lease/journal. The isolated browser is good for safety but adds login friction.
+
+**Lesson for Omnia.** The routing hierarchy — direct integration, then browser, then screen — and the isolated browser are strong QoL. Omnia can one-up them with local read-back receipts, leases, and a clear “your desktop vs work desktop” boundary.
+
+### 2.18 Microsoft Copilot Cowork
+
+**QoL shipped.** Cowork executes across Microsoft 365: email, calendar, Teams, Word/Excel/PowerPoint/PDF, OneDrive/SharePoint, search, deep research, briefings, and scheduled or event-driven tasks. It approves each sensitive action with a risk-level indicator and an action-specific label (“Send”, “Post”), offers “skip future prompts for similar actions,” and supports pause/resume/cancel. It shows each step, exposes task views and an Automations tab, and loads skills into a visible side panel. It runs on web, desktop, and mobile.
+
+**Where it still hurts.** It is M365-bound, not a general desktop agent. Approvals are vendor-managed; there is no read-back proof, signed local audit, deterministic replay, or local lease. Event triggers exist, but only inside the Microsoft graph.
+
+**Lesson for Omnia.** Risk-labeled approvals, action-specific buttons, pause/resume, task views, and event-driven tasks are now table stakes for office work. Omnia can bring them to arbitrary apps and local files.
+
+### 2.19 Microsoft Scout
+
+**QoL shipped.** Scout is a desktop AI app that acts across files, shell, browser, development tools, and Microsoft 365 data. It asks for a workspace directory, defaults to auto-approve off, exposes auto-approve / prompt / deny levels, shows progress and rich results in the conversation, and has settings for default model, default reasoning effort, memory, permissions, integrations, privacy, cloud sync, power management, and window behavior.
+
+**Where it still hurts.** It is an enterprise preview (Windows 11/macOS, M365 + GitHub Copilot licenses), with no mobile control, no read-back/signed audit, no deterministic replay, and no multi-device handoff.
+
+**Lesson for Omnia.** Workspace scoping, default-deny, and a visible reasoning-effort setting are good patterns. Omnia already scopes by project/worktree; it should make the boundary and the default visible.
+
+### 2.20 Microsoft Copilot Studio computer use
+
+**QoL shipped.** Computer use in Copilot Studio runs natural-language instructions on a Windows machine with a virtual mouse/keyboard and vision+reasoning. It offers a test panel with a step-by-step reasoning/action log and a live preview of the machine, a Stop testing button, access allowlists for websites and desktop apps, stored credentials (internal or Azure Key Vault), dedicated-machine guidance, and human supervision by email with a response timeout that stops the run. It supports autonomous and conversational agents, streams screenshots/reasoning into chat, and bills per step (5 or 15 Copilot Credits).
+
+**Where it still hurts.** It is a builder tool, not a consumer desktop agent. There is no read-back proof after a save, no signed local audit, no deterministic replay, no local lease, and some app types (Electron, Java, Unity, CLI, Citrix) are unsupported.
+
+**Lesson for Omnia.** Human supervision with a timeout, allowlists, credential vaulting, a live step log + preview, and per-step cost are excellent QoL. Omnia can expose them to the end user instead of an agent builder.
+
+### 2.21 Simular Sai / Agent S
+
+**QoL shipped.** Sai is a “robosecretary” that runs on your device and on autonomous cloud computers, starts using favorite apps with zero setup, keeps working when the laptop closes, and gets more reliable and cheaper on recurring tasks. The research bet is neurosymbolic: bind neural models to deterministic symbolic logic for long-horizon, cost-efficient work. Agent S is the open-source computer-use framework; Simular reports top OSWorld results and a self-healing direction.
+
+**Where it still hurts.** The trust model is vendor-run; there is no user-held lease, signed local receipt, or deterministic replay proof in the product surface. Local and cloud computers are separate, and the user's real desktop is not the primary control plane.
+
+**Lesson for Omnia.** Local + cloud fleet, zero setup, and recurring-task economics are compelling. Omnia can differentiate on *proof and control*, not on fleet size.
+
+### 2.22 OpenAdapt
+
+**QoL shipped.** OpenAdapt records a task once (human or agent), compiles it into a deterministic program, and replays it with **zero model calls**. It checks the right record before a save, reads the saved record back, stops on a mismatch, and writes a **signed Seal** report of what happened. By default every save waits for a person, who approves from their phone with a picture of exactly what will be saved, a five-second undo, and press-and-hold for irreversible steps. It runs on a computer you control.
+
+**Where it still hurts.** Deterministic replay is brittle when the UI changes and the program has no model fallback; it does not do general reasoning, multi-app orchestration, or fleet management on its own.
+
+**Lesson for Omnia.** This is the trust bar for full computer use: **read-back verification + signed receipt + human approval + undo**. No reviewed frontier agent matches it end-to-end. Omnia should combine OpenAdapt's proof with agent reasoning and self-healing replay.
+
+### 2.23 UI-TARS Desktop / Agent TARS
+
+**QoL shipped.** UI-TARS Desktop is a native GUI agent driven by a vision-language model: screenshot/visual recognition, precise mouse and keyboard control, local and remote computer operators, browser operators, cross-platform support, and fully local processing. Agent TARS adds a CLI/Web UI, a hybrid browser agent (GUI + DOM), MCP tools, and an event stream for context and UI. The repository was archived on 9 November 2026 and points to Agent TARS as the successor.
+
+**Where it still hurts.** The desktop app is archived; there is no productized permission lease, signed audit, mobile approval, or deterministic replay. It is a strong research/demo stack, not a finished operations surface.
+
+**Lesson for Omnia.** Local-first GUI agents are validated. The moat is productization: leases, receipts, attention, and recovery.
+
+### 2.24 Local OSS baseline: Open Interpreter and Agent S
+
+**QoL shipped.** Local execution, code/shell control, OS mode (Open Interpreter), open models, and no mandatory cloud.
+
+**Where it still hurts.** Rough UX, weak permission models, limited recovery, little product polish.
+
+**Lesson for Omnia.** Omnia's right to exist is “the polished, accountable local agent.” If Omnia loses local trust or polish, these projects become good enough for technical users.
 ### 2.17 Local OSS baseline: Open Interpreter and Agent S
 
 **QoL shipped.** Local execution, code/shell control, OS mode (Open Interpreter), open models, and no mandatory cloud.
@@ -225,6 +288,25 @@ QoL is not visual polish. It is the reduction of friction in the loop between *i
 | Manus | ◐ | ◐ | ◐ | ○ | ◐ | ○ | ● | ◐ | ◐ | ● | ○ | ○ | ● | ◐ |
 
 **Reading the matrix.** The middle of the market is crowded on find/resume, steering, review, and context meters. The empty columns are the opportunity: **import/migration, real desktop, local/offline, and setup portability**. No reviewed product combines all four. Omnia already has the hardest one — real desktop control — and a working importer. The QoL strategy should press that advantage.
+
+### 3.2 Full computer-use matrix
+
+● strong · ◐ partial · ○ not found in reviewed sources
+
+| Product | Runs on your desktop | Own cloud computer | Browser + apps | Steer mid-run | Approval model | Unattended | Mobile/remote | Read-back proof | Signed audit | Deterministic replay | Local/offline | Multi-device | Isolated workspace |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Cowork | ● | ● | ● | ● | ● | ● | ● | ○ | ○ | ○ | ○ | ● | ● |
+| ChatGPT Work | ● | ● | ● | ● | ● | ● | ● | ○ | ○ | ○ | ◐ | ● | ◐ |
+| Microsoft Copilot Cowork | ◐ | ● | ◐ | ● | ● | ● | ● | ○ | ○ | ○ | ○ | ● | ◐ |
+| Microsoft Scout | ● | ◐ | ● | ● | ● | ◐ | ○ | ○ | ○ | ○ | ◐ | ◐ | ◐ |
+| Copilot Studio computer use | ● | ● | ● | ◐ | ● | ● | ○ | ○ | ○ | ○ | ◐ | ◐ | ● |
+| Manus Studio | ● | ● | ● | ● | ◐ | ● | ● | ○ | ○ | ○ | ● | ● | ● |
+| Simular Sai | ● | ● | ● | ◐ | ◐ | ● | ◐ | ◐ | ○ | ◐ | ● | ● | ● |
+| OpenAdapt | ● | ◐ | ◐ | ◐ | ● | ● | ● | ● | ● | ● | ● | ◐ | ◐ |
+| UI-TARS Desktop | ● | ◐ | ● | ◐ | ◐ | ◐ | ○ | ○ | ○ | ○ | ● | ◐ | ◐ |
+| **Omnia** | ● | ◐ | ● | ● | ● | ◐ | ○ | ◐ | ○ | ◐ | ● | ● | ◐ |
+
+**Reading the full-computer matrix.** Desktop and cloud control are no longer differentiators: Claude, ChatGPT, Microsoft, Manus, Simular, and UI-TARS all reach a real screen. The sparse columns are **read-back proof, signed audit, deterministic replay, and mobile approval** — exactly the trust surface that matters when the agent can delete a file, send an email, or click “Pay.” OpenAdapt is the only reviewed product strong on proof; Claude and ChatGPT are strong on continuity; Microsoft is strong on supervision and allowlists. Omnia is strong on local control, paired machines, and permissions, but weak on proof, mobile, and unattended work. The one-up is to combine **Omnia's local control + fleet** with **OpenAdapt-grade proof** and **Microsoft-grade supervision**.
 
 ---
 

@@ -352,6 +352,33 @@ export type SpecialistsPlatform = {
   reset(): Promise<SpecialistRoster>
 }
 
+/** Control-plane ops: leases, receipts, ledger, watches, desktops, approvals (desktop only). */
+export type OpsPlatform = {
+  leases: {
+    list(options?: { activeOnly?: boolean }): Promise<unknown>
+    create(input: unknown): Promise<unknown>
+    revoke(id: string): Promise<unknown>
+    prune(): Promise<unknown>
+  }
+  receipts: { get(sessionID: string): Promise<unknown> }
+  ledger: { get(sessionID: string): Promise<unknown> }
+  watches: {
+    list(): Promise<unknown>
+    create(input: unknown): Promise<unknown>
+    remove(id: string): Promise<unknown>
+  }
+  desktops: {
+    get(): Promise<unknown>
+    create(name: string): Promise<unknown>
+    switch(id: string): Promise<unknown>
+    move(windowId: string, desktopId: string): Promise<unknown>
+  }
+  approvals: {
+    create(input: unknown): Promise<unknown>
+    decisions(): Promise<unknown>
+  }
+}
+
 /** Headless AI-employee runs and recurring schedules (desktop only). */
 export type ScheduledRun = {
   readonly id: string
@@ -457,6 +484,9 @@ type PlatformBase = {
 
   /** Headless AI-employee runs and recurring schedules (desktop only) */
   runs?: RunsPlatform
+
+  /** Controller ops: leases, receipts, ledger, watches, desktops, approvals (desktop only) */
+  ops?: OpsPlatform
 
   /** GitHub sign-in through the hosted control plane (desktop only) */
   auth?: GitHubAuthPlatform

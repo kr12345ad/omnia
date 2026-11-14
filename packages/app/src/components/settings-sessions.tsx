@@ -2,9 +2,10 @@ import { createResource, createSignal, For, Show } from "solid-js"
 import { useQueryClient } from "@tanstack/solid-query"
 import { Button } from "@opencode-ai/ui/button"
 import { useLanguage } from "@/context/language"
+import { usePlatform } from "@/context/platform"
 
 interface ImportSource {
-  readonly kind: "opencode" | "codex"
+  readonly kind: "opencode" | "codex" | "claude" | "chatgpt"
   readonly path: string
   readonly bytes: number
   readonly sessions: number
@@ -36,11 +37,13 @@ const bridgeAvailable = () =>
  */
 export const SettingsSessions = () => {
   const language = useLanguage()
+  const platform = usePlatform()
   const queryClient = useQueryClient()
   const [selected, setSelected] = createSignal<Set<string>>(new Set())
   const [running, setRunning] = createSignal(false)
   const [reports, setReports] = createSignal<ImportReport[]>([])
   const [failed, setFailed] = createSignal<string | undefined>(undefined)
+  let chatGptInput: HTMLInputElement | undefined
 
   const [sources, { refetch }] = createResource(async (): Promise<ImportSource[]> => {
     if (!bridgeAvailable()) return []
@@ -57,8 +60,14 @@ export const SettingsSessions = () => {
     })
   }
 
-  const runImport = async () => {
-    const chosen = (sources() ?? []).filter((source) => selected().has(source.path))
+  const sourceLabel = (kind: ImportSource["kind"]) => {
+    if (kind === "opencode") return language.t("settings.sessions.opencodeSource")
+    if (kind === "codex") return language.t("settings.sessions.codexSource")
+    if (kind === "claude") return language.t("ops.import.source.claude")
+    return language.t("ops.import.source.chatgpt")
+  }
+
+  const importChosen = async (chosen: ImportSource[]) => {
     if (chosen.length === 0 || running()) return
     setRunning(true)
     setFailed(undefined)
@@ -77,6 +86,30 @@ export const SettingsSessions = () => {
     } finally {
       setRunning(false)
     }
+  }
+
+  const pickChatGptExport = async () => {
+    if (running()) return
+    chatGptInput?.click()
+  }
+
+  const chatGptChosen = async (event: Event & { currentTarget: HTMLInputElement }) => {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ""
+    if (!file) return
+    const path = platform.getPathForFile?.(file)
+    if (!path) {
+      setFailed(language.t("ops.import.chatgpt.unavailable"))
+      return
+    }
+    await importChosen([
+      { kind: "chatgpt", path, bytes: file.size, sessions: 0, messages: 0, oldest: null, newest: null },
+    ])
+  }
+
+  const runImport = async () => {
+    const chosen = (sources() ?? []).filter((source) => selected().has(source.path))
+    await importChosen(chosen)
   }
 
   const totals = () => ({
@@ -131,9 +164,7 @@ export const SettingsSessions = () => {
                     />
                     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span class="text-[13px] font-[600] text-v2-text-text-base">
-                        {source.kind === "opencode"
-                          ? language.t("settings.sessions.opencodeSource")
-                          : language.t("settings.sessions.codexSource")}
+                        {sourceLabel(source.kind)}
                       </span>
                       <span class="truncate text-[11px] text-v2-text-text-muted" title={source.path}>
                         {source.path}
@@ -153,11 +184,24 @@ export const SettingsSessions = () => {
               </For>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <Button size="small" disabled={selected().size === 0 || running()} onClick={() => void runImport()}>
                 {running() ? language.t("settings.sessions.importing") : language.t("settings.sessions.importSelected")}
               </Button>
+              <Button size="small" variant="secondary" disabled={running() || !platform.getPathForFile} onClick={() => void pickChatGptExport()}>
+                {language.t("ops.import.chatgpt.chooseShort")}
+              </Button>
+              <input
+                ref={(element) => (chatGptInput = element)}
+                type="file"
+                accept=".json,application/json"
+                class="hidden"
+                onChange={(event) => void chatGptChosen(event)}
+                aria-label={language.t("ops.import.chatgpt.choose")}
+              />
             </div>
+
+            <p class="text-[11px] font-[440] text-v2-text-text-muted">{language.t("ops.import.chatgpt.hint")}</p>
 
             <Show when={reports().length > 0}>
               <div class="flex flex-col gap-1 rounded-md bg-v2-background-bg-layer-01 p-3 text-[12px] text-v2-text-text-base">

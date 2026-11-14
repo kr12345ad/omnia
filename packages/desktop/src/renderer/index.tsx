@@ -312,6 +312,7 @@ const createPlatform = (windowState: DesktopWindowState): Platform => {
     memory: window.api.memory,
     specialists: window.api.specialists,
     runs: window.api.runs,
+    ops: window.api.ops,
     auth: window.api.auth,
 
     legal: window.api.legal,

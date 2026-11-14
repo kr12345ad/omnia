@@ -42,7 +42,8 @@ import { Dialog } from "@opencode-ai/ui/dialog"
 import { DialogFooter, DialogHeader, DialogTitleGroup, DialogV2 } from "@opencode-ai/ui/v2/dialog-v2"
 import { InlineInput } from "@opencode-ai/ui/inline-input"
 import { ButtonV2 } from "@opencode-ai/ui/v2/button-v2"
-import { SessionRetry } from "@opencode-ai/session-ui/session-retry"
+import { SessionRetryRow } from "@/components/session-retry-row"
+import { SessionErrorCard } from "@/components/session-error-card"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner, ScrollView } from "@opencode-ai/ui/scroll-view"
 import { StickyAccordionHeader } from "@opencode-ai/ui/sticky-accordion-header"
 import { TextField } from "@opencode-ai/ui/text-field"
@@ -63,6 +64,7 @@ import { normalize } from "@opencode-ai/session-ui/session-diff"
 import { useFileComponent } from "@opencode-ai/ui/context/file"
 import { shouldMarkBoundaryGesture, normalizeWheelDelta } from "@/pages/session/message-gesture"
 import { SessionContextUsage } from "@/components/session-context-usage"
+import { SessionReceipt } from "@/components/session-receipt"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { useLanguage } from "@/context/language"
 import { useSessionKey } from "@/pages/session/session-layout"
@@ -1020,7 +1022,11 @@ export function MessageTimeline(props: {
         }}
       >
         <div data-component="session-turn" class="min-w-0 w-full relative" style={{ height: "auto" }}>
-          {input.children}
+          {/* The session-turn shell is a row for the gutter and content. Timeline
+              rows are full-width blocks, and the receipt is one of them, so
+              stack them inside the row instead of letting the receipt share the
+              message's horizontal space. */}
+          <div class="flex min-w-0 w-full flex-col">{input.children}</div>
         </div>
       </div>
     )
@@ -1132,6 +1138,19 @@ export function MessageTimeline(props: {
                 {renderAssistantPartGroup(assistantPartRow, onSizeChange)}
               </div>
             </div>
+            <Show
+              when={
+                !workingTurn(assistantPartRow().userMessageID) &&
+                lastAssistantGroupKey().get(assistantPartRow().userMessageID) === assistantPartRow().group.key &&
+                sessionID()
+              }
+            >
+              <SessionReceipt
+                sessionID={sessionID()!}
+                messageID={assistantPartRow().userMessageID}
+                onUndo={props.actions?.revert}
+              />
+            </Show>
           </TimelineRowFrame>
         )
       }
@@ -1153,7 +1172,11 @@ export function MessageTimeline(props: {
         return (
           <TimelineRowFrame row={retryRow}>
             <div data-slot="session-turn-message-container" class="w-full px-4 md:px-5">
-              <SessionRetry status={sessionStatus()} show={activeMessageID() === retryRow().userMessageID} />
+              <SessionRetryRow
+                status={sessionStatus()}
+                show={activeMessageID() === retryRow().userMessageID}
+                userMessageID={retryRow().userMessageID}
+              />
             </div>
           </TimelineRowFrame>
         )
@@ -1165,6 +1188,19 @@ export function MessageTimeline(props: {
             <div data-slot="session-turn-message-container" class="w-full px-4 md:px-5">
               <TimelineDiffSummaryRow diffs={diffSummaryRow().diffs} />
             </div>
+            <Show
+              when={
+                !workingTurn(diffSummaryRow().userMessageID) &&
+                !lastAssistantGroupKey().has(diffSummaryRow().userMessageID) &&
+                sessionID()
+              }
+            >
+              <SessionReceipt
+                sessionID={sessionID()!}
+                messageID={diffSummaryRow().userMessageID}
+                onUndo={props.actions?.revert}
+              />
+            </Show>
           </TimelineRowFrame>
         )
       }
@@ -1173,9 +1209,7 @@ export function MessageTimeline(props: {
         return (
           <TimelineRowFrame row={errorRow}>
             <div data-slot="session-turn-message-container" class="w-full px-4 md:px-5">
-              <Card variant="error" class="error-card">
-                {errorRow().text}
-              </Card>
+              <SessionErrorCard error={errorRow().text} userMessageID={errorRow().userMessageID} />
             </div>
           </TimelineRowFrame>
         )

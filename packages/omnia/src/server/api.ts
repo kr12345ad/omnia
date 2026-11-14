@@ -51,6 +51,9 @@ import {
   type ElementReference,
 } from "../protocol"
 import { operationFingerprint, type ApprovalRegistry } from "../security/approval"
+import { handleOpsRoute } from "./ops/routes"
+import { approvalHandlerFor } from "./ops/approvals"
+import { opsFor } from "./ops/runtime"
 import type {
   ComputerUseExecutionInput,
   ComputerUseObservationInput,
@@ -272,6 +275,9 @@ export function isPublicApiRoute(method: string, pathname: string): boolean {
   // with ban state for the identifier in the query, never account details, so
   // being reachable without a bearer grants nothing beyond the notice itself.
   if (method === "GET" && route === "/legal/status") return true
+  // The approval page is deliberately public: the signed, expiring token is the
+  // credential. It answers only with the request summary and a one-time action.
+  if ((method === "GET" || method === "POST") && /^\/approve\/[^/]+$/.test(route)) return true
   return false
 }
 
@@ -637,6 +643,15 @@ function gateAgentAction(
     ...(sessionId === undefined ? {} : { sessionId }),
     approval: approvalFromBody(context, request, body),
     operation,
+    ...(typeof body.leaseId === "string" && body.leaseId.length > 0 ? { leaseId: body.leaseId } : {}),
+    computerId: resource,
+    ...(typeof body.app === "string" ? { app: body.app } : {}),
+    action,
+    origin: "session",
+    metadata: {
+      ...(typeof body.intent === "string" ? { intent: body.intent } : {}),
+      ...(typeof body.turnId === "string" ? { turnId: body.turnId } : {}),
+    },
   })
   if (decision.allowed) return undefined
   return {
@@ -1128,6 +1143,9 @@ function actionFields(record: Record<string, unknown>, mayApprove: boolean): Omi
     ...(typeof record.approvedBy === "string" ? { approvedBy: record.approvedBy } : {}),
     ...(scopes === undefined ? {} : { approvedScopes: scopes }),
     ...(typeof record.approvalFingerprint === "string" ? { approvalFingerprint: record.approvalFingerprint } : {}),
+    ...(typeof record.leaseId === "string" && record.leaseId.length > 0 ? { leaseId: record.leaseId } : {}),
+    ...(typeof record.intent === "string" && record.intent.length > 0 ? { intent: record.intent } : {}),
+    ...(typeof record.turnId === "string" && record.turnId.length > 0 ? { turnId: record.turnId } : {}),
     ...(typeof record.sessionId === "string" ? { sessionId: record.sessionId } : {}),
   }
 }
@@ -1194,6 +1212,46 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
   // that never read a body (GET/DELETE) cannot smuggle an unbound session.
   // Body sessionIds are checked by readBoundBody at each route.
   checkSessionBinding(context, request)
+
+  // One-time approval pages are public because the signed token is the
+  // credential; every other /v1 route still passes the server's auth boundary.
+  if (segments.length === 3 && segments[1] === "approve") {
+    const handler = approvalHandlerFor(
+      context.events,
+      process.env.OMNIA_APPROVAL_SECRET ?? context.token,
+    )
+    const body = parsed.method === "GET" || parsed.method === "HEAD"
+      ? undefined
+      : await readBodyBytes(request)
+    const headers = new Headers()
+    for (const [key, value] of Object.entries(request.headers)) {
+      if (typeof value === "string") headers.set(key, value)
+      else if (Array.isArray(value)) headers.set(key, value.join(", "))
+    }
+    const webRequest = new Request(new URL(request.url ?? "/", "http://127.0.0.1"), {
+      method: parsed.method,
+      headers,
+      ...(body === undefined ? {} : { body: new Uint8Array(body) }),
+    })
+    const webResponse = await handler(webRequest)
+    response.writeHead(webResponse.status, Object.fromEntries(webResponse.headers.entries()))
+    response.end(Buffer.from(await webResponse.arrayBuffer()))
+    return true
+  }
+
+  // The ops spine shares the server's bearer boundary: this block is reached
+  // only after startOmniaServer authorized the request. Its mutating routes
+  // separately require the trusted desktop operator.
+  if (segments.length >= 2 && segments[1] === "ops") {
+    const handled = await handleOpsRoute(context, opsFor({ events: context.events, now: context.now }), request, response, parsed, {
+      json,
+      readBoundBody: (incoming) => readBoundBody(context, incoming),
+      isTrustedDesktop: (incoming, body) => isTrustedDesktopRequest(context, incoming, body),
+      isServerToken: (incoming) => presentsServerToken(context, incoming),
+      sessionId: (incoming, body) => requestSessionId(incoming, body),
+    })
+    if (handled) return true
+  }
 
   if (parsed.method === "GET" && segments.length === 2 && segments[1] === "health") {
     json(response, 200, { ok: true, health: context.health() })
@@ -2349,6 +2407,9 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
         sessionId: requestSessionId(request, body),
         approval: approvalFromBody(context, request, body),
         operation,
+        ...(typeof body.leaseId === "string" && body.leaseId.length > 0 ? { leaseId: body.leaseId } : {}),
+        action: operation.action,
+        origin: "session",
       })
       if (!decision.allowed) {
         json(response, decision.status === "denied" ? 403 : 428, {
@@ -2752,6 +2813,23 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
         execute: body.execute === true,
       }
       const outcome = await context.computerUse.perform(input)
+      if (sessionId !== undefined && outcome.analysis.result.provider !== "none") {
+        const ops = opsFor({ events: context.events, now: context.now })
+        const result = outcome.analysis.result
+        const route = outcome.analysis.decision.local ? "local" as const : "cloud" as const
+        ops.ledger.record({
+          sessionId,
+          provider: result.provider,
+          ...(result.model === undefined ? {} : { model: result.model }),
+          route,
+        })
+        ops.receipts.recordModel({
+          sessionId,
+          provider: result.provider,
+          ...(result.model === undefined ? {} : { model: result.model }),
+          route,
+        })
+      }
       json(response, 200, {
         ok: outcome.analysis.result.success,
         ...outcome,
@@ -3316,6 +3394,10 @@ function cuaPermission(
     ...(sessionId === undefined ? {} : { sessionId }),
     approval: approvalFromBody(context, request, body),
     operation,
+    ...(typeof body.leaseId === "string" && body.leaseId.length > 0 ? { leaseId: body.leaseId } : {}),
+    computerId,
+    action: `cua:${action}`,
+    origin: "session",
   })
   context.events.emit("action.requested", {
     computerId,
@@ -3531,6 +3613,10 @@ function inputControlPermission(
     sessionId: requestSessionId(request, body),
     approval: approvalFromBody(context, request, body),
     operation,
+    ...(typeof body.leaseId === "string" && body.leaseId.length > 0 ? { leaseId: body.leaseId } : {}),
+    computerId: typeof body.computerId === "string" ? body.computerId : "local",
+    action: "input.freeze",
+    origin: "session",
   })
   if (decision.allowed) return undefined
   return { status: decision.status === "denied" ? 403 : 428, error: decision.reason ?? "Permission required." }
@@ -3563,6 +3649,9 @@ function memoryPermission(
     sessionId: requestSessionId(request, body),
     approval: approvalFromBody(context, request, body),
     operation,
+    ...(typeof body.leaseId === "string" && body.leaseId.length > 0 ? { leaseId: body.leaseId } : {}),
+    action: operation.action,
+    origin: "session",
   })
   if (decision.allowed) return undefined
   return {

@@ -1,4 +1,4 @@
-import { Component, createMemo, createSignal, Show, startTransition } from "solid-js"
+import { Component, createEffect, createMemo, createSignal, Show, startTransition } from "solid-js"
 import { Dialog } from "@opencode-ai/ui/v2/dialog-v2"
 import { TabsV2 } from "@opencode-ai/ui/v2/tabs-v2"
 import { Icon } from "@opencode-ai/ui/icon"
@@ -17,6 +17,8 @@ import { SettingsMemory } from "../settings-memory"
 import { SettingsComputers } from "../settings-computers"
 import { SettingsChatChannels } from "../settings-chat-channels"
 import { SettingsComputerUse } from "../settings-computer-use"
+import { SettingsSessions } from "../settings-sessions"
+import { SettingsRecipes } from "../settings-recipes"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { useLayout } from "@/context/layout"
 import { useTabs } from "@/context/tabs"
@@ -34,6 +36,18 @@ export const DialogSettings: Component<{
   const tabs = useTabs()
   const serverSync = useServerSync()
   const [tab, setTab] = createSignal(props.defaultValue ?? "general")
+  // Each tab shares the same scroll container. Without this reset, opening a
+  // short tab after scrolling General leaves its header above the viewport.
+  createEffect(() => {
+    tab()
+    if (typeof requestAnimationFrame !== "function") return
+    requestAnimationFrame(() => {
+      document.querySelectorAll<HTMLElement>(".settings-v2-panel").forEach((panel) => {
+        panel.scrollTop = 0
+        panel.scrollLeft = 0
+      })
+    })
+  })
   // A managed client only offers the surfaces its distribution enables.
   const enterprise = useEnterprise()
   const visible = (value: string) => {
@@ -96,6 +110,14 @@ export const DialogSettings: Component<{
                     <TabsV2.Trigger value="shortcuts">
                       <Icon name="keyboard" />
                       {language.t("settings.tab.shortcuts")}
+                    </TabsV2.Trigger>
+                    <TabsV2.Trigger value="sessions">
+                      <Icon name="folder" />
+                      {language.t("ops.import.tab")}
+                    </TabsV2.Trigger>
+                    <TabsV2.Trigger value="recipes">
+                      <Icon name="fork-knife" />
+                      {language.t("ops.recipes.title")}
                     </TabsV2.Trigger>
                   </div>
                 </div>
@@ -172,6 +194,14 @@ export const DialogSettings: Component<{
         </TabsV2.Content>
         <TabsV2.Content value="shortcuts" class="settings-v2-panel">
           <SettingsKeybinds v2 />
+        </TabsV2.Content>
+        <TabsV2.Content value="sessions" class="settings-v2-panel">
+          <SettingsSessions />
+        </TabsV2.Content>
+        <TabsV2.Content value="recipes" class="settings-v2-panel">
+          <div class="settings-v2-tab-body">
+            <SettingsRecipes sessionID={props.sessionID} />
+          </div>
         </TabsV2.Content>
         <TabsV2.Content value="servers" class="settings-v2-panel">
           <SettingsServersV2 />

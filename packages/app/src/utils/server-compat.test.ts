@@ -110,6 +110,21 @@ describe("createCompatibleApi", () => {
     expect(body.parts[2]).not.toHaveProperty("source")
   })
 
+  test("forwards a workspace recipe system prompt on V1", async () => {
+    const { api, requests } = setup("v1")
+    await api.session.prompt({
+      sessionID: "ses_1",
+      id: "msg_1",
+      text: "hello",
+      system: "Workspace recipe: Review",
+    })
+
+    expect(await requests[0]!.json()).toMatchObject({
+      system: "Workspace recipe: Review",
+      parts: [{ type: "text", text: "hello" }],
+    })
+  })
+
   test("preserves original parts for V1 optimistic reconciliation", async () => {
     const { api, requests } = setup("v1")
     await api.session.prompt({

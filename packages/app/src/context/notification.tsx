@@ -5,6 +5,7 @@ import { createSimpleContext } from "@opencode-ai/ui/context"
 import type { ServerSDK } from "./server-sdk"
 import type { ServerSync } from "./server-sync"
 import { usePlatform } from "@/context/platform"
+import { useOpsClient } from "@/context/ops"
 import { useLanguage } from "@/context/language"
 import { useSettings } from "@/context/settings"
 import { base64Encode } from "@opencode-ai/core/util/encode"
@@ -22,6 +23,7 @@ import type { ServerScope } from "@/utils/server-scope"
 type NotificationBase = {
   directory?: string
   session?: string
+  title?: string
   metadata?: unknown
   time: number
   viewed: boolean
@@ -46,6 +48,18 @@ export type AttentionNotification = NotificationBase & {
   requestID: string
   title: string
   detail: string
+  /** The assistant message that asked; receipts use it to associate the decision. */
+  messageID?: string
+}
+
+export type PermissionDecision = {
+  requestID: string
+  sessionID: string
+  directory?: string
+  messageID?: string
+  reply: "once" | "always" | "reject"
+  detail: string
+  time: number
 }
 
 export type Notification = TurnCompleteNotification | ErrorNotification | AttentionNotification
@@ -66,6 +80,7 @@ type NotificationIndex = {
 }
 
 const MAX_NOTIFICATIONS = 500
+const MAX_DECISIONS = 500
 const NOTIFICATION_TTL_MS = 1000 * 60 * 60 * 24 * 30
 
 function pruneNotifications(list: Notification[]) {
@@ -135,6 +150,7 @@ export const { use: useNotification, provider: NotificationProvider } = createSi
     const platform = usePlatform()
     const settings = useSettings()
     const language = useLanguage()
+    const ops = useOpsClient()
     const owner = getOwner()
     const states = new Map<ServerScope, { dispose: () => void; state: NotificationState }>()
 
@@ -168,6 +184,7 @@ export const { use: useNotification, provider: NotificationProvider } = createSi
             settings,
             language,
             navigate,
+            ops,
           }),
         }),
         owner ?? undefined,
@@ -207,6 +224,11 @@ export const { use: useNotification, provider: NotificationProvider } = createSi
         list: () => selected().attention.list(),
         count: () => selected().attention.count(),
       },
+      inbox: {
+        list: () => selected().inbox.list(),
+        count: () => selected().inbox.count(),
+        decisions: (session: string) => selected().inbox.decisions(session),
+      },
       session: {
         all: (session: string) => selected().session.all(session),
         unseen: (session: string) => selected().session.unseen(session),
@@ -242,6 +264,7 @@ function createServerNotificationState(input: {
   settings: ReturnType<typeof useSettings>
   language: ReturnType<typeof useLanguage>
   navigate: (href: string) => void
+  ops: () => ReturnType<typeof useOpsClient> extends () => infer Client ? Client : never
 }) {
   const serverSDK = () => input.sdk
   const serverSync = () => input.sync
@@ -260,6 +283,7 @@ function createServerNotificationState(input: {
       list: [] as Notification[],
       unread: [] as string[],
       pins: [] as string[],
+      decisions: [] as PermissionDecision[],
     }),
   )
   const [index, setIndex] = createStore<NotificationIndex>(buildNotificationIndex(store.list))
@@ -377,15 +401,38 @@ function createServerNotificationState(input: {
     return language.t(type === "permission" ? "notification.permission.title" : "notification.question.title")
   }
 
-  const resolvedAttention = (requestID: string) => {
+  const recordDecision = (notification: AttentionNotification, reply: PermissionDecision["reply"]) => {
+    const decision = {
+      requestID: notification.requestID,
+      sessionID: notification.session ?? "",
+      directory: notification.directory,
+      messageID: notification.messageID,
+      reply,
+      detail: notification.detail,
+      time: Date.now(),
+    }
+    setStore("decisions", (list = []) => [...list.slice(-(MAX_DECISIONS - 1)), decision])
+  }
+
+  const resolvedAttention = (requestID: string, reply?: PermissionDecision["reply"]) => {
     const toast = attentionToast.get(requestID)
     if (toast !== undefined) {
       dismissToast(toast)
       attentionToast.delete(requestID)
     }
-    setStore("list", (list) =>
-      list.filter((notification) => !(isAttention(notification) && notification.requestID === requestID)),
+    const resolved = store.list.filter(
+      (notification): notification is AttentionNotification =>
+        isAttention(notification) && notification.requestID === requestID,
     )
+    batch(() => {
+      resolved.forEach((notification) => {
+        removeFromIndex(notification)
+        if (reply) recordDecision(notification, reply)
+      })
+      setStore("list", (list) =>
+        list.filter((notification) => !(isAttention(notification) && notification.requestID === requestID)),
+      )
+    })
   }
 
   const handleAttention = (
@@ -412,6 +459,7 @@ function createServerNotificationState(input: {
         requestID: request.id,
         title,
         detail,
+        messageID: request.tool?.messageID,
       })
 
       // The legacy shell runs its own alert listener; only the new shell uses
@@ -487,6 +535,7 @@ function createServerNotificationState(input: {
         viewed: viewedInCurrentSession(directory, sessionID),
         type: "turn-complete",
         session: sessionID,
+        title: session.title ?? sessionID,
       })
 
       const href = `/${base64Encode(directory)}/session/${sessionID}`
@@ -519,6 +568,7 @@ function createServerNotificationState(input: {
         viewed: viewedInCurrentSession(directory, sessionID),
         type: "error",
         session: sessionID ?? "global",
+        title: session?.title ?? sessionID,
         error,
       })
       const description =
@@ -531,10 +581,37 @@ function createServerNotificationState(input: {
     })
   }
 
+  const handleApprovalDecision = (props: Record<string, unknown>) => {
+    const requestID = typeof props.requestID === "string" ? props.requestID : undefined
+    const sessionID = typeof props.sessionID === "string" ? props.sessionID : undefined
+    const decision = props.decision
+    if (!requestID || !sessionID) return
+    if (props.kind === "permission" && (decision === "approve" || decision === "deny")) {
+      void serverSDK().api.permission
+        .reply({ sessionID, requestID, reply: decision === "approve" ? "once" : "reject" })
+        .catch(() => undefined)
+    }
+    if (props.kind === "question" && decision === "answer" && typeof props.answer === "string") {
+      void serverSDK().api.question.reply({ sessionID, requestID, answers: [[props.answer]] }).catch(() => undefined)
+    }
+    if (props.kind === "question" && decision === "deny") {
+      void serverSDK().api.question.reject({ sessionID, requestID }).catch(() => undefined)
+    }
+  }
+
   const unsub = serverSDK().event.listen((e) => {
     const event = e.details
     const directory = e.name
     const time = Date.now()
+
+    // Phone approvals arrive through the ops decision queue. The engine still
+    // owns the request, so reply through its API and let the normal replied
+    // event clear the attention row.
+    const custom = event as unknown as { type: string; properties?: Record<string, unknown> }
+    if (custom.type === "approval.decided") {
+      handleApprovalDecision(custom.properties ?? {})
+      return
+    }
 
     if (event.type === "permission.asked") {
       handleAttention(directory, "permission", event.properties as PermissionRequest, time)
@@ -549,8 +626,8 @@ function createServerNotificationState(input: {
       event.type === "question.replied" ||
       event.type === "question.rejected"
     ) {
-      const requestID = (event.properties as { requestID?: string }).requestID
-      if (requestID) resolvedAttention(requestID)
+      const properties = event.properties as { requestID?: string; reply?: PermissionDecision["reply"] }
+      if (properties.requestID) resolvedAttention(properties.requestID, properties.reply)
       return
     }
 
@@ -562,18 +639,47 @@ function createServerNotificationState(input: {
     }
     handleSessionError(directory, event, time)
   })
+  let pollTimer: ReturnType<typeof setInterval> | undefined
+  const pollDecisions = async () => {
+    const client = input.ops()
+    if (!client) return
+    const result = await client.approvals.decisions().catch(() => undefined)
+    if (!result) return
+    result.decisions.forEach(handleApprovalDecision)
+  }
+  if (typeof setInterval === "function") {
+    pollTimer = setInterval(() => void pollDecisions(), 2_500)
+    if (typeof pollTimer === "object" && pollTimer !== null && "unref" in pollTimer) pollTimer.unref()
+  }
   onCleanup(() => {
     meta.disposed = true
     unsub()
+    if (pollTimer !== undefined) clearInterval(pollTimer)
   })
 
   const attention = createMemo(() => store.list.filter(isAttention).slice().reverse())
+  // Everything that still asks for a human: unresolved requests, unseen errors,
+  // and turns that finished while the user was somewhere else. Sorting by time
+  // keeps the titlebar badge and the inbox reading in the same order.
+  const inbox = createMemo(() =>
+    store.list
+      .filter((notification) => isAttention(notification) || !notification.viewed)
+      .slice()
+      .sort((a, b) => b.time - a.time),
+  )
+  const decisions = (session: string) =>
+    (store.decisions ?? []).filter((decision) => decision.sessionID === session).slice().reverse()
 
   return {
     ready,
     attention: {
       list: () => attention(),
       count: () => attention().length,
+    },
+    inbox: {
+      list: () => inbox(),
+      count: () => inbox().length,
+      decisions,
     },
     session: {
       all(session: string) {

@@ -190,6 +190,26 @@
   }
 }
 
+[data-component="settings-v2-row"][data-layout="stacked"] {
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 14px;
+}
+
+[data-component="settings-v2-row"][data-layout="stacked"] [data-slot="settings-v2-row-copy"] {
+  flex: 1 1 100%;
+  max-width: none;
+}
+
+[data-component="settings-v2-row"][data-layout="stacked"] [data-slot="settings-v2-row-control"] {
+  width: 100%;
+  justify-content: stretch;
+}
+
+[data-component="settings-v2-row"][data-layout="stacked"] [data-slot="settings-v2-row-control"] > div {
+  width: 100%;
+}
+
 [data-slot="settings-v2-row-control"] [data-component="text-input-v2"] {
   width: 100%;
 }

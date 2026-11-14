@@ -6,7 +6,7 @@ import { LoaderV2 } from "@opencode-ai/ui/v2/loader-v2"
 import { useLanguage } from "@/context/language"
 
 interface ImportSource {
-  readonly kind: "opencode" | "codex"
+  readonly kind: "opencode" | "codex" | "claude" | "chatgpt"
   readonly path: string
   readonly bytes: number
   readonly sessions: number
@@ -168,7 +168,11 @@ function ImportStep(props: { onBack: () => void; onNext: () => void }) {
                     <span class="text-[13px] font-[600] text-v2-text-text-base">
                       {source.kind === "opencode"
                         ? language.t("ui.onboarding.opencodeSource")
-                        : language.t("ui.onboarding.codexSource")}
+                        : source.kind === "codex"
+                          ? language.t("ui.onboarding.codexSource")
+                          : source.kind === "claude"
+                            ? language.t("ops.import.source.claude")
+                            : language.t("ops.import.source.chatgpt")}
                     </span>
                     <span class="truncate text-[11px] text-v2-text-text-muted" title={source.path}>
                       {source.path}

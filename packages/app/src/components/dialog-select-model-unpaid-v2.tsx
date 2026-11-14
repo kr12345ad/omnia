@@ -11,6 +11,8 @@ import { useProviders } from "@/hooks/use-providers"
 import { decode64 } from "@/utils/base64"
 import { useLanguage } from "@/context/language"
 import { ModelTooltip } from "./model-tooltip"
+import { isLocalProvider, useOpsSettings } from "./ops-settings"
+import { showToast } from "@/utils/toast"
 
 type ModelState = ReturnType<typeof useLocal>["model"]
 const featuredProviders = ["opencode", "opencode-go", "openai", "anthropic", "google", "github-copilot"]
@@ -24,6 +26,7 @@ export const DialogSelectModelUnpaidV2: Component<{ model?: ModelState }> = (pro
   const directory = () => decode64(local.slug())
   const providers = useProviders(directory)
   const language = useLanguage()
+  const ops = useOpsSettings()
   const modelKey = (item: ReturnType<ModelState["list"]>[number]) => `${item.provider.id}:${item.id}`
   const currentKey = createMemo(() => {
     const c = model.current()
@@ -31,7 +34,7 @@ export const DialogSelectModelUnpaidV2: Component<{ model?: ModelState }> = (pro
   })
   const isFree = (item: ReturnType<ModelState["list"]>[number]) =>
     item.provider.id === "opencode" && (!item.cost || item.cost.input === 0)
-  const freeModels = createMemo(() => model.list().filter(isFree))
+  const freeModels = createMemo(() => model.list().filter(isFree).filter((item) => !ops.state.localOnly || isLocalProvider(item.provider)))
 
   const openProviders = (provider?: string) => {
     void import("./dialog-connect-provider").then((x) => {
@@ -42,6 +45,14 @@ export const DialogSelectModelUnpaidV2: Component<{ model?: ModelState }> = (pro
   }
 
   const selectModel = (item: ReturnType<ModelState["list"]>[number]) => {
+    if (ops.state.localOnly && !isLocalProvider(item.provider)) {
+      showToast({
+        variant: "error",
+        title: language.t("ops.settings.localOnly.blockedTitle"),
+        description: language.t("ops.settings.localOnly.blockedDescription", { provider: item.provider.name }),
+      })
+      return
+    }
     model.set({ modelID: item.id, providerID: item.provider.id }, { recent: true })
     dialog.close()
   }

@@ -3,7 +3,6 @@ import {
   createMemo,
   createResource,
   createSignal,
-  For,
   Match,
   on,
   onMount,
@@ -20,8 +19,8 @@ import { Tooltip } from "@opencode-ai/ui/tooltip"
 import { IconButtonV2 } from "@opencode-ai/ui/v2/icon-button-v2"
 import { Icon as IconV2 } from "@opencode-ai/ui/v2/icon"
 import { KeybindV2 } from "@opencode-ai/ui/v2/keybind-v2"
-import { MenuV2 } from "@opencode-ai/ui/v2/menu-v2"
 import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
+import { useDialog } from "@opencode-ai/ui/context/dialog"
 
 import { LayoutRoute, useLayout } from "@/context/layout"
 import { usePlatform } from "@/context/platform"
@@ -37,7 +36,8 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { createMediaQuery } from "@solid-primitives/media"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/components/titlebar-session-events"
 import { useGlobal } from "@/context/global"
-import { useNotification, type AttentionNotification } from "@/context/notification"
+import { useNotification } from "@/context/notification"
+import { DialogNeedsYou } from "@/components/needs-you-dialog"
 import { ServerConnection, useServer } from "@/context/server"
 import { useServerSync } from "@/context/server-sync"
 import { tabKey, useTabs, type DraftTab } from "@/context/tabs"
@@ -81,6 +81,7 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
   const tabs = useTabs()
   const sync = useServerSync()
   const notification = useNotification()
+  const dialog = useDialog()
   const useV2Titlebar = createMemo(() => settings.general.newLayoutDesigns())
   const mobile = createMediaQuery("(max-width: 767px)")
   const bottom = createMemo(() => useV2Titlebar() && mobile() && settings.general.mobileTitlebarPosition() === "bottom")
@@ -203,12 +204,25 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
       title: language.t("command.needsYou.next"),
       category: language.t("command.category.view"),
       keybind: "mod+shift+u",
-      disabled: notification.attention.count() === 0,
+      disabled: notification.inbox.count() === 0,
       onSelect: () => {
-        const next = notification.attention.list()[0]
-        if (!next?.directory || !next.session) return
+        const next = notification.inbox.list()[0]
+        if (!next?.directory) return
+        if (!next.session || next.session === "global") {
+          navigate(`/${base64Encode(next.directory)}`)
+          return
+        }
         notification.session.markViewed(next.session)
         navigate(`/${base64Encode(next.directory)}/session/${next.session}`)
+      },
+    },
+    {
+      id: "attention.open",
+      title: language.t("ops.attention.inbox.open"),
+      category: language.t("command.category.view"),
+      disabled: notification.inbox.count() === 0,
+      onSelect: () => {
+        dialog.show(() => <DialogNeedsYou />)
       },
     },
   ])
@@ -565,14 +579,17 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
             </div>
 
             <div
+              data-slot="titlebar-right"
               classList={{
-                "flex items-center min-w-0 justify-end": true,
+                "ml-auto flex min-w-6 shrink-0 items-center justify-end gap-1.5": true,
                 "pr-2": !windows(),
               }}
               data-tauri-drag-region
             >
+              <div id="opencode-titlebar-right" class="flex shrink-0 items-center justify-end gap-1" />
+              {/* Keep the account last among app controls; native Windows
+                  caption buttons remain outside this row. */}
               <GitHubAuthButton />
-              <div id="opencode-titlebar-right" class="flex items-center gap-1 shrink-0 justify-end" />
               <Show when={windows()}>
                 <div class="shrink-0" style={{ width: windowsControlsWidth() }} />
               </Show>
@@ -600,70 +617,50 @@ type TitlebarV2RightState = {
 function NeedsYouButton() {
   const language = useLanguage()
   const notification = useNotification()
-  const navigate = useNavigate()
-  const items = createMemo(() => notification.attention.list())
-
-  const open = (item: AttentionNotification) => {
-    if (!item.directory || !item.session) return
-    notification.session.markViewed(item.session)
-    navigate(`/${base64Encode(item.directory)}/session/${item.session}`)
-  }
+  const dialog = useDialog()
+  const items = createMemo(() => notification.inbox.list())
 
   return (
     <Show when={items().length > 0}>
-      <MenuV2 placement="bottom-end" gutter={6}>
-        <MenuV2.Trigger
-          class="relative flex size-7 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted outline-none transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover data-[expanded]:bg-v2-overlay-simple-overlay-pressed"
-          aria-label={language.t("notification.needsYou.title", { count: items().length })}
+      <TooltipV2 placement="bottom" value={language.t("notification.needsYou.title", { count: items().length })}>
+        <button
+          type="button"
+          class="relative flex size-7 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted outline-none transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover"
+          aria-label={language.t("ops.attention.inbox.open")}
+          aria-haspopup="dialog"
+          onClick={() => dialog.show(() => <DialogNeedsYou />)}
         >
           <IconV2 name="status" size="small" />
           <span class="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-v2-icon-icon-accent px-1 text-[9px] font-[600] leading-none text-v2-text-text-contrast">
             {items().length > 9 ? "9+" : items().length}
           </span>
-        </MenuV2.Trigger>
-        <MenuV2.Portal>
-          <MenuV2.Content class="w-[320px]">
-            <MenuV2.Group>
-              <MenuV2.GroupLabel>
-                {language.t("notification.needsYou.title", { count: items().length })}
-              </MenuV2.GroupLabel>
-              <For each={items()}>
-                {(item) => (
-                  <MenuV2.Item onSelect={() => open(item)}>
-                    <span class="flex min-w-0 flex-1 items-center gap-2">
-                      <IconV2 name={item.type === "permission" ? "check" : "message"} size="small" class="shrink-0" />
-                      <span class="flex min-w-0 flex-1 flex-col">
-                        <span class="truncate text-v2-text-text-base">{item.title}</span>
-                        <span class="truncate text-[11px] text-v2-text-text-faint">{item.detail}</span>
-                      </span>
-                    </span>
-                  </MenuV2.Item>
-                )}
-              </For>
-            </MenuV2.Group>
-          </MenuV2.Content>
-        </MenuV2.Portal>
-      </MenuV2>
+        </button>
+      </TooltipV2>
     </Show>
   )
 }
 
 function TitlebarV2Right(props: { state: TitlebarV2RightState }) {
   return (
-    <div class="relative z-20 flex shrink-0 items-center justify-end gap-0 overflow-visible">
+    <div
+      data-slot="titlebar-v2-right"
+      class="relative z-20 ml-auto flex min-w-6 shrink-0 items-center justify-end gap-1.5 overflow-visible"
+    >
       <NeedsYouButton />
-      <GitHubAuthButton />
       <Show when={props.state.update.visible}>
         <TitlebarUpdateIconButton state={props.state.update} />
       </Show>
+      {/* Session-header actions mount to the left of the account so the avatar
+          remains the right anchor even while those actions appear. */}
       <div id="opencode-titlebar-right" class="flex shrink-0 items-center justify-end gap-0" />
+      <GitHubAuthButton />
     </div>
   )
 }
 
 function TitlebarUpdateIconButton(props: { state: TitlebarUpdatePillState }) {
   return (
-    <div class="group relative mr-3 h-5 w-5 shrink-0 rounded-full bg-v2-background-bg-deep transition-[width] duration-150 ease-out hover:z-30 hover:w-[68px] focus-within:z-30 focus-within:w-[68px] motion-reduce:transition-none">
+    <div class="group relative h-5 w-5 shrink-0 rounded-full bg-v2-background-bg-deep transition-[width] duration-150 ease-out hover:z-30 hover:w-[68px] focus-within:z-30 focus-within:w-[68px] motion-reduce:transition-none">
       <button
         type="button"
         class="absolute right-0 top-0 z-10 flex h-5 w-5 items-center justify-end overflow-hidden rounded-full bg-v2-icon-icon-accent/20 text-v2-icon-icon-accent transition-[width,background-color] duration-150 ease-out group-hover:w-[68px] group-hover:bg-[color-mix(in_srgb,var(--v2-icon-icon-accent)_20%,var(--v2-background-bg-deep))] group-focus-within:w-[68px] group-focus-within:bg-[color-mix(in_srgb,var(--v2-icon-icon-accent)_20%,var(--v2-background-bg-deep))] focus-visible:outline-none disabled:opacity-60 motion-reduce:transition-none"

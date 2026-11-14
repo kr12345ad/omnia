@@ -129,10 +129,12 @@ export function registerIpcHandlers(deps: Deps) {
   })
   ipcMain.handle(
     "import-sessions-run",
-    async (_event: IpcMainInvokeEvent, input: { kind: "opencode" | "codex"; path: string }) => {
-      const { importCodexFile, importOpencodeDb } = await import("./session-import")
+    async (_event: IpcMainInvokeEvent, input: { kind: "opencode" | "codex" | "claude" | "chatgpt"; path: string }) => {
+      const { importChatGptFile, importClaudeFile, importCodexFile, importOpencodeDb } = await import("./session-import")
       const userData = app.getPath("userData")
       const destination = join(userData, "OMNIA.db")
+      if (input.kind === "claude") return importClaudeFile(destination, input.path, userData)
+      if (input.kind === "chatgpt") return importChatGptFile(destination, input.path, userData)
       if (input.kind === "codex") return importCodexFile(destination, input.path, userData)
       return importOpencodeDb(destination, input.path, userData)
     },

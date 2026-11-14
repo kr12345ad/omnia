@@ -1,5 +1,8 @@
 import { ApprovalRegistry, operationFingerprint } from "../security/approval"
+import { createAuditEvent, type AuditTrail } from "../security/audit"
 import type { OperationInput } from "../security/types"
+import type { JournalWriter } from "./journal"
+import type { LeaseStore } from "./ops/leases"
 
 export const OMNIA_SCOPES = [
   "SCREEN_READ",
@@ -66,6 +69,32 @@ export interface PermissionDecision {
   readonly required: readonly OmniaScope[]
   readonly missing: readonly OmniaScope[]
   readonly reason?: string
+  // Present only when a durable lease satisfied the decision.
+  readonly leaseId?: string
+}
+
+export type PermissionOrigin = "session" | "desktop" | "remote"
+export type PermissionMode = "live" | "simulate"
+
+// What the gate/journal/receipts see for each decision. This is deliberately
+// separate from the returned decision: it carries the caller context the
+// journal records even when the decision is denied.
+export interface PermissionDecisionRecord {
+  readonly action: string
+  readonly allowed: boolean
+  readonly status: PermissionDecision["status"]
+  readonly required: readonly OmniaScope[]
+  readonly missing: readonly OmniaScope[]
+  readonly reason?: string
+  readonly leaseId?: string
+  readonly sessionId?: string
+  readonly computerId?: string
+  readonly app?: string
+  readonly origin: PermissionOrigin
+  readonly mode: PermissionMode
+  readonly at: number
+  readonly metadata: Readonly<Record<string, unknown>>
+  readonly resources: readonly string[]
 }
 
 export interface ApprovalInput {
@@ -83,6 +112,16 @@ export interface PermissionEvaluationOptions {
   // fingerprint-bound approval (see /v1/permissions/approve) be matched
   // against the operation instead of trusting a self-asserted boolean.
   readonly operation?: OperationInput
+  // An explicit lease the caller wants to spend, or an automatic match when
+  // omitted. A lease only matches when it covers every required scope and its
+  // computer/app constraints agree with this request.
+  readonly leaseId?: string
+  readonly computerId?: string
+  readonly app?: string
+  readonly action?: string
+  readonly origin?: PermissionOrigin
+  readonly mode?: PermissionMode
+  readonly metadata?: Readonly<Record<string, unknown>>
 }
 
 export interface PermissionManagerOptions {
@@ -90,6 +129,11 @@ export interface PermissionManagerOptions {
   readonly approvals?: ApprovalRegistry
   readonly grantTtlMs?: number
   readonly maxSessionGrants?: number
+  readonly leases?: LeaseStore
+  readonly journal?: JournalWriter
+  readonly trail?: AuditTrail
+  readonly onDecision?: (record: PermissionDecisionRecord) => void
+  readonly allowLeaseSecrets?: boolean
 }
 
 const SESSION_GRANT_TTL_MS = 15 * 60 * 1000
@@ -138,6 +182,11 @@ export class PermissionManager {
   private readonly approvals: ApprovalRegistry | undefined
   private readonly grantTtlMs: number
   private readonly maxSessionGrants: number
+  private leases: LeaseStore | undefined
+  private journal: JournalWriter | undefined
+  private trail: AuditTrail | undefined
+  private onDecision: ((record: PermissionDecisionRecord) => void) | undefined
+  private allowLeaseSecrets: boolean
 
   constructor(
     initial: Partial<Record<OmniaScope, PermissionState>> = {},
@@ -150,6 +199,28 @@ export class PermissionManager {
     this.approvals = options.approvals
     this.grantTtlMs = options.grantTtlMs ?? SESSION_GRANT_TTL_MS
     this.maxSessionGrants = options.maxSessionGrants ?? MAX_SESSION_GRANTS
+    this.leases = options.leases
+    this.journal = options.journal
+    this.trail = options.trail
+    this.onDecision = options.onDecision
+    this.allowLeaseSecrets = options.allowLeaseSecrets === true
+  }
+
+  // The server constructs the permission manager before its ops runtime, so
+  // the runtime attaches the durable store/journal here. Existing attachments
+  // win: a second caller must not swap the journal under a live manager.
+  attachAudit(input: {
+    readonly leases?: LeaseStore
+    readonly journal?: JournalWriter
+    readonly trail?: AuditTrail
+    readonly onDecision?: (record: PermissionDecisionRecord) => void
+    readonly allowLeaseSecrets?: boolean
+  }): void {
+    this.leases ??= input.leases
+    this.journal ??= input.journal
+    this.trail ??= input.trail
+    this.onDecision ??= input.onDecision
+    if (input.allowLeaseSecrets !== undefined) this.allowLeaseSecrets = input.allowLeaseSecrets
   }
 
   state(scope: OmniaScope): PermissionState {
@@ -194,6 +265,38 @@ export class PermissionManager {
   }
 
   evaluate(required: readonly OmniaScope[], options: PermissionEvaluationOptions = {}): PermissionDecision {
+    const origin = options.origin ?? "session"
+    // A lease is a bounded autonomy grant, never an operator-policy override:
+    // a scope left at "denied" still needs an explicit approval grant, except
+    // SECRETS when the composition root explicitly opted into leasing it.
+    const leaseEligible = required.every(
+      (scope) => this.states[scope] !== "denied" || (scope === "SECRETS" && this.allowLeaseSecrets),
+    )
+    const mayUseLease = this.leases !== undefined && leaseEligible && (options.leaseId !== undefined || origin !== "desktop")
+    const lease = mayUseLease
+      ? this.leases!.authorize({
+          scopes: required,
+          ...(options.leaseId === undefined ? {} : { leaseId: options.leaseId }),
+          ...(options.computerId === undefined ? {} : { computerId: options.computerId }),
+          ...(options.app === undefined ? {} : { app: options.app }),
+          now: this.now(),
+        })
+      : undefined
+    const decision =
+      lease?.matched === true
+        ? {
+            allowed: true,
+            status: "granted" as const,
+            required,
+            missing: [],
+            reason: `Lease ${lease.lease.id} grants ${required.join(", ")}.`,
+            leaseId: lease.lease.id,
+          }
+        : this.evaluatePolicy(required, options)
+    return this.recordDecision(decision, required, options, origin)
+  }
+
+  private evaluatePolicy(required: readonly OmniaScope[], options: PermissionEvaluationOptions): PermissionDecision {
     const sessionGrants = new Set(this.grantedScopes(options.sessionId))
     const approval = options.approval
     const approved = approval?.approved === true
@@ -260,6 +363,79 @@ export class PermissionManager {
       missing: scopeMissing,
       reason: `Approval required for: ${scopeMissing.join(", ")}`,
     }
+  }
+
+  recordDecision(
+    decision: PermissionDecision,
+    required: readonly OmniaScope[],
+    options: PermissionEvaluationOptions,
+    origin: PermissionOrigin,
+  ): PermissionDecision {
+    const action = options.action ?? options.operation?.action ?? "permission.evaluate"
+    const mode = options.mode ?? "live"
+    const resources = options.operation === undefined
+      ? []
+      : [...(options.operation.resources ?? []), ...(options.operation.resource === undefined ? [] : [options.operation.resource])]
+    const event = createAuditEvent({
+      type: decision.allowed ? "permission.evaluated" : decision.status === "denied" ? "permission.denied" : "permission.required",
+      outcome: decision.allowed ? "allowed" : decision.status === "denied" ? "denied" : "permission_required",
+      action,
+      resources,
+      reason: decision.reason ?? (decision.allowed ? "Permission granted." : "Permission required."),
+      ...(options.sessionId === undefined ? {} : { actor: `session:${options.sessionId}` }),
+      metadata: {
+        required,
+        missing: decision.missing,
+        origin,
+        mode,
+        ...(decision.leaseId === undefined ? {} : { leaseId: decision.leaseId }),
+        ...(options.leaseId === undefined ? {} : { requestedLeaseId: options.leaseId }),
+        ...(options.computerId === undefined ? {} : { computerId: options.computerId }),
+        ...(options.app === undefined ? {} : { app: options.app }),
+        ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+        ...(options.metadata ?? {}),
+      },
+    })
+    const journaled = this.journal?.append(event, {
+      ...(decision.leaseId === undefined ? {} : { leaseId: decision.leaseId }),
+      origin,
+      mode,
+      ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+      ...(options.computerId === undefined ? {} : { computerId: options.computerId }),
+      ...(typeof options.metadata?.turnId === "string" ? { turnId: options.metadata.turnId } : {}),
+    })
+    this.trail?.record(event)
+    this.onDecision?.({
+      action,
+      allowed: decision.allowed,
+      status: decision.status,
+      required,
+      missing: decision.missing,
+      ...(decision.reason === undefined ? {} : { reason: decision.reason }),
+      ...(decision.leaseId === undefined ? {} : { leaseId: decision.leaseId }),
+      ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+      ...(options.computerId === undefined ? {} : { computerId: options.computerId }),
+      ...(options.app === undefined ? {} : { app: options.app }),
+      origin,
+      mode,
+      at: this.now(),
+      metadata: options.metadata ?? {},
+      resources,
+    })
+    // Strict journaling can only fail closed after the decision exists; the
+    // lease was already spent, so the denial names the storage failure instead
+    // of silently allowing an unjournaled action.
+    if (journaled === false) {
+      return {
+        allowed: false,
+        status: "denied",
+        required,
+        missing: required,
+        reason: "The decision journal is unavailable.",
+        ...(decision.leaseId === undefined ? {} : { leaseId: decision.leaseId }),
+      }
+    }
+    return decision
   }
 
   describe(scope: OmniaScope): string {
