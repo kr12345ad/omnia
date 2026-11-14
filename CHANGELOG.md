@@ -125,6 +125,10 @@
   Home, search, or any session list, and an existing tab for it is closed.
 - Attachment files are applied to launched drafts and listed in the
   confirmation dialog even when the legacy pinned-context list is empty.
+- The active recipe now sits in the composer footer, where the next message is
+  written. Click it to manage recipes, or use its × to turn the recipe off for
+  the current session. When no recipe is active, a **Recipe** control opens the
+  Recipes page without leaving the session.
 
 ### Settings and shell polish
 

@@ -187,8 +187,11 @@ export const OPS_SETTINGS = {
   "ops.recipes.source.auto": "Auto",
   "ops.recipes.applied": "“{{name}}” is now part of this session and will be applied to your next message.",
   "ops.recipes.cleared": "“{{name}}” was removed from this session.",
+  "ops.recipes.composer.add": "Recipe",
+  "ops.recipes.composer.addHint": "Use a workspace recipe in this session",
+  "ops.recipes.composer.turnOff": "Turn off recipe",
   "ops.recipes.indicatorHint":
-    "Workspace recipe “{{name}}” is part of this session's system prompt. Remove it in Settings → Recipes.",
+    "Workspace recipe “{{name}}” is part of this session. Click to manage it, or use the × to turn it off.",
   "ops.recipes.use.title": "Use recipe in this session?",
   "ops.recipes.use.description":
     "Apply “{{name}}” to the session you have open. The recipe, including its working style, becomes part of its system prompt and stays until you remove it.",

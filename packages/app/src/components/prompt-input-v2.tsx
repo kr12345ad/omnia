@@ -125,8 +125,8 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
             }
           />
         }
+        footerControls={<ComposerOpsIndicator />}
       />
-      <ComposerOpsIndicator />
     </div>
   )
 }

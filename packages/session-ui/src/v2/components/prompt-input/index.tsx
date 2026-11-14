@@ -45,6 +45,8 @@ export type PromptInputV2Props = {
   borderUnderlay?: boolean
   class?: string
   modelControl?: JSX.Element
+  /** Extra composer state, rendered inside the input footer beside the model controls. */
+  footerControls?: JSX.Element
   variantControlVisible?: boolean
   attachKeybind?: string[]
   attachShortcut?: string
@@ -298,6 +300,7 @@ export function PromptInputV2(props: PromptInputV2Props) {
                 </Show>
               )}
             </Show>
+            {props.footerControls}
           </div>
           <PromptInputV2SubmitButton
             mode={state.mode}
