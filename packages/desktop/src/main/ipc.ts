@@ -137,6 +137,7 @@ export function registerIpcHandlers(deps: Deps) {
         path: string
         format?:
           | "opencode-sqlite"
+          | "opencode-sqlite-v2"
           | "opencode-json-storage"
           | "opencode-json-session"
           | "codex-rollout"
@@ -145,13 +146,16 @@ export function registerIpcHandlers(deps: Deps) {
         sessionIds?: string[]
       },
     ) => {
-      const { importChatGptFile, importClaudeFile, importCodexFile, importOpencodeDb, importOpencodeJson } =
+      const { importChatGptFile, importClaudeFile, importCodexFile, importOpencodeDb, importOpencodeDbV2, importOpencodeJson } =
         await import("./session-import")
       const userData = app.getPath("userData")
       const destination = join(userData, "OMNIA.db")
       if (input.kind === "claude") return importClaudeFile(destination, input.path, userData, undefined, input.sessionIds)
       if (input.kind === "chatgpt") return importChatGptFile(destination, input.path, userData, undefined, input.sessionIds)
       if (input.kind === "codex") return importCodexFile(destination, input.path, userData, undefined, input.sessionIds)
+      if (input.format === "opencode-sqlite-v2") {
+        return importOpencodeDbV2(destination, input.path, userData, input.sessionIds)
+      }
       const { stat } = await import("node:fs/promises")
       const sourceStat = await stat(input.path).catch(() => undefined)
       const jsonSource =

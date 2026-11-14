@@ -51,7 +51,8 @@ hit.
 
 | Format | Location | Notes |
 | --- | --- | --- |
-| `opencode-sqlite` | `opencode*.db` under any scanned folder | Requires a `session` table plus `message` and/or `session_message`. Catalogues every session, not just databases in `~/.local/share/opencode`. |
+| `opencode-sqlite` | `opencode*.db` under any scanned folder | Legacy layout: requires a `session` table plus `message`. Catalogues every session, not just databases in `~/.local/share/opencode`. |
+| `opencode-sqlite-v2` | `opencode*.db` with non-empty `session_v2` and `session_message` tables | OpenCode 2.x layout. Preview reads `session_v2` and counts `session_message` rows; import maps selected v2 sessions, messages and content into the legacy app tables. |
 | `opencode-json-storage` | v1: `[project/<id>/]storage/session/info/*.json` + `storage/session/message/<sessionID>/*.json` + `storage/session/part/<sessionID>/<messageID>/*.json`; v2: `<dataRoot>/session/<projectID>/<sessionID>.json` + `message/<sessionID>/*.json` + `part/<messageID>/*.json` | Detects both layouts wherever they are found. A v2 data root is recognized by its `session`, `message` and `part` directories (with `session_diff`/`project` used when present); preview reads session files from `session/<projectID>` and counts messages per session. |
 | `opencode-json-session` | `session.json`, `ses_*.json`, `*.session.json` | Supports the `{ info, messages: [{ info, parts }] }` export shape, a `{ session, messages }` wrapper, a bare session-with-messages object, arrays of those, and `{ sessions: [...] }`. Unknown shapes are skipped and reported. |
 | `codex-rollout` | `rollout-*.jsonl` | Files over 50 MB are listed but the import reports the size limit instead of reading them. |
@@ -109,6 +110,26 @@ alone, and the other way around.
    `session_message` (the durable V2 history a continued session is resumed
    from), `todo`, `session_share`, and any other destination table carrying a
    `session_id` column.
+
+### OpenCode 2.x SQLite
+
+When `session_v2` is non-empty, the scanner labels the source
+`opencode-sqlite-v2` and previews `session_v2` rows instead of the empty legacy
+tables. Import maps the selection into the app's legacy tables:
+
+- `session_v2` → `session` through shared columns (`model` JSON, times,
+  directory, parent, project, cost and token columns are preserved).
+- `session_message` type `user` → a user `message` plus text/file/agent parts.
+  Files become data-URL file parts; the destination user data carries agent,
+  model and an empty summary diff list.
+- `session_message` type `assistant` → an assistant `message` whose parent is
+  the preceding user message in `seq` order. Its `content` maps to text,
+  reasoning, tool and file parts. Completed/errored tools keep their input,
+  output/error, title, metadata and source times; pending/running tools are
+  skipped.
+- Unsupported message types (`synthetic`, `system`, `compaction`, `idle`, …)
+  and unsupported content items are skipped and counted in `skippedParts`.
+- Source ids and timestamps are preserved; every insert is `INSERT OR IGNORE`.
 
 Never copied:
 
@@ -183,8 +204,9 @@ Never copied:
 
 - `packages/desktop/src/main/session-import.ts` — system scan, previews, JSON
   and database import routines. `session-import.test.ts` covers nested database
-  discovery, JSON storage discovery, single session files, junk JSON, bounded
-  scans, selective database import, part mapping, and idempotent reruns.
+  discovery, v2 SQLite preview/import and message/content mapping, JSON storage
+  discovery, single session files, junk JSON, bounded scans, selective database
+  import, part mapping, and idempotent reruns.
 - `packages/desktop/src/main/ipc.ts` — the `import-sources-detect` and
   `import-sessions-run` channels and the destination path.
 - `packages/app/src/components/settings-sessions.tsx`,

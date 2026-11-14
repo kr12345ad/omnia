@@ -10,6 +10,7 @@ interface ImportSource {
   readonly kind: "opencode" | "codex" | "claude" | "chatgpt"
   readonly format:
     | "opencode-sqlite"
+    | "opencode-sqlite-v2"
     | "opencode-json-storage"
     | "opencode-json-session"
     | "codex-rollout"

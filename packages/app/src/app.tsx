@@ -292,6 +292,7 @@ declare global {
           kind: "opencode" | "codex" | "claude" | "chatgpt"
           format:
             | "opencode-sqlite"
+            | "opencode-sqlite-v2"
             | "opencode-json-storage"
             | "opencode-json-session"
             | "codex-rollout"
@@ -323,6 +324,7 @@ declare global {
         path: string
         format?:
           | "opencode-sqlite"
+          | "opencode-sqlite-v2"
           | "opencode-json-storage"
           | "opencode-json-session"
           | "codex-rollout"

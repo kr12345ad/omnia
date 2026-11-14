@@ -19,6 +19,7 @@ export type ImportKind = "opencode" | "codex" | "claude" | "chatgpt"
 
 export type ImportFormat =
   | "opencode-sqlite"
+  | "opencode-sqlite-v2"
   | "opencode-json-storage"
   | "opencode-json-session"
   | "codex-rollout"
@@ -344,6 +345,13 @@ function optionalEpoch(value: unknown): number | null {
   return null
 }
 
+// OpenCode SQLite timestamps are already milliseconds. Never reinterpret small
+// synthetic values as seconds: the source schema is authoritative.
+function sqliteTime(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.max(0, Math.round(value))
+  return optionalEpoch(value) ?? undefined
+}
+
 async function mapLimit<T, R>(
   items: readonly T[],
   limit: number,
@@ -551,7 +559,55 @@ function previewSource(
   }
 }
 
-async function previewOpencodeDb(path: string): Promise<PreviewResult | undefined> {
+function previewOpencodeV2(db: DatabaseSync, path: string): PreviewResult | undefined {
+  try {
+    const columns = columnNames(db, "session_v2")
+    if (!columns.includes("id")) return undefined
+    const title = columns.includes("title") ? "title" : "NULL AS title"
+    const created = columns.includes("time_created") ? "time_created" : "NULL AS time_created"
+    const updated = columns.includes("time_updated") ? "time_updated" : "NULL AS time_updated"
+    const order = columns.includes("time_created") ? "time_created DESC" : "id"
+    const rows = db
+      .prepare(
+        `SELECT id, ${title}, ${created}, ${updated} FROM session_v2 ORDER BY ${order} LIMIT ${MAX_PREVIEW_SESSIONS + 1}`,
+      )
+      .all() as Record<string, unknown>[]
+    const truncated = rows.length > MAX_PREVIEW_SESSIONS
+    const counts = new Map<string, number>()
+    for (const row of db
+      .prepare("SELECT session_id, COUNT(*) AS n FROM session_message GROUP BY session_id")
+      .all() as Record<string, unknown>[]) {
+      counts.set(String(row.session_id), Number(row.n ?? 0))
+    }
+    const items = rows.slice(0, MAX_PREVIEW_SESSIONS).flatMap((row) => {
+      if (typeof row.id !== "string" || row.id.length === 0) return []
+      return [
+        {
+          id: row.id,
+          sessionId: row.id,
+          title: typeof row.title === "string" ? row.title : "",
+          created: sqliteTime(row.time_created) ?? null,
+          updated: sqliteTime(row.time_updated) ?? null,
+          messages: counts.get(row.id) ?? 0,
+        },
+      ]
+    })
+    if (items.length === 0) return undefined
+    const notes = truncated ? [`Only the first ${MAX_PREVIEW_SESSIONS} sessions were listed.`] : []
+    return previewSource(
+      { kind: "opencode", format: "opencode-sqlite-v2", path },
+      items,
+      statSync(path).size,
+      notes,
+      truncated,
+      0,
+    )
+  } catch {
+    return undefined
+  }
+}
+
+export async function previewOpencodeDb(path: string): Promise<PreviewResult | undefined> {
   const { DatabaseSync } = await import("node:sqlite")
   let db
   try {
@@ -566,6 +622,10 @@ async function previewOpencodeDb(path: string): Promise<PreviewResult | undefine
         .all()
         .map((row) => String(row.name)),
     )
+    if (tables.has("session_v2") && tables.has("session_message") && columnNames(db, "session_v2").includes("id")) {
+      const count = Number(db.prepare("SELECT COUNT(*) AS n FROM session_v2").get()?.n ?? 0)
+      if (count > 0) return previewOpencodeV2(db, path)
+    }
     if (!tables.has("session")) return undefined
     const columns = columnNames(db, "session")
     if (!columns.includes("id")) return undefined
@@ -2339,17 +2399,296 @@ function columnNames(db: DatabaseSync, table: string): string[] {
   }
 }
 
+function sqliteJson(value: unknown): unknown {
+  if (typeof value !== "string") return value
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    return undefined
+  }
+}
+
+function v2Model(value: unknown): { id: string; providerID: string; variant?: string } | undefined {
+  return jsonModel(sqliteJson(value))
+}
+
+function v2AgentName(value: unknown): string | undefined {
+  if (typeof value === "string") return value
+  const item = asObject(value)
+  return stringValue(item?.name) ?? stringValue(item?.agent)
+}
+
+function v2PartTime(value: unknown, fallback: number): { start: number; end: number } {
+  const time = asObject(value)
+  const start = sqliteTime(time?.created ?? time?.ran ?? time?.start) ?? fallback
+  const end = sqliteTime(time?.completed ?? time?.ran ?? time?.end) ?? start
+  return { start: Math.max(0, Math.round(start)), end: Math.max(start, Math.round(end)) }
+}
+
+function v2FilePart(value: unknown): Record<string, unknown> | undefined {
+  const file = asObject(value)
+  if (!file) return
+  const mime = stringValue(file.mime)
+  const data = stringValue(file.data)
+  const source = asObject(file.source)
+  const url = stringValue(file.url) ?? (data !== undefined && mime !== undefined ? `data:${mime};base64,${data}` : stringValue(source?.uri))
+  if (mime === undefined || url === undefined || url.length === 0) return
+  return {
+    type: "file",
+    mime,
+    url,
+    ...(stringValue(file.filename) !== undefined
+      ? { filename: file.filename }
+      : stringValue(file.name) !== undefined
+        ? { filename: file.name }
+        : {}),
+  }
+}
+
+function v2ContentParts(
+  content: unknown,
+  messageID: string,
+  fallback: number,
+): { parts: { id: string; data: Record<string, unknown> }[]; skipped: number } {
+  if (!Array.isArray(content)) return { parts: [], skipped: 0 }
+  let skipped = 0
+  const parts = content.flatMap((entry, index) => {
+    const item = asObject(entry)
+    if (!item) {
+      skipped += 1
+      return []
+    }
+    const type = stringValue(item.type)
+    if (type === "text") {
+      const text = stringValue(item.text)
+      if (text === undefined) {
+        skipped += 1
+        return []
+      }
+      return [
+        {
+          id: stableId("prt", `${messageID}:content:${index}`),
+          data: {
+            type: "text",
+            text,
+            ...(asObject(item.time) === undefined ? {} : { time: v2PartTime(item.time, fallback) }),
+          },
+        },
+      ]
+    }
+    if (type === "reasoning") {
+      const text = stringValue(item.text)
+      if (text === undefined) {
+        skipped += 1
+        return []
+      }
+      return [
+        {
+          id: stableId("prt", `${messageID}:content:${index}`),
+          data: {
+            type: "reasoning",
+            text,
+            time: v2PartTime(item.time, fallback),
+            ...(asObject(item.metadata) === undefined ? {} : { metadata: item.metadata }),
+          },
+        },
+      ]
+    }
+    if (type === "file") {
+      const part = v2FilePart(item)
+      if (part === undefined) {
+        skipped += 1
+        return []
+      }
+      return [{ id: stableId("prt", `${messageID}:content:${index}`), data: part }]
+    }
+    if (type !== "tool") {
+      skipped += 1
+      return []
+    }
+    const tool = stringValue(item.name) ?? stringValue(item.tool) ?? "tool"
+    const state = asObject(item.state)
+    const status = stringValue(state?.status)
+    if (state === undefined || (status !== "completed" && status !== "error")) {
+      skipped += 1
+      return []
+    }
+    const time = v2PartTime(state.time, fallback)
+    const input = asObject(state.input) ?? {}
+    const metadata = asObject(state.metadata) ?? {}
+    const output = Array.isArray(state.content)
+      ? state.content
+          .flatMap((part) => {
+            const text = asObject(part)?.text
+            return typeof text === "string" ? [text] : []
+          })
+          .join("")
+      : (stringValue(state.output) ?? "")
+    const callID = stringValue(item.id) ?? stableId("prt", `${messageID}:call:${index}`).replace("prt_", "call_")
+    return [
+      {
+        id: stableId("prt", `${messageID}:content:${index}`),
+        data: {
+          type: "tool",
+          tool,
+          callID,
+          state:
+            status === "completed"
+              ? {
+                  status: "completed",
+                  input,
+                  output,
+                  title: stringValue(state.title) ?? tool,
+                  metadata,
+                  time,
+                }
+              : {
+                  status: "error",
+                  input,
+                  error:
+                    stringValue(state.error) ??
+                    stringValue(asObject(state.error)?.message) ??
+                    (output.length > 0 ? output : "tool failed"),
+                  metadata,
+                  time,
+                },
+          ...(asObject(item.metadata) === undefined ? {} : { metadata: item.metadata }),
+        },
+      },
+    ]
+  })
+  return { parts, skipped }
+}
+
+function v2UserMessage(
+  row: Record<string, unknown>,
+  session: Record<string, unknown>,
+  model: { id: string; providerID: string; variant?: string } | undefined,
+  fallback: number,
+): { data: Record<string, unknown>; parts: { id: string; data: Record<string, unknown> }[]; skipped: number; created: number; updated: number } {
+  const info = asObject(sqliteJson(row.data)) ?? {}
+  const time = asObject(info.time)
+  const created = sqliteTime(time?.created ?? row.time_created) ?? fallback
+  const updated = sqliteTime(row.time_updated) ?? created
+  const text = stringValue(info.text) ?? ""
+  const agents = Array.isArray(info.agents) ? info.agents : []
+  const agent = agents.flatMap((entry) => {
+    const name = v2AgentName(entry)
+    return name === undefined ? [] : [name]
+  })[0] ?? stringValue(session.agent) ?? "build"
+  const files = Array.isArray(info.files) ? info.files : []
+  let skipped = 0
+  const parts: { id: string; data: Record<string, unknown> }[] = []
+  if (text.length > 0) {
+    parts.push({ id: stableId("prt", `${String(row.id)}:user:text`), data: { type: "text", text } })
+  }
+  files.forEach((entry, index) => {
+    const part = v2FilePart(entry)
+    if (part === undefined) {
+      skipped += 1
+      return
+    }
+    parts.push({ id: stableId("prt", `${String(row.id)}:user:file:${index}`), data: part })
+  })
+  agents.forEach((entry, index) => {
+    const name = v2AgentName(entry)
+    if (name === undefined) return
+    parts.push({ id: stableId("prt", `${String(row.id)}:user:agent:${index}`), data: { type: "agent", name } })
+  })
+  return {
+    created,
+    updated,
+    skipped,
+    parts,
+    data: {
+      role: "user",
+      time: { created },
+      agent,
+      model: {
+        providerID: model?.providerID ?? "opencode",
+        modelID: model?.id ?? "unknown",
+        ...(model?.variant === undefined ? {} : { variant: model.variant }),
+      },
+      summary: { diffs: [] },
+    },
+  }
+}
+
+function v2AssistantMessage(
+  row: Record<string, unknown>,
+  session: Record<string, unknown>,
+  model: { id: string; providerID: string; variant?: string } | undefined,
+  parentID: string,
+  fallback: number,
+): { data: Record<string, unknown>; parts: { id: string; data: Record<string, unknown> }[]; skipped: number; created: number; updated: number } {
+  const info = asObject(sqliteJson(row.data)) ?? {}
+  const time = asObject(info.time)
+  const created = sqliteTime(time?.created ?? row.time_created) ?? fallback
+  const completed = sqliteTime(time?.completed)
+  const updated = sqliteTime(row.time_updated) ?? completed ?? created
+  const selected = v2Model(info.model) ?? model
+  const cwd = stringValue(session.directory) ?? homedir()
+  const { parts, skipped } = v2ContentParts(info.content, String(row.id), created)
+  return {
+    created,
+    updated,
+    skipped,
+    parts,
+    data: {
+      role: "assistant",
+      time: { created, ...(completed === null ? {} : { completed }) },
+      parentID,
+      modelID: selected?.id ?? "unknown",
+      providerID: selected?.providerID ?? "opencode",
+      mode: stringValue(session.agent) ?? "build",
+      agent: stringValue(info.agent) ?? stringValue(session.agent) ?? "build",
+      path: { cwd, root: cwd },
+      cost: finiteValue(info.cost) ?? 0,
+      tokens: jsonTokens(info.tokens),
+      ...(selected?.variant === undefined ? {} : { variant: selected.variant }),
+      ...(stringValue(info.finish) === undefined ? {} : { finish: info.finish }),
+    },
+  }
+}
+
 // Copies an OpenCode database into the Omnia database. Every insert is
 // `INSERT OR IGNORE` on a primary key, so a rerun only adds what is missing and
 // an interrupted import can be started again without duplicating history.
 // Source rows are read through column intersection and copied verbatim; the
 // source database is opened read-only and never modified.
+async function hasOpencodeV2Sessions(sourcePath: string): Promise<boolean> {
+  const { DatabaseSync } = await import("node:sqlite")
+  let db
+  try {
+    db = new DatabaseSync(sourcePath, { readOnly: true })
+  } catch {
+    return false
+  }
+  try {
+    const tables = new Set(
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map((row) => String(row.name)),
+    )
+    if (!tables.has("session_v2") || !tables.has("session_message")) return false
+    return Number(db.prepare("SELECT COUNT(*) AS n FROM session_v2").get()?.n ?? 0) > 0
+  } catch {
+    return false
+  } finally {
+    db.close()
+  }
+}
+
 export async function importOpencodeDb(
   destDbPath: string,
   sourcePath: string,
   userDataPath: string,
   sessionIds?: readonly string[],
 ): Promise<ImportReport> {
+  if (await hasOpencodeV2Sessions(sourcePath)) {
+    return importOpencodeDbV2(destDbPath, sourcePath, userDataPath, sessionIds)
+  }
   const { DatabaseSync } = await import("node:sqlite")
   if (!existsSync(destDbPath)) throw new Error(`Omnia database not found: ${destDbPath}`)
   if (resolve(destDbPath) === resolve(sourcePath)) throw new Error("Source and destination are the same database")
@@ -2604,6 +2943,217 @@ export async function importOpencodeDb(
     importedParts,
     skippedSessions,
     skippedParts: 0,
+    sessions: sessionRefs,
+    errors,
+  }
+}
+
+// OpenCode 2.x keeps active history in `session_v2`/`session_message`. The app
+// still renders the legacy `session`/`message`/`part` tables, so this maps the
+// v2 rows into those shapes without touching the source database.
+export async function importOpencodeDbV2(
+  destDbPath: string,
+  sourcePath: string,
+  userDataPath: string,
+  sessionIds?: readonly string[],
+): Promise<ImportReport> {
+  const { DatabaseSync } = await import("node:sqlite")
+  if (!existsSync(destDbPath)) throw new Error(`Omnia database not found: ${destDbPath}`)
+  if (resolve(destDbPath) === resolve(sourcePath)) throw new Error("Source and destination are the same database")
+  const dest = new DatabaseSync(destDbPath)
+  const source = new DatabaseSync(sourcePath, { readOnly: true })
+  const errors: string[] = []
+  let importedSessions = 0
+  let importedMessages = 0
+  let importedParts = 0
+  let skippedSessions = 0
+  let selectedSessions = 0
+  let skippedParts = 0
+  let sessionRefs: ImportedSessionRef[] = []
+  try {
+    dest.exec("PRAGMA busy_timeout = 5000")
+    const destinationTables = tableNames(dest)
+    const sourceTables = tableNames(source)
+    if (!sourceTables.has("session_v2") || !sourceTables.has("session_message")) {
+      throw new Error(`${sourcePath} is not an OpenCode v2 database`)
+    }
+    if (!destinationTables.has("session") || !destinationTables.has("message") || !destinationTables.has("part")) {
+      throw new Error("Omnia database is missing the session tables")
+    }
+    const sharedColumns = (destinationTable: string, sourceTable = destinationTable) => {
+      if (!destinationTables.has(destinationTable) || !sourceTables.has(sourceTable)) return []
+      const sourceNames = new Set(columnNames(source, sourceTable))
+      return columnNames(dest, destinationTable).filter((name) => sourceNames.has(name) && name !== "rowid")
+    }
+    const statements = new Map<string, { run: (...params: SQLInputValue[]) => { changes: number | bigint } }>()
+    const insertRow = (table: string, names: string[], values: Record<string, unknown>) => {
+      if (names.length === 0) return false
+      const key = `${table}:${names.join(",")}`
+      let statement = statements.get(key)
+      if (statement === undefined) {
+        statement = dest.prepare(
+          `INSERT OR IGNORE INTO "${table}" (${names.map((name) => `"${name}"`).join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
+        )
+        statements.set(key, statement)
+      }
+      return Number(statement.run(...names.map((name) => toSql(values[name]))).changes) > 0
+    }
+    const allSessions = (source.prepare("SELECT * FROM session_v2").all() as Record<string, unknown>[]).filter(
+      (row): row is Record<string, unknown> & { id: string } => typeof row.id === "string",
+    )
+    const sessions =
+      sessionIds === undefined ? allSessions : allSessions.filter((session) => sessionIds.includes(session.id))
+    selectedSessions = sessions.length
+    sessionRefs = sessions.map((session) =>
+      sessionRef(session.id, stringValue(session.directory), stringValue(session.title)),
+    )
+    if (sessionIds !== undefined && sessions.length === 0) {
+      errors.push(`None of the selected sessions were found in ${sourcePath}.`)
+    }
+    const sessionColumns = sharedColumns("session", "session_v2")
+    const projectColumns = sharedColumns("project")
+    const directoryColumns = sharedColumns("project_directory")
+    if (sessions.length > 0) {
+      dest.exec("BEGIN IMMEDIATE")
+      try {
+        const projectIds = new Set(
+          sessions.flatMap((session) => (typeof session.project_id === "string" ? [session.project_id] : [])),
+        )
+        for (const projectId of projectIds) {
+          if (projectColumns.length > 0) {
+            const row = sourceTables.has("project")
+              ? (source.prepare("SELECT * FROM project WHERE id = ?").get(projectId) as
+                  | Record<string, unknown>
+                  | undefined)
+              : undefined
+            insertRow("project", projectColumns, row ?? placeholderProject(projectId, sessions))
+          }
+          if (directoryColumns.length === 0) continue
+          for (const row of source
+            .prepare("SELECT * FROM project_directory WHERE project_id = ?")
+            .all(projectId) as Record<string, unknown>[]) {
+            insertRow("project_directory", directoryColumns, row)
+          }
+        }
+        dest.exec("COMMIT")
+      } catch (error) {
+        try {
+          dest.exec("ROLLBACK")
+        } catch {
+          // Already rolled back; the error below carries the cause.
+        }
+        throw error
+      }
+    }
+    const messageColumns = ["id", "session_id", "time_created", "time_updated", "data"].filter((name) =>
+      columnNames(dest, "message").includes(name),
+    )
+    const partColumns = ["id", "message_id", "session_id", "time_created", "time_updated", "data"].filter((name) =>
+      columnNames(dest, "part").includes(name),
+    )
+    const messageSession = dest.prepare("SELECT session_id FROM message WHERE id = ?")
+    for (const session of sessions) {
+      try {
+        const fallback = sqliteTime(session.time_created) ?? Date.now()
+        const model = v2Model(session.model)
+        dest.exec("BEGIN IMMEDIATE")
+        try {
+          if (insertRow("session", sessionColumns, session)) importedSessions += 1
+          else if (dest.prepare("SELECT 1 AS present FROM session WHERE id = ?").get(session.id) === undefined) {
+            throw new Error(`session ${session.id} has no value for a required column`)
+          }
+          const rows = source
+            .prepare("SELECT * FROM session_message WHERE session_id = ? ORDER BY seq, id")
+            .all(session.id) as Record<string, unknown>[]
+          let lastUserId: string | undefined
+          for (const row of rows) {
+            const id = stringValue(row.id)
+            if (id === undefined) {
+              skippedParts += 1
+              continue
+            }
+            const type = stringValue(row.type)
+            if (type !== "user" && type !== "assistant") {
+              skippedParts += 1
+              continue
+            }
+            const held = messageSession.get(id) as { session_id: unknown } | undefined
+            if (held !== undefined && String(held.session_id) !== session.id) {
+              errors.push(`Message ${id} already belongs to another session; skipped.`)
+              skippedParts += 1
+              continue
+            }
+            const built =
+              type === "user"
+                ? v2UserMessage(row, session, model, fallback)
+                : v2AssistantMessage(row, session, model, lastUserId ?? id, fallback)
+            const messageRow = {
+              id,
+              session_id: session.id,
+              time_created: built.created,
+              time_updated: built.updated,
+              data: built.data,
+            }
+            if (insertRow("message", messageColumns, messageRow)) importedMessages += 1
+            if (type === "user") lastUserId = id
+            skippedParts += built.skipped
+            for (const part of built.parts) {
+              const partRow = {
+                id: part.id,
+                message_id: id,
+                session_id: session.id,
+                time_created: built.created,
+                time_updated: built.updated,
+                data: part.data,
+              }
+              if (insertRow("part", partColumns, partRow)) importedParts += 1
+            }
+          }
+          dest.exec("COMMIT")
+        } catch (error) {
+          try {
+            dest.exec("ROLLBACK")
+          } catch {
+            // Already rolled back; the error below carries the cause.
+          }
+          throw error
+        }
+      } catch (error) {
+        skippedSessions += 1
+        errors.push(`${session.id}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    skippedSessions = selectedSessions - importedSessions
+    try {
+      dest.exec("PRAGMA wal_checkpoint(TRUNCATE)")
+    } catch {
+      // Not fatal: the next checkpoint finishes the same work.
+    }
+  } finally {
+    source.close()
+    dest.close()
+  }
+  const ledger = readLedger(userDataPath)
+  const previous = ledger.opencode[sourcePath]
+  writeLedger(userDataPath, {
+    ...ledger,
+    opencode: {
+      ...ledger.opencode,
+      [sourcePath]: {
+        importedAt: Date.now(),
+        sessions: (previous?.sessions ?? 0) + importedSessions,
+        messages: (previous?.messages ?? 0) + importedMessages,
+      },
+    },
+  })
+  return {
+    source: sourcePath,
+    kind: "opencode",
+    importedSessions,
+    importedMessages,
+    importedParts,
+    skippedSessions,
+    skippedParts,
     sessions: sessionRefs,
     errors,
   }

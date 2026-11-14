@@ -13,6 +13,7 @@ export type ImportKind = "opencode" | "codex" | "claude" | "chatgpt"
 
 export type ImportFormat =
   | "opencode-sqlite"
+  | "opencode-sqlite-v2"
   | "opencode-json-storage"
   | "opencode-json-session"
   | "codex-rollout"

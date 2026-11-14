@@ -9,11 +9,13 @@ import {
   importClaudeFile,
   importCodexFile,
   importOpencodeDb,
+  importOpencodeDbV2,
   importOpencodeJson,
   mintId,
   parseChatGptConversations,
   parseClaudeTranscript,
   parseCodexRollout,
+  previewOpencodeDb,
   readLedger,
   scanImportSources,
 } from "./session-import"
@@ -53,6 +55,29 @@ function sourceDb(path: string): void {
     INSERT INTO blob VALUES ('hash-used', 'image/png', 3, 1, 1, 'abc', 10);
     INSERT INTO blob VALUES ('hash-unused', 'image/png', 3, 1, 1, 'xyz', 10);
     INSERT INTO blob_ref VALUES ('ses_one', 'msg_one', 'hash-used', 0);`)
+  db.close()
+}
+
+const V2_SCHEMA = `CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT, time_created INTEGER, time_updated INTEGER, sandboxes TEXT);
+    CREATE TABLE project_directory (project_id TEXT, directory TEXT, type TEXT, time_created INTEGER, PRIMARY KEY (project_id, directory));
+    CREATE TABLE session_v2 (id TEXT PRIMARY KEY, project_id TEXT, workspace_id TEXT, parent_id TEXT, slug TEXT, directory TEXT, path TEXT, title TEXT, version TEXT, share_url TEXT, summary_additions INTEGER, summary_deletions INTEGER, summary_files INTEGER, summary_diffs TEXT, metadata TEXT, cost REAL, tokens_input INTEGER, tokens_output INTEGER, tokens_reasoning INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER, revert TEXT, permission TEXT, agent TEXT, model TEXT, time_created INTEGER, time_updated INTEGER, time_compacting INTEGER, time_archived INTEGER, time_suspended INTEGER);
+    CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, time_updated INTEGER, data TEXT);`
+
+function v2SourceDb(path: string): void {
+  const db = new DatabaseSync(path)
+  db.exec(`${V2_SCHEMA}
+    INSERT INTO project VALUES ('prj-v2', '/work/v2', 1, 2, '[]');
+    INSERT INTO session_v2 (id, project_id, slug, directory, title, version, metadata, cost, tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write, agent, model, time_created, time_updated)
+      VALUES ('ses_v2_one', 'prj-v2', 'v2-one', '/work/v2', 'V2 first session', '2.3.0', '{"mode":"code"}', 0.5, 10, 20, 3, 1, 2, 'build', '{"id":"deepseek-v4.1-flash","providerID":"opencode-go","variant":"max"}', 1000, 4000);
+    INSERT INTO session_v2 (id, project_id, slug, directory, title, version, agent, model, time_created, time_updated)
+      VALUES ('ses_v2_two', 'prj-v2', 'v2-two', '/work/v2', 'V2 second session', '2.3.0', 'build', NULL, 5000, 6000);
+    INSERT INTO session_message VALUES ('msg_v2_user1', 'ses_v2_one', 'user', 1, 1000, 1000, '{"time":{"created":1000},"text":"hello v2","files":[{"mime":"image/png","name":"a.png","data":"aGVsbG8="}],"agents":["build"]}');
+    INSERT INTO session_message VALUES ('msg_v2_asst1', 'ses_v2_one', 'assistant', 2, 1100, 1500, '{"time":{"created":1100,"completed":1500},"agent":"build","model":{"id":"gpt-5","providerID":"openai"},"content":[{"type":"reasoning","text":"think","time":{"created":1200,"completed":1300}},{"type":"text","text":"answer"},{"type":"tool","id":"call_1","name":"shell","state":{"status":"completed","input":{"cmd":"ls"},"content":[{"type":"text","text":"out"}],"metadata":{"exit":0},"title":"ls","time":{"created":1300,"completed":1400}}},{"type":"tool","id":"call_2","name":"write","state":{"status":"running","input":{}}},{"type":"file","mime":"image/png","name":"result.png","data":"aGVsbG8="}],"cost":0.1,"tokens":{"input":1,"output":2,"reasoning":3,"cache":{"read":4,"write":5}}}');
+    INSERT INTO session_message VALUES ('msg_v2_synthetic', 'ses_v2_one', 'synthetic', 3, 1600, 1600, '{"time":{"created":1600},"text":"system context"}');
+    INSERT INTO session_message VALUES ('msg_v2_asst2', 'ses_v2_one', 'assistant', 4, 1700, 1800, '{"time":{"created":1700,"completed":1800},"agent":"build","model":{"id":"gpt-5","providerID":"openai"},"content":[{"type":"text","text":"second"}]}');
+    INSERT INTO session_message VALUES ('msg_v2_user2', 'ses_v2_one', 'user', 5, 1900, 1900, '{"time":{"created":1900},"text":"follow up"}');
+    INSERT INTO session_message VALUES ('msg_v2_asst3', 'ses_v2_one', 'assistant', 6, 2000, 2100, '{"time":{"created":2000,"completed":2100},"agent":"build","model":{"id":"gpt-5","providerID":"openai"},"content":[{"type":"text","text":"third"}]}');
+    INSERT INTO session_message VALUES ('msg_v2_two', 'ses_v2_two', 'user', 1, 5000, 5000, '{"time":{"created":5000},"text":"other session"}');`)
   db.close()
 }
 
@@ -1084,6 +1109,159 @@ describe("selective OpenCode database import", () => {
     const rerun = await importOpencodeDb(dest, source, userData, ["ses_one"])
     expect(rerun.importedSessions).toBe(0)
     expect(rerun.skippedSessions).toBe(1)
+  })
+})
+
+describe("OpenCode v2 SQLite import", () => {
+  test("previews session_v2 sessions and counts session_message rows", async () => {
+    const directory = root()
+    const source = join(directory, "opencode.db")
+    v2SourceDb(source)
+    const preview = await previewOpencodeDb(source)
+    expect(preview).toBeDefined()
+    expect(preview!.source).toMatchObject({
+      format: "opencode-sqlite-v2",
+      sessions: 2,
+      messages: 7,
+    })
+    expect(preview!.source.items.find((item) => item.sessionId === "ses_v2_one")).toMatchObject({
+      title: "V2 first session",
+      created: 1000,
+      updated: 4000,
+      messages: 6,
+    })
+    const scan = await scanImportSources({ roots: [directory] })
+    expect(scan.sources[0]).toMatchObject({ format: "opencode-sqlite-v2", sessions: 2, messages: 7 })
+  })
+
+  test("importOpencodeDb auto-detects a v2 source", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const source = join(directory, "opencode.db")
+    const dest = join(directory, "OMNIA.db")
+    v2SourceDb(source)
+    destDb(dest)
+    const report = await importOpencodeDb(dest, source, userData, ["ses_v2_two"])
+    expect(report.importedSessions).toBe(1)
+    expect(report.importedMessages).toBe(1)
+    expect(report.sessions[0].id).toBe("ses_v2_two")
+  })
+
+  test("maps selected v2 sessions into legacy session/message/part rows", async () => {
+    const directory = root()
+    const userData = join(directory, "user")
+    mkdirSync(userData, { recursive: true })
+    const source = join(directory, "opencode.db")
+    const dest = join(directory, "OMNIA.db")
+    v2SourceDb(source)
+    destDb(dest)
+    const report = await importOpencodeDbV2(dest, source, userData, ["ses_v2_one"])
+    expect(report.importedSessions).toBe(1)
+    expect(report.importedMessages).toBe(5)
+    expect(report.importedParts).toBe(10)
+    expect(report.skippedParts).toBe(2)
+    expect(report.skippedSessions).toBe(0)
+    expect(report.sessions).toEqual([
+      { id: "ses_v2_one", directory: "/work/v2", title: "V2 first session" },
+    ])
+    expect(report.errors).toHaveLength(0)
+    const check = new DatabaseSync(dest)
+    try {
+      expect(count(check, "session")).toBe(1)
+      expect(count(check, "message")).toBe(5)
+      expect(count(check, "part")).toBe(10)
+      expect(count(check, "project")).toBe(1)
+      expect(check.prepare("SELECT id FROM session WHERE id = 'ses_v2_two'").get()).toBeUndefined()
+      const session = check
+        .prepare("SELECT title, model, time_created, time_updated, parent_id FROM session")
+        .get() as { title: string; model: string; time_created: number; time_updated: number; parent_id: string | null }
+      expect(session).toMatchObject({ title: "V2 first session", time_created: 1000, time_updated: 4000 })
+      expect(JSON.parse(session.model)).toEqual({
+        id: "deepseek-v4.1-flash",
+        providerID: "opencode-go",
+        variant: "max",
+      })
+      const user = check.prepare("SELECT data FROM message WHERE id = 'msg_v2_user1'").get() as { data: string }
+      expect(JSON.parse(user.data)).toMatchObject({
+        role: "user",
+        time: { created: 1000 },
+        agent: "build",
+        model: { providerID: "opencode-go", modelID: "deepseek-v4.1-flash", variant: "max" },
+        summary: { diffs: [] },
+      })
+      const assistant = check.prepare("SELECT data, time_updated FROM message WHERE id = 'msg_v2_asst1'").get() as {
+        data: string
+        time_updated: number
+      }
+      expect(JSON.parse(assistant.data)).toMatchObject({
+        role: "assistant",
+        parentID: "msg_v2_user1",
+        mode: "build",
+        agent: "build",
+        path: { cwd: "/work/v2", root: "/work/v2" },
+        cost: 0.1,
+        tokens: { input: 1, output: 2, reasoning: 3, cache: { read: 4, write: 5 } },
+        time: { created: 1100, completed: 1500 },
+      })
+      expect(assistant.time_updated).toBe(1500)
+      const asst2 = check.prepare("SELECT data FROM message WHERE id = 'msg_v2_asst2'").get() as { data: string }
+      expect(JSON.parse(asst2.data).parentID).toBe("msg_v2_user1")
+      const asst3 = check.prepare("SELECT data FROM message WHERE id = 'msg_v2_asst3'").get() as { data: string }
+      expect(JSON.parse(asst3.data).parentID).toBe("msg_v2_user2")
+      const tool = check
+        .prepare("SELECT data FROM part WHERE data LIKE '%\"type\":\"tool\"%'")
+        .get() as { data: string }
+      expect(JSON.parse(tool.data)).toMatchObject({
+        type: "tool",
+        callID: "call_1",
+        tool: "shell",
+        state: {
+          status: "completed",
+          input: { cmd: "ls" },
+          output: "out",
+          title: "ls",
+          metadata: { exit: 0 },
+          time: { start: 1300, end: 1400 },
+        },
+      })
+      const reasoning = check
+        .prepare("SELECT data FROM part WHERE data LIKE '%\"type\":\"reasoning\"%'")
+        .get() as { data: string }
+      expect(JSON.parse(reasoning.data)).toMatchObject({
+        type: "reasoning",
+        text: "think",
+        time: { start: 1200, end: 1300 },
+      })
+      const file = check
+        .prepare("SELECT data FROM part WHERE data LIKE '%\"type\":\"file\"%'")
+        .all() as { data: string }[]
+      expect(file.map((row) => JSON.parse(row.data))).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: "file", mime: "image/png", filename: "a.png", url: "data:image/png;base64,aGVsbG8=" }),
+          expect.objectContaining({ type: "file", mime: "image/png", filename: "result.png", url: "data:image/png;base64,aGVsbG8=" }),
+        ]),
+      )
+      const agent = check
+        .prepare("SELECT data FROM part WHERE data LIKE '%\"type\":\"agent\"%'")
+        .get() as { data: string }
+      expect(JSON.parse(agent.data)).toMatchObject({ type: "agent", name: "build" })
+    } finally {
+      check.close()
+    }
+    const rerun = await importOpencodeDbV2(dest, source, userData, ["ses_v2_one"])
+    expect(rerun.importedSessions).toBe(0)
+    expect(rerun.importedMessages).toBe(0)
+    expect(rerun.importedParts).toBe(0)
+    expect(rerun.skippedSessions).toBe(1)
+    const after = new DatabaseSync(dest)
+    try {
+      expect(count(after, "session")).toBe(1)
+      expect(count(after, "message")).toBe(5)
+      expect(count(after, "part")).toBe(10)
+    } finally {
+      after.close()
+    }
   })
 })
 

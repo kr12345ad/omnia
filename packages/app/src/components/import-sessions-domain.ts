@@ -9,6 +9,7 @@ export interface ImportSession {
 
 export type ImportFormat =
   | "opencode-sqlite"
+  | "opencode-sqlite-v2"
   | "opencode-json-storage"
   | "opencode-json-session"
   | "codex-rollout"

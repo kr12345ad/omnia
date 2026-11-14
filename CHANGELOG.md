@@ -89,6 +89,10 @@
   `storage/session/info` trees and the migrated
   `session/<projectID>/<sessionID>.json` + `message`/`part` layout. Session and
   message timestamps are preserved.
+- OpenCode 2.3.0 SQLite databases are now read from `session_v2` and
+  `session_message`, mapped into Omnia sessions, messages, and parts, and shown
+  as **OpenCode v2 database** in the picker. Legacy `session`/`message`
+  databases still import through the v1 path.
 - After a successful import, Omnia opens the first imported session, reloads
   the renderer, and refreshes the project/session lists so the import appears in
   the sidebar. The picker uses fit-content sizing with consistent padding and a

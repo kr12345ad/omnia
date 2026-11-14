@@ -102,6 +102,8 @@ export function ImportSessionsDialog(props: { onImported?: (reports: ImportRepor
     switch (format) {
       case "opencode-sqlite":
         return language.t("ops.import.dialog.format.opencodeSqlite")
+      case "opencode-sqlite-v2":
+        return language.t("ops.import.dialog.format.opencodeSqliteV2")
       case "opencode-json-storage":
         return language.t("ops.import.dialog.format.opencodeJsonStorage")
       case "opencode-json-session":

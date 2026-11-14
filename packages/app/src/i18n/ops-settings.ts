@@ -86,6 +86,7 @@ export const OPS_SETTINGS = {
   "ops.import.dialog.importSelected": "Import selected",
   "ops.import.dialog.refreshing": "Import complete. Opening the imported session and refreshing Omnia…",
   "ops.import.dialog.format.opencodeSqlite": "OpenCode database",
+  "ops.import.dialog.format.opencodeSqliteV2": "OpenCode v2 database",
   "ops.import.dialog.format.opencodeJsonStorage": "OpenCode JSON storage",
   "ops.import.dialog.format.opencodeJsonSession": "OpenCode session file",
   "ops.import.dialog.format.codex": "Codex rollout",
