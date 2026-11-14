@@ -959,7 +959,16 @@ function listByProject(
     experimentalWorkspaces: boolean
   },
 ) {
-  const conditions = [eq(SessionTable.project_id, input.projectID)]
+  // The directory is the sidebar's conversation scope. A session imported
+  // from another install can keep the source project id while living in a
+  // directory this install resolves to `global` (or to a different project),
+  // so include sessions by directory as well. `scope=project` keeps the strict
+  // project filter for project-wide views.
+  const conditions = [
+    input.directory && input.path === undefined && input.scope !== "project"
+      ? or(eq(SessionTable.project_id, input.projectID), eq(SessionTable.directory, input.directory))!
+      : eq(SessionTable.project_id, input.projectID),
+  ]
 
   if (input.workspaceID) {
     conditions.push(eq(SessionTable.workspace_id, input.workspaceID))

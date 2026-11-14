@@ -9,7 +9,9 @@
   until the server reports that they were answered or rejected.
 - The titlebar **Needs you** badge opens the inbox; `Mod+Shift+U` reaches the
   next item. The inbox filters permissions, questions, errors, and finished
-  turns, and supports inline allow-once, allow-for-session, and deny.
+  turns, and supports inline allow-once, allow-for-session, and deny. The inbox
+  opens from the titlebar without a directory-scoped SDK so it no longer crashes
+  when no session route is active.
 - Sidebar sessions can be pinned, marked unread, and marked read; pinned
   sessions get their own group.
 - `Mod+Alt+G` opens **Find Anything**, which searches prompts, replies, tool
@@ -95,8 +97,10 @@
   databases still import through the v1 path.
 - After a successful import, Omnia opens the first imported session, reloads
   the renderer, and refreshes the project/session lists so the import appears in
-  the sidebar. The picker uses fit-content sizing with consistent padding and a
-  scrollable list.
+  the sidebar. The sidebar follows the active session's directory and includes
+  sessions by directory even when the source retained a different project id,
+  so imported sessions are visible without rewriting their history. The picker
+  uses fit-content sizing with consistent padding and a scrollable list.
 - Codex titles skip environment/model context blocks; existing sessions with an
   old meta title are repaired on re-import.
 

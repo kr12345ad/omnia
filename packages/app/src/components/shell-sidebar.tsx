@@ -78,7 +78,7 @@ export function ShellSidebar() {
   const sync = useServerSync()
   const tabs = useTabs()
   const notification = useNotification()
-  const params = useParams<{ dir?: string; id?: string }>()
+  const params = useParams<{ serverKey?: string; dir?: string; id?: string }>()
   const openSettings = useSettingsDialog()
   const openChatChannels = useSettingsDialog("chat-channels")
   const [searching, setSearching] = createSignal(false)
@@ -98,8 +98,16 @@ export function ShellSidebar() {
   const searchOpen = () => searching() && !collapsed()
   const projects = createMemo(() => layout.projects.list())
   // The address bar wins: a shared session link can point at a sandbox that is
-  // not the first open project.
-  const directory = createMemo(() => decode64(params.dir) ?? projects()[0]?.worktree)
+  // not the first open project. The server-scoped session route carries the
+  // session id instead of a directory segment, so follow the active session's
+  // own directory before falling back to the first open project.
+  const directory = createMemo(() => {
+    const legacy = decode64(params.dir)
+    if (legacy) return legacy
+    const id = params.id
+    const active = id ? sync().session.lineage.peek(id)?.session.directory : undefined
+    return active ?? projects()[0]?.worktree
+  })
   const child = createMemo(() => (directory() ? sync().child(directory()!) : undefined))
   const sessions = createMemo(() => {
     const store = child()?.[0]

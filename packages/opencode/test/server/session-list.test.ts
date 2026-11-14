@@ -9,6 +9,9 @@ import { disposeAllInstances, provideInstance, TestInstance } from "../fixture/f
 import { mkdir } from "fs/promises"
 import path from "path"
 import { SessionTable } from "@opencode-ai/core/session/sql"
+import { ProjectV2 } from "@opencode-ai/core/project"
+import { ProjectTable } from "@opencode-ai/core/project/sql"
+import { AbsolutePath } from "@opencode-ai/core/schema"
 import { eq } from "drizzle-orm"
 import { testEffect } from "../lib/effect"
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -84,6 +87,51 @@ describe("session.list", () => {
         expect(ids).not.toContain(parent.id)
         expect(ids).toContain(current.id)
         expect(ids).not.toContain(sibling.id)
+      }),
+    { git: true },
+  )
+
+  it.instance(
+    "includes a session whose project id differs when it lives in the requested directory",
+    () =>
+      Effect.gen(function* () {
+        const test = yield* TestInstance
+        const imported = yield* withSession({ title: "imported" })
+
+        // Imports from another install can keep the source project id even
+        // though this install resolves the directory differently. The
+        // sidebar's directory query must still find that session.
+        const { db } = yield* Database.Service
+        const foreignProject = ProjectV2.ID.make("prj_imported")
+        yield* db
+          .insert(ProjectTable)
+          .values({
+            id: foreignProject,
+            worktree: AbsolutePath.make(test.directory),
+            vcs: null,
+            name: null,
+            time_created: Date.now(),
+            time_updated: Date.now(),
+            sandboxes: [],
+          })
+          .run()
+          .pipe(Effect.orDie)
+        yield* db
+          .update(SessionTable)
+          .set({ project_id: foreignProject })
+          .where(eq(SessionTable.id, imported.id))
+          .run()
+          .pipe(Effect.orDie)
+
+        const ids = (yield* SessionNs.Service.use((session) =>
+          session.list({ directory: test.directory }),
+        )).map((session) => session.id)
+        expect(ids).toContain(imported.id)
+
+        const projectOnly = (yield* SessionNs.Service.use((session) =>
+          session.list({ directory: test.directory, scope: "project" }),
+        )).map((session) => session.id)
+        expect(projectOnly).not.toContain(imported.id)
       }),
     { git: true },
   )

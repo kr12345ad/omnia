@@ -12,7 +12,6 @@ import { useNotification, type Notification } from "@/context/notification"
 import { usePermission } from "@/context/permission"
 import { useServer } from "@/context/server"
 import { useOpsClient } from "@/context/ops"
-import { useSync } from "@/context/sync"
 import { sessionHref } from "@/utils/session-route"
 import { showToast } from "@/utils/toast"
 
@@ -34,7 +33,6 @@ export function DialogNeedsYou() {
   const permission = usePermission()
   const ops = useOpsClient()
   const server = useServer()
-  const sync = useSync()
   const navigate = useNavigate()
   const [filter, setFilter] = createSignal<Filter>("all")
   const [active, setActive] = createSignal(0)
@@ -227,7 +225,7 @@ export function DialogNeedsYou() {
                     active={activeItem() === item}
                     responding={responding}
                     language={language}
-                    sessionTitle={sessionTitleOf(item, sync)}
+                    sessionTitle={sessionTitleOf(item)}
                     onActive={() => setActive(index())}
                     onOpen={() => open(item)}
                     onShare={() => void share(item)}
@@ -399,11 +397,15 @@ function detailOf(item: Notification, language: ReturnType<typeof useLanguage>) 
   if ("name" in error && typeof error.name === "string") return error.name
   return language.t("ops.attention.error.detailFallback")
 }
-function sessionTitleOf(item: Notification, sync: ReturnType<typeof useSync>) {
+function sessionTitleOf(item: Notification) {
+  // Every live notification carries its session title when it is recorded.
+  // Older persisted entries may not, and the titlebar renders this dialog
+  // outside the directory-scoped SDK provider, so fall back to the id rather
+  // than reaching for a sync store that may not exist in this subtree.
   if ("title" in item && item.title) return item.title
   const id = item.session === "global" ? undefined : item.session
   if (!id) return item.directory ? directoryName(item.directory) : "—"
-  return sync().session.get(id)?.title ?? id
+  return id
 }
 
 function directoryName(directory: string | undefined) {
