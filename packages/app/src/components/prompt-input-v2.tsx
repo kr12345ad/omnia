@@ -14,7 +14,11 @@ import { normalizePromptHistoryEntry, promptLength, type PromptHistoryComment } 
 import { createPersistedPromptInputHistory } from "@/components/prompt-input/history-store"
 import { promptDesignPlaceholder, promptPlaceholder } from "@/components/prompt-input/placeholder"
 import { createPromptSubmit } from "@/components/prompt-input/submit"
-import { createPromptVoiceInput, PromptInputVoiceButton } from "@/components/prompt-input/voice-input"
+import {
+  createPromptVoiceInput,
+  PromptInputVoiceButton,
+  PromptVoiceCancelButton,
+} from "@/components/prompt-input/voice-input"
 import { useEnterprise } from "@/context/enterprise"
 import { useEntitlement, useEntitlementDecision } from "@/context/entitlement"
 import { selectionFromLines, type SelectedLineRange, useFile } from "@/context/file"
@@ -130,6 +134,13 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
         voiceControl={voice.supported() && !shellMode() ? <PromptInputVoiceButton voice={voice} /> : undefined}
         voiceStatus={voiceStatus()}
         voiceStatusActive={voice.state.status === "listening"}
+        voiceActive={
+          voice.state.status === "requesting" ||
+          voice.state.status === "listening" ||
+          voice.state.status === "transcribing"
+        }
+        voiceHistory={voice.history()}
+        voiceCancelControl={<PromptVoiceCancelButton voice={voice} />}
         modelControl={
           <PromptInputV2ModelControl
             loading={props.controller.model.loading}

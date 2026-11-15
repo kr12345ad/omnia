@@ -2,7 +2,7 @@ import type { PromptInputV2Prompt } from "@opencode-ai/session-ui/v2/prompt-inpu
 import { Icon as IconV2 } from "@opencode-ai/ui/v2/icon"
 import { IconButtonV2 } from "@opencode-ai/ui/v2/icon-button-v2"
 import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
-import { createEffect, onCleanup } from "solid-js"
+import { createEffect, createSignal, onCleanup } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { useLanguage } from "@/context/language"
 import { showToast } from "@/utils/toast"
@@ -30,6 +30,11 @@ export type PromptVoiceInput = {
   state: VoiceState
   supported: () => boolean
   toggle: () => void
+  cancel: () => void
+  /** Current microphone level, normalized to 0..1. */
+  level: () => number
+  /** Recent levels, oldest first, for the square waveform. */
+  history: () => number[]
 }
 
 export function createPromptVoiceInput(input: {
@@ -50,6 +55,8 @@ export function createPromptVoiceInput(input: {
     typeof Worker !== "undefined" &&
     typeof WebAssembly !== "undefined"
   const [state, setState] = createStore<VoiceState>(supported ? { ...initialVoiceState } : { status: "unsupported" })
+  const [level, setLevel] = createSignal(0)
+  const [history, setHistory] = createSignal<number[]>([])
   let stream: MediaStream | undefined
   let recorder: MediaRecorder | undefined
   let stopRecording: (() => Promise<Blob>) | undefined
@@ -71,9 +78,15 @@ export function createPromptVoiceInput(input: {
     stream = undefined
   }
 
-  const stopSilenceMonitor = () => {
+  const resetLevel = () => {
+    setLevel(0)
+    setHistory([])
+  }
+
+  const stopSilenceMonitor = (clear = false) => {
     if (silenceTimer !== undefined) clearInterval(silenceTimer)
     silenceTimer = undefined
+    if (clear) resetLevel()
     try {
       analyserSource?.disconnect()
     } catch {
@@ -123,7 +136,7 @@ export function createPromptVoiceInput(input: {
 
   const teardown = () => {
     session++
-    stopSilenceMonitor()
+    stopSilenceMonitor(true)
     stopProgress()
     const active = recorder
     recorder = undefined
@@ -154,7 +167,7 @@ export function createPromptVoiceInput(input: {
   }
 
   const startSilenceMonitor = (nextStream: MediaStream, context: AudioContext, id: number) => {
-    stopSilenceMonitor()
+    stopSilenceMonitor(true)
     try {
       const source = context.createMediaStreamSource(nextStream)
       const analyser = context.createAnalyser()
@@ -176,7 +189,11 @@ export function createPromptVoiceInput(input: {
         analyser.getFloatTimeDomainData(samples)
         let sum = 0
         for (const sample of samples) sum += sample * sample
-        if (!tracker.push(Math.sqrt(sum / samples.length))) return
+        const rms = Math.sqrt(sum / samples.length)
+        const next = Math.min(1, rms * 8)
+        setLevel(next)
+        setHistory((previous) => [...previous.slice(-95), next])
+        if (!tracker.push(rms)) return
         stopSilenceMonitor()
         void stop(true)
       }, 100)
@@ -252,6 +269,7 @@ export function createPromptVoiceInput(input: {
     const finish = stopRecording
     stopRecording = undefined
     recorder = undefined
+    // Keep the last waveform on screen while the local model decodes.
     stopSilenceMonitor()
     dispatch({ type: "stop" })
 
@@ -344,7 +362,7 @@ export function createPromptVoiceInput(input: {
     audioContext = undefined
   })
 
-  return { state, supported: () => supported, toggle }
+  return { state, supported: () => supported, toggle, cancel, level, history }
 }
 
 export function PromptInputVoiceButton(props: { voice: PromptVoiceInput }) {
@@ -376,6 +394,23 @@ export function PromptInputVoiceButton(props: { voice: PromptVoiceInput }) {
         classList={{ "opacity-60": requesting() }}
         style={{ color: listening() ? "var(--v2-icon-icon-accent)" : undefined }}
         onClick={() => props.voice.toggle()}
+      />
+    </TooltipV2>
+  )
+}
+
+export function PromptVoiceCancelButton(props: { voice: PromptVoiceInput }) {
+  const language = useLanguage()
+  return (
+    <TooltipV2 placement="top" gutter={4} value={language.t("prompt.voice.cancel")}>
+      <IconButtonV2
+        data-action="prompt-voice-cancel"
+        type="button"
+        icon={<IconV2 name="xmark-small" />}
+        variant="ghost-muted"
+        size="large"
+        aria-label={language.t("prompt.voice.cancel")}
+        onClick={() => props.voice.cancel()}
       />
     </TooltipV2>
   )

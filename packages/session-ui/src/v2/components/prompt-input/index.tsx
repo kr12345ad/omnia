@@ -24,6 +24,7 @@ import type {
 import type { PromptInputV2Interaction, PromptInputV2SelectControl } from "./interaction"
 import { PromptInputV2Paywall, PromptInputV2ShellPaywall, promptInputV2VisionOwed, type PromptInputV2Paywalls } from "./paywall"
 import { PromptInputV2VariantSlider } from "./variant-slider"
+import { VoiceWaveform } from "./voice-waveform"
 import "./attachments.css"
 
 export type {
@@ -60,6 +61,12 @@ export type PromptInputV2Props = {
   voiceStatus?: string
   /** Marks the status as live recording, which is the only accent state. */
   voiceStatusActive?: boolean
+  /** Voice mode hides the editor and chrome and shows only the mic + waveform. */
+  voiceActive?: boolean
+  /** Recent microphone levels, oldest first, for the square waveform. */
+  voiceHistory?: readonly number[]
+  /** Host-provided cancel control, drawn at the end of the voice surface. */
+  voiceCancelControl?: JSX.Element
   /**
    * Entitlement answers for the capabilities this composer can surface.
    * Omitted means this composer has no billing context and draws no notice.
@@ -131,8 +138,10 @@ export function PromptInputV2(props: PromptInputV2Props) {
       <form
         data-component="prompt-input-v2"
         data-dock-border-underlay={props.borderUnderlay ? "v2" : undefined}
-        class="group/prompt-input relative min-h-[96px] w-full overflow-clip rounded-xl bg-v2-background-bg-base"
+        class="group/prompt-input relative w-full overflow-clip rounded-xl bg-v2-background-bg-base"
         classList={{
+          "min-h-[96px]": !props.voiceActive,
+          "min-h-[56px]": props.voiceActive,
           "shadow-[var(--v2-elevation-raised)]": !props.borderUnderlay,
           "border border-v2-icon-icon-info border-dashed": state.drag === "active",
         }}
@@ -151,6 +160,7 @@ export function PromptInputV2(props: PromptInputV2Props) {
           </div>
         </Show>
 
+        <Show when={!props.voiceActive}>
         <Show when={state.mode === "normal"}>
           <PromptInputV2Attachments
             attachments={props.controller.attachments()}
@@ -340,6 +350,24 @@ export function PromptInputV2(props: PromptInputV2Props) {
             />
           </div>
         </div>
+        </Show>
+
+        <Show when={props.voiceActive}>
+          <div data-component="prompt-input-v2-voice-mode" class="flex h-14 w-full items-center gap-3 px-3">
+            <Show when={props.voiceControl}>{props.voiceControl}</Show>
+            <VoiceWaveform
+              levels={props.voiceHistory ?? []}
+              active={props.voiceStatusActive}
+              class="min-w-0 flex-1"
+            />
+            <Show when={props.voiceStatus?.trim()}>
+              <span class="sr-only" role="status" aria-live="polite">
+                {props.voiceStatus}
+              </span>
+            </Show>
+            <Show when={props.voiceCancelControl}>{props.voiceCancelControl}</Show>
+          </div>
+        </Show>
       </form>
     </div>
   )

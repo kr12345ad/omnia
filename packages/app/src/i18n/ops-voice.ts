@@ -4,6 +4,7 @@
 export const OPS_VOICE = {
   "prompt.voice.start": "Start voice input",
   "prompt.voice.stop": "Stop recording",
+  "prompt.voice.cancel": "Cancel voice input",
   "prompt.voice.requesting": "Waiting for microphone permission",
   "prompt.voice.listening": "Listening",
   "prompt.voice.transcribing": "Transcribing...",
