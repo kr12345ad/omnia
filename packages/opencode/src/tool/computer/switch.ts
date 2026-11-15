@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { Cause, Effect, Exit, Schema } from "effect"
 import { HttpClient } from "effect/unstable/http"
 import { Session } from "@/session/session"
@@ -28,6 +29,33 @@ const Computers = Schema.Struct({
     connected: Schema.Boolean,
   })),
 })
+
+/** Operator-assigned names, shared with the desktop by a small JSON file. */
+function computerAliases(): Record<string, string> {
+  const file = process.env.OMNIA_COMPUTER_ALIASES_FILE
+  if (!file) return {}
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"))
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {}
+    return Object.fromEntries(
+      Object.entries(parsed).flatMap(([id, name]) =>
+        typeof id === "string" && id.length > 0 && typeof name === "string" && name.trim().length > 0
+          ? [[id, name.trim()] as const]
+          : [],
+      ),
+    )
+  } catch {
+    return {}
+  }
+}
+
+function withAliases<T extends { id?: string; name?: string }>(computers: readonly T[]): T[] {
+  const aliases = computerAliases()
+  return computers.map((computer) => {
+    const name = computer.id === undefined ? undefined : aliases[computer.id]
+    return name === undefined ? computer : { ...computer, name }
+  })
+}
 
 // ---------------------------------------------------------------------------
 // Observation identity
@@ -271,6 +299,7 @@ export const SwitchComputerTool = Tool.define<
         const response = yield* request<typeof Computers.Type>(
           http, config, "GET", "/v1/computers", undefined, { validate: Schema.is(Computers) },
         )
+        const computers = withAliases(response.computers)
         const session = yield* sessions.get(ctx.sessionID).pipe(Effect.orDie)
         // Listing still works if a previously saved control-plane binding changed;
         // an explicit successful switch below repairs that binding.
@@ -287,9 +316,9 @@ export const SwitchComputerTool = Tool.define<
               currentComputerId: selected ?? null,
               selection: selected ? "explicit" : "automatic: first connected computer",
               ...(saved !== undefined && !belongsHere ? { warning: "The saved target belongs to another control plane. Select a device again before acting." } : {}),
-              computers: response.computers,
+              computers: computers,
             }, null, 2),
-            metadata: { switched: false, currentComputerId: selected, computers: response.computers },
+            metadata: { switched: false, currentComputerId: selected, computers: computers },
           }
         }
         const query = params.computerId.trim()
@@ -297,9 +326,9 @@ export const SwitchComputerTool = Tool.define<
         const normalized = query.toLowerCase()
         const aliases: Record<string, string> = { mac: "darwin", macos: "darwin", windows: "win32", linux: "linux" }
         const platform = Object.hasOwn(aliases, normalized) ? aliases[normalized] : normalized
-        const exact = response.computers.find((computer) => computer.id === query)
-        const byName = response.computers.filter((computer) => computer.name?.toLowerCase() === normalized)
-        const candidates = exact ? [exact] : byName.length ? byName : response.computers.filter((computer) =>
+        const exact = computers.find((computer) => computer.id === query)
+        const byName = computers.filter((computer) => computer.name?.toLowerCase() === normalized)
+        const candidates = exact ? [exact] : byName.length ? byName : computers.filter((computer) =>
           computer.platform?.toLowerCase() === platform,
         )
         if (candidates.length === 0) throw new Error(`No paired computer matches "${query}". Call switch_computer without arguments to list IDs.`)
@@ -332,7 +361,7 @@ export const SwitchComputerTool = Tool.define<
         // The computer being left behind loses every observation the session
         // read off it, so nothing downstream can act on one of its refs.
         const invalidated = invalidateObservations(
-          previousId ?? response.computers.find((computer) => computer.connected)?.id,
+          previousId ?? computers.find((computer) => computer.connected)?.id,
         )
         // The tree read here is the one the session holds for this computer, and
         // what computer_snapshot pages and diffs against: register it under the

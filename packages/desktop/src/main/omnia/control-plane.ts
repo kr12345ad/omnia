@@ -98,8 +98,9 @@ export async function controlPlaneCall(
   path: string,
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   body?: unknown,
+  headers?: Record<string, string>,
 ): Promise<Record<string, unknown>> {
-  return (await controlPlaneRequest(path, method, { body })).json
+  return (await controlPlaneRequest(path, method, { body, ...(headers === undefined ? {} : { headers }) })).json
 }
 
 function errorMessage(json: Record<string, unknown>, text: string, status: number, path: string): string {

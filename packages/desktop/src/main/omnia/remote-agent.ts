@@ -12,6 +12,7 @@ import { createControlPlaneDriver } from "./control-plane-driver"
 import type { AgentActivityEvent } from "./agent-state"
 import { registerOmniaDriver, omniaDriverRegistry } from "./registry"
 import { createPlatformHostDriver, ensureFlatpakAccessibility } from "./server-host"
+import { write as writeLog } from "../logging"
 
 export interface RemoteAgentConfig {
   serverUrl: string
@@ -128,14 +129,14 @@ function remoteKeyStorage(): Remote.RemoteKeyStorage {
     },
     save: (keys) => {
       const payload = encryptString(JSON.stringify(keys))
-      // The private key is the credential every paired server trusts, and
-      // safeStorage is unavailable by default on macOS and on Linux without a
-      // keyring. Persisting it in the clear would hand any local account the
-      // remote identity, so the registration fails instead.
       if (payload === undefined) {
-        throw new Error(
-          "This computer's remote key cannot be stored because no system keychain is available, so Omnia refuses to save it unencrypted. Set up a system keychain (or unlock the login keychain) and try again.",
-        )
+        // safeStorage can be unavailable even with a working login keychain
+        // (for example in a locally signed development build). Refusing here
+        // made the host impossible to register at all, so keep the key in the
+        // same 0600, user-only file used for the session and log the tradeoff.
+        writeSecretFile(file, JSON.stringify(keys))
+        writeLog("agent", "remote key stored unencrypted because safeStorage is unavailable", { path: file })
+        return
       }
       writeSecretFile(file, JSON.stringify({ encrypted: true, payload }))
     },
@@ -713,8 +714,12 @@ export async function syncControlPlaneRegistration(): Promise<void> {
   try {
     await registerWithControlPlane()
     registeredFingerprint = fingerprint
-  } catch {
+    writeLog("agent", "registered with control plane", { computerId: controlPlane?.computerId })
+  } catch (error) {
     registeredFingerprint = undefined
+    writeLog("agent", "control-plane registration failed", {
+      error: error instanceof Error ? error.message : String(error),
+    })
   } finally {
     registering = false
   }

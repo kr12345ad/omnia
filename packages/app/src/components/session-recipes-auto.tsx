@@ -28,7 +28,7 @@ import {
   type RecipeRefineEvidence,
 } from "./recipe-refine"
 import { isLocalProvider, useOpsSettings } from "./ops-settings"
-import { sessionRecipeBinding } from "./session-recipes"
+import { sessionRecipeBindings } from "./session-recipes"
 
 // A deterministic recipe is captured after this many user prompts. Six is
 // enough to show a working pattern while the session is still recognizable.
@@ -143,30 +143,21 @@ export function SessionRecipesAuto() {
     if (!ops.state.autoRecipes) return
     if (userTurns() < AUTO_RECIPE_TURNS) return
     if (inFlight.has(id)) return
-    if (sessionRecipeBinding(id) !== undefined) return
-    // A captured session normally never captures again. If the user deleted the
-    // recipe, there is nothing left to preserve, so let this session produce one
-    // again instead of leaving them with no way to get it back.
-    if (
-      wasCaptured(id) &&
-      recipes
-        .list()
-        .some(
-          (recipe) =>
-            recipe.source === "auto" && recipe.project.directory === project && recipe.mode === mode(),
-        )
-    )
-      return
-    const recent = recipes
+    const bound = sessionRecipeBindings(id)
+      .slice()
+      .sort((left, right) => right.appliedAt - left.appliedAt)[0]
+    const boundRecipe = bound ? recipes.get(bound.recipeID) : undefined
+    const autoBound = boundRecipe?.source === "auto" ? boundRecipe : undefined
+    // Evolution is session-scoped: a session may evolve the recipe it created
+    // or one it explicitly has in context. It must never rewrite another
+    // session's recipe just because they share a project. If neither exists,
+    // this session creates its own recipe; multiple recipes are expected.
+    const owned = recipes
       .list()
-      .find(
-        (recipe) =>
-          recipe.source === "auto" &&
-          recipe.project.directory === project &&
-          recipe.mode === mode() &&
-          Date.now() - recipe.updatedAt < 7 * 24 * 60 * 60 * 1000,
-      )
-    if (recent) {
+      .find((recipe) => recipe.source === "auto" && recipe.sourceSessionID === id)
+    const existing = autoBound ?? owned
+    if (wasCaptured(id) && existing !== undefined) return
+    if (existing?.frozen) {
       markCaptured(id)
       return
     }
@@ -214,35 +205,60 @@ export function SessionRecipesAuto() {
           mode: recipeMode,
           projectName,
         })
-        const recipe = recipes.create({
-          name,
-          project: { directory: project },
-          mode: recipeMode,
-          agent,
-          model: model
-            ? { providerID: model.provider.id, modelID: model.id, variant }
-            : undefined,
-          permissions: { autoApprove, scopes },
-          superskills: enabled.filter((skill) => skill.enabled).map((skill) => skill.id),
-          layout: recipeLayout,
-          pinnedContext: files,
-          ...(profile.persona ? { persona: profile.persona } : {}),
-          ...(profile.habits ? { habits: profile.habits } : {}),
-          ...(profile.conventions?.length ? { conventions: profile.conventions } : {}),
-          attachment: {
+        const recipeModel = model ? { providerID: model.provider.id, modelID: model.id, variant } : undefined
+        const superskills = enabled.filter((skill) => skill.enabled).map((skill) => skill.id)
+        const pinned = [...new Set([...(existing?.pinnedContext ?? []), ...files])].slice(0, 24)
+        const profilePatch = existing
+          ? (mergeRecipeRefinement(existing, {
+              persona: profile.persona,
+              habits: profile.habits,
+              conventions: profile.conventions,
+            }) ?? {})
+          : {}
+        let recipe: Recipe
+        if (existing) {
+          recipes.update(existing.id, {
+            ...profilePatch,
+            pinnedContext: pinned,
+            attachment: {
+              ...(existing.attachment ?? {}),
+              source: "auto",
+              learnedAt: existing.attachment?.learnedAt ?? Date.now(),
+              files: [...new Set([...(existing.attachment?.files ?? []), ...files])].slice(0, 24),
+              projectName,
+            },
             source: "auto",
-            sessionTitle,
-            sessionID: id,
-            learnedAt: Date.now(),
-            files,
-            projectName,
-          },
-          source: "auto",
-          sourceSessionID: id,
-        })
+          })
+          recipe = recipes.get(existing.id) ?? existing
+        } else {
+          recipe = recipes.create({
+            name,
+            project: { directory: project },
+            mode: recipeMode,
+            agent,
+            model: recipeModel,
+            permissions: { autoApprove, scopes },
+            superskills,
+            layout: recipeLayout,
+            pinnedContext: pinned,
+            ...(profile.persona ? { persona: profile.persona } : {}),
+            ...(profile.habits ? { habits: profile.habits } : {}),
+            ...(profile.conventions?.length ? { conventions: profile.conventions } : {}),
+            attachment: {
+              source: "auto",
+              sessionTitle,
+              sessionID: id,
+              learnedAt: Date.now(),
+              files,
+              projectName,
+            },
+            source: "auto",
+            sourceSessionID: id,
+          })
+        }
         markCaptured(id)
         showToast({
-          title: language.t("ops.recipes.auto.created"),
+          title: language.t(existing ? "ops.recipes.auto.evolved" : "ops.recipes.auto.created"),
           description: name,
         })
         void refineRecipeInBackground({

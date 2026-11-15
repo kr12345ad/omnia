@@ -403,6 +403,11 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                           {language.t("ops.recipes.attachment.aiTuned")}
                         </span>
                       </Show>
+                      <Show when={recipe.frozen}>
+                        <span class="shrink-0 rounded-full bg-v2-background-bg-layer-02 px-1.5 py-0.5 text-[9px] font-[600] uppercase tracking-[0.04em] text-v2-text-text-faint">
+                          {language.t("ops.recipes.evolve.frozen")}
+                        </span>
+                      </Show>
                     </div>
                   </div>
                 </div>
@@ -430,6 +435,15 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                     <ButtonV2 size="small" variant="neutral" onClick={() => void launch(recipe)}>
                       {language.t("ops.recipes.launch")}
                     </ButtonV2>
+                    <Show when={recipe.source === "auto"}>
+                      <ButtonV2
+                        size="small"
+                        variant="ghost-muted"
+                        onClick={() => recipes.update(recipe.id, { frozen: !recipe.frozen })}
+                      >
+                        {language.t(recipe.frozen ? "ops.recipes.evolve.resume" : "ops.recipes.evolve.freeze")}
+                      </ButtonV2>
+                    </Show>
                     <Show
                       when={editing() === recipe.id}
                       fallback={

@@ -1196,6 +1196,7 @@ const STOPPED = Symbol("computer-stopped")
 
 export class ComputerManager {
   private readonly computers = new Map<string, ManagedComputer>()
+  private readonly renamed = new Map<string, string>()
   private readonly identities = new Map<string, { role?: string; name?: string }>()
   private readonly executeLocks = new Map<string, Promise<void>>()
   private readonly browserTabs = new WeakMap<ManagedComputer, WeakMap<BrowserController, Map<string, Set<string>>>>()
@@ -1282,6 +1283,15 @@ export class ComputerManager {
     )
   }
 
+  /** The operator-facing name the agent uses to select this computer. */
+  async rename(id: string, name: string): Promise<ComputerSummary | undefined> {
+    if (!this.computers.has(id)) return undefined
+    const value = name.trim().slice(0, 80)
+    if (value.length === 0) throw new Error("A computer name cannot be empty.")
+    this.renamed.set(id, value)
+    return this.summary(id)
+  }
+
   get(id: string): ManagedComputer | undefined {
     return this.computers.get(id)
   }
@@ -1297,7 +1307,7 @@ export class ComputerManager {
     const architecture = info?.architecture ?? info?.arch
     return {
       id: computer.id,
-      name: info?.name ?? computer.id,
+      name: this.renamed.get(computer.id) ?? info?.name ?? computer.id,
       platform: info?.platform ?? "",
       ...(architecture === undefined ? {} : { architecture }),
       backend: computer.driver.backend,

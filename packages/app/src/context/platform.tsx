@@ -377,6 +377,8 @@ export type OpsPlatform = {
     create(input: unknown): Promise<unknown>
     decisions(): Promise<unknown>
   }
+  verify(input: unknown): Promise<unknown>
+  verifications(sessionID: string): Promise<unknown>
 }
 
 /** Headless AI-employee runs and recurring schedules (desktop only). */

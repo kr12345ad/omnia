@@ -54,12 +54,8 @@ export function useOpsClient() {
           create: (input) => bridge.approvals.create(input) as ReturnType<OpsClient["approvals"]["create"]>,
           decisions: () => bridge.approvals.decisions() as ReturnType<OpsClient["approvals"]["decisions"]>,
         },
-        verify: async () => {
-          throw new Error("Verification is reported by the server, not the desktop bridge.")
-        },
-        verifications: async () => {
-          throw new Error("Verification history is not available through the desktop bridge.")
-        },
+        verify: (input) => bridge.verify(input) as ReturnType<OpsClient["verify"]>,
+        verifications: (sessionId) => bridge.verifications(sessionId) as ReturnType<OpsClient["verifications"]>,
       }
     }
 

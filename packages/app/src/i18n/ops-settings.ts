@@ -210,6 +210,11 @@ export const OPS_SETTINGS = {
   "ops.recipes.auto.startedDescription": "Omnia is learning your working style from this session.",
   "ops.recipes.auto.created":
     "This session got long, so Omnia saved a recipe from how you worked. Find it in Settings → Recipes.",
+  "ops.recipes.auto.evolved": "Recipe updated",
+  "ops.recipes.auto.evolvedDescription": "Omnia folded this session's working style into your workspace recipe.",
+  "ops.recipes.evolve.freeze": "Freeze evolution",
+  "ops.recipes.evolve.resume": "Resume evolution",
+  "ops.recipes.evolve.frozen": "Frozen",
   "ops.settings.autoRecipes.title": "Learn recipes from long sessions",
   "ops.settings.autoRecipes.description":
     "After a session reaches 12 of your prompts, save its agent, model, permissions, superskills, layout, and a deterministic working-style profile as a local recipe. You can edit or delete it in Recipes.",

@@ -1,13 +1,15 @@
-import { For, Show, createMemo } from "solid-js"
+import { For, Show, createMemo, createResource } from "solid-js"
 import { useParams } from "@solidjs/router"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { DialogBody, DialogHeader, DialogTitleGroup, DialogV2 } from "@opencode-ai/ui/v2/dialog-v2"
 import { Icon as IconV2 } from "@opencode-ai/ui/v2/icon"
 import { useLanguage } from "@/context/language"
 import { useNotification } from "@/context/notification"
+import { useOpsClient } from "@/context/ops"
 import { useSync } from "@/context/sync"
 import { SessionReceipt } from "./session-receipt"
 import { buildSessionReceipt, dedupeReceiptTurns } from "./session-receipt-data"
+import { receiptVerificationRevision } from "./session-receipt-verification"
 import "./session-ops.css"
 
 type Turn = { messageID: string; text: string; at: number }
@@ -16,6 +18,7 @@ export function SessionReceiptsButton() {
   const params = useParams<{ id?: string }>()
   const sync = useSync()
   const notification = useNotification()
+  const ops = useOpsClient()
   const language = useLanguage()
   const dialog = useDialog()
 
@@ -55,7 +58,20 @@ export function SessionReceiptsButton() {
   })
   const files = createMemo(() => new Set(receipts().flatMap((item) => item.files)).size)
   const actions = createMemo(() => receipts().reduce((total, item) => total + item.tools.length, 0))
-  const verified = createMemo(() => receipts()[0]?.verification ?? "unverified")
+  const [verifications] = createResource(
+    () => {
+      const id = sessionID()
+      const client = ops()
+      return id && client ? ([client, id, receiptVerificationRevision()] as const) : undefined
+    },
+    async ([client, id]) => (await client.verifications(id).catch(() => undefined))?.verifications ?? [],
+  )
+  const latestVerification = createMemo(() => {
+    const latest = turns()[0]?.messageID
+    if (!latest) return undefined
+    return verifications()?.find((entry) => entry.action === `turn:${latest}`)?.status
+  })
+  const verified = createMemo(() => latestVerification() ?? receipts()[0]?.verification ?? "unverified")
 
   const open = () => {
     const id = sessionID()

@@ -77,6 +77,8 @@ export interface ComputerControlPlane {
 
 export interface ComputerPlatform {
   list(): Promise<ComputerSummary[]>
+  registerLocal(): Promise<{ computerId: string; serverUrl: string }>
+  rename(computerId: string, name: string): Promise<ComputerSummary>
   stop(computerId: string, reason?: string): Promise<ComputerControlResult>
   connect(computerId: string): Promise<ComputerControlResult>
   pair: {

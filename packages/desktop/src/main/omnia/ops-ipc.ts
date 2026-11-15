@@ -1,5 +1,6 @@
 import { ipcMain } from "electron"
-import { controlPlaneCall } from "./control-plane"
+import { createHmac } from "node:crypto"
+import { controlPlaneAuth, controlPlaneCall } from "./control-plane"
 
 // Renderer-facing bridge to the control plane's /v1/ops routes. The renderer
 // never holds the server token; the signed-in control-plane client does.
@@ -19,6 +20,8 @@ const CHANNELS = {
   desktopsMove: "ops-desktops-move",
   approvalsCreate: "ops-approvals-create",
   approvalsDecisions: "ops-approvals-decisions",
+  verifications: "ops-verifications",
+  verify: "ops-verify",
 } as const
 
 export function registerOpsIpcHandlers() {
@@ -59,4 +62,28 @@ export function registerOpsIpcHandlers() {
     controlPlaneCall("/v1/ops/approval-links", "POST", input),
   )
   ipcMain.handle(CHANNELS.approvalsDecisions, async () => controlPlaneCall("/v1/ops/approvals/decisions", "GET"))
+  ipcMain.handle(CHANNELS.verifications, async (_event, sessionID: string) =>
+    controlPlaneCall(`/v1/ops/verifications/${encodeURIComponent(sessionID)}`, "GET"),
+  )
+  ipcMain.handle(CHANNELS.verify, async (_event, input: unknown) => {
+    const body = typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : {}
+    const sessionID =
+      typeof body.sessionId === "string" && body.sessionId.length > 0
+        ? body.sessionId
+        : typeof body.sessionID === "string" && body.sessionID.length > 0
+          ? body.sessionID
+          : undefined
+    const auth = controlPlaneAuth()
+    // The server binds a verification to the credential that claimed the
+    // session. The desktop holds the client token, so it has to present the
+    // same HMAC proof a sidecar does.
+    const headers =
+      auth === undefined || sessionID === undefined
+        ? undefined
+        : {
+            "x-omnia-session": sessionID,
+            "x-omnia-session-proof": createHmac("sha256", auth.clientToken).update(sessionID, "utf8").digest("hex"),
+          }
+    return controlPlaneCall("/v1/ops/verify", "POST", input, headers)
+  })
 }

@@ -11,6 +11,7 @@ import {
   type ReceiptToolKind,
   type SessionReceiptData,
 } from "./session-receipt-data"
+import { bumpReceiptVerification, receiptVerificationRevision } from "./session-receipt-verification"
 
 const TOOL_KINDS: ReceiptToolKind[] = ["shell", "edit", "browser", "computer", "other"]
 
@@ -62,8 +63,44 @@ export function SessionReceipt(props: {
   )
 
   const actions = createMemo(() => receipt().tools.length)
+  const [serverVerification, { refetch: refetchVerification }] = createResource(
+    () => [ops(), props.sessionID, props.messageID, receiptVerificationRevision()] as const,
+    async ([client, sessionID, messageID]) => {
+      if (!client) return undefined
+      const result = await client.verifications(sessionID).catch(() => undefined)
+      return result?.verifications.find((entry) => entry.action === `turn:${messageID}`)
+    },
+  )
+  const verification = createMemo<SessionReceiptData["verification"]>(
+    () => serverVerification()?.status ?? receipt().verification,
+  )
+  const [verifying, setVerifying] = createSignal(false)
+  const verify = async () => {
+    const client = ops()
+    if (!client || verifying()) return
+    setVerifying(true)
+    try {
+      await client.verify({
+        sessionId: props.sessionID,
+        action: `turn:${props.messageID}`,
+        status: "verified",
+        reason: language.t("ops.attention.receipt.verifyReason"),
+      })
+      bumpReceiptVerification()
+      await refetchVerification()
+      showToast({ title: language.t("ops.attention.receipt.verifiedNow") })
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: language.t("ops.attention.receipt.verifyFailed"),
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setVerifying(false)
+    }
+  }
   const verificationLabel = createMemo(() => {
-    const status = receipt().verification
+    const status = verification()
     if (status === "verified") return language.t("ops.attention.receipt.verified")
     if (status === "failed") return language.t("ops.attention.receipt.failed")
     return language.t("ops.attention.receipt.unverified")
@@ -91,7 +128,7 @@ export function SessionReceipt(props: {
 
   return (
     <Show when={exists()}>
-      <div data-component="session-receipt" data-verification={receipt().verification} class={`px-4 pb-2 md:px-5 ${props.class ?? ""}`}>
+      <div data-component="session-receipt" data-verification={verification()} class={`px-4 pb-2 md:px-5 ${props.class ?? ""}`}>
         <div class="rounded-[8px] bg-v2-background-bg-layer-01 [box-shadow:inset_0_0_0_0.5px_var(--v2-border-border-muted)]">
           <button
             type="button"
@@ -109,7 +146,7 @@ export function SessionReceipt(props: {
             <span class="min-w-0 flex-1 truncate text-[11px] font-[440] tracking-[-0.04px] text-v2-text-text-faint">
               {summary()}
             </span>
-            <span classList={verificationClass(receipt().verification)}>{verificationLabel()}</span>
+            <span classList={verificationClass(verification())}>{verificationLabel()}</span>
             <IconV2
               name="outline-chevron-down"
               size="small"
@@ -253,16 +290,28 @@ export function SessionReceipt(props: {
 
               <ReceiptField label={language.t("ops.attention.receipt.verification")}>
                 <div class="flex flex-col gap-1">
-                  <span classList={verificationClass(receipt().verification)}>{verificationLabel()}</span>
-                  <Show when={receipt().verificationNote || receipt().verification === "unverified"}>
+                  <span classList={verificationClass(verification())}>{verificationLabel()}</span>
+                  <Show when={serverVerification()?.reason || receipt().verificationNote || verification() === "unverified"}>
                     <span class="text-[11px] leading-4 text-v2-text-text-faint">
-                      {receipt().verificationNote ?? language.t("ops.attention.receipt.verificationNone")}
+                      {serverVerification()?.reason ??
+                        receipt().verificationNote ??
+                        language.t("ops.attention.receipt.verificationNone")}
                     </span>
                   </Show>
                 </div>
               </ReceiptField>
 
               <div class="flex items-center justify-end gap-1.5 pt-0.5">
+                <Show when={verification() !== "verified" && ops()}>
+                  <ButtonV2
+                    size="small"
+                    variant="ghost-muted"
+                    disabled={verifying()}
+                    onClick={() => void verify()}
+                  >
+                    {language.t("ops.attention.receipt.verify")}
+                  </ButtonV2>
+                </Show>
                 <ButtonV2
                   size="small"
                   variant="ghost-muted"

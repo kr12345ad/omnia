@@ -89,6 +89,8 @@ export interface Recipe {
   attachment?: RecipeAttachment
   /** Manual recipes are created from Settings; auto recipes are captured when a session gets long. */
   source?: "manual" | "auto"
+  /** User can freeze a mature auto recipe so later sessions stop revising it. */
+  frozen?: boolean
   /** The session an automatic recipe was learned from. */
   sourceSessionID?: string
 }
@@ -358,6 +360,7 @@ export function normalizeRecipe(value: unknown): Recipe | undefined {
       directory: project.directory,
     }),
     source,
+    ...(value.frozen === true ? { frozen: true } : {}),
     sourceSessionID,
   }
 }

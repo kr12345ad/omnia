@@ -1942,6 +1942,30 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
     return true
   }
 
+  if (parsed.method === "PATCH" && segments.length === 3 && segments[1] === "computers") {
+    const raw = await readBoundBody(context, request)
+    const body = isRecord(raw) ? raw : undefined
+    if (!body || typeof body.name !== "string") {
+      json(response, 400, { ok: false, error: "A computer name is required." })
+      return true
+    }
+    if (!isTrustedDesktopRequest(context, request, body)) {
+      json(response, 403, { ok: false, error: "Only the desktop operator can rename a computer." })
+      return true
+    }
+    try {
+      const summary = await context.computers.rename(segments[2]!, body.name)
+      if (!summary) {
+        json(response, 404, { ok: false, error: `Unknown computer ${segments[2]}.` })
+        return true
+      }
+      json(response, 200, { ok: true, computer: summary })
+    } catch (error) {
+      json(response, 400, { ok: false, error: error instanceof Error ? error.message : "The computer could not be renamed." })
+    }
+    return true
+  }
+
   if (segments.length >= 2 && segments[1] === "runs") {
     // The AI-employee surface: one-off headless runs and scheduled ones. Both
     // are paid capabilities, so every path asks the gate before any session is

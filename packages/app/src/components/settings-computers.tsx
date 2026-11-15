@@ -51,6 +51,9 @@ export const SettingsComputers = () => {
     saving: false,
   })
   const [selectedCredential, setSelectedCredential] = createSignal<string | undefined>(undefined)
+  const [renaming, setRenaming] = createSignal<string | undefined>(undefined)
+  const [renameValue, setRenameValue] = createSignal("")
+  const [registeringLocal, setRegisteringLocal] = createSignal(false)
   const details = createErrorDetailsCopy()
 
   const errorText = createMemo(() =>
@@ -224,8 +227,43 @@ export const SettingsComputers = () => {
     }
   }
 
-  const stopComputer = async () => {
-    const computer = selectedComputer()
+  const registerLocal = async () => {
+    if (!api || registeringLocal()) return
+    setRegisteringLocal(true)
+    try {
+      await api.registerLocal()
+      setStore("status", language.t("settings.computers.registerLocal.done"))
+      setStore("error", undefined)
+      await refreshComputers()
+    } catch (error) {
+      setStore("error", error)
+    } finally {
+      setRegisteringLocal(false)
+    }
+  }
+
+  const startRename = (computer: ComputerSummary) => {    setRenaming(computer.id)
+    setRenameValue(computer.name)
+    setStore("status", "")
+    setStore("error", undefined)
+  }
+
+  const saveRename = async () => {
+    const id = renaming()
+    const name = renameValue().trim()
+    if (!api || !id || name.length === 0) return
+    try {
+      await api.rename(id, name)
+      setRenaming(undefined)
+      setStore("status", language.t("settings.computers.renamed", { name }))
+      setStore("error", undefined)
+      await refreshComputers()
+    } catch (error) {
+      setStore("error", error)
+    }
+  }
+
+  const stopComputer = async () => {    const computer = selectedComputer()
     if (!api || computer === undefined) return
     try {
       await api.stop(computer.id, "user pressed stop in settings")
@@ -278,6 +316,15 @@ export const SettingsComputers = () => {
           </div>
           <Show when={api}>
             <div class="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="small"
+                icon="window-cursor"
+                disabled={registeringLocal()}
+                onClick={() => void registerLocal()}
+              >
+                {language.t("settings.computers.registerLocal")}
+              </Button>
               <Button
                 variant="secondary"
                 size="small"
@@ -385,10 +432,38 @@ export const SettingsComputers = () => {
               {(computer) => (
                 <div class="flex min-w-0 flex-1 flex-col gap-4">
                   <div class="flex items-center justify-between gap-3 rounded-lg bg-v2-background-bg-layer-01 p-4">
-                    <div class="flex min-w-0 flex-col">
-                      <span class="truncate text-[13px] font-[530] text-v2-text-text-base">{computer().name}</span>
+                    <div class="flex min-w-0 flex-1 items-center gap-2">
+                      <Show
+                        when={renaming() === computer().id}
+                        fallback={
+                          <span class="truncate text-[13px] font-[530] text-v2-text-text-base">{computer().name}</span>
+                        }
+                      >
+                        <TextField
+                          value={renameValue()}
+                          onInput={(event: InputEvent & { currentTarget: HTMLInputElement }) =>
+                            setRenameValue(event.currentTarget.value)
+                          }
+                          onKeyDown={(event: KeyboardEvent) => {
+                            if (event.key === "Enter") void saveRename()
+                            if (event.key === "Escape") setRenaming(undefined)
+                          }}
+                          aria-label={language.t("settings.computers.rename")}
+                        />
+                        <Button variant="secondary" size="small" onClick={() => void saveRename()}>
+                          {language.t("settings.computers.renameSave")}
+                        </Button>
+                        <Button variant="ghost" size="small" onClick={() => setRenaming(undefined)}>
+                          {language.t("settings.computers.renameCancel")}
+                        </Button>
+                      </Show>
                     </div>
                     <div class="flex items-center gap-2">
+                      <Show when={renaming() !== computer().id}>
+                        <Button variant="ghost" size="small" onClick={() => startRename(computer())}>
+                          {language.t("settings.computers.rename")}
+                        </Button>
+                      </Show>
                       <Show
                         when={computer().connected}
                         fallback={

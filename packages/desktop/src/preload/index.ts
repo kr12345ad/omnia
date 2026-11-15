@@ -91,6 +91,8 @@ const api: ElectronAPI = {
       create: (input) => ipcRenderer.invoke("ops-approvals-create", input),
       decisions: () => ipcRenderer.invoke("ops-approvals-decisions"),
     },
+    verify: (input) => ipcRenderer.invoke("ops-verify", input),
+    verifications: (sessionID) => ipcRenderer.invoke("ops-verifications", sessionID),
   },
   auth: {
     status: () => ipcRenderer.invoke("omnia-auth-status"),
@@ -108,6 +110,8 @@ const api: ElectronAPI = {
   },
   computers: {
     list: () => ipcRenderer.invoke("computers-list"),
+    registerLocal: () => ipcRenderer.invoke("computers-register-local"),
+    rename: (computerId, name) => ipcRenderer.invoke("computers-rename", computerId, name),
     stop: (computerId: string, reason?: string) => ipcRenderer.invoke("computers-stop", computerId, reason),
     connect: (computerId: string) => ipcRenderer.invoke("computers-connect", computerId),
     pair: {

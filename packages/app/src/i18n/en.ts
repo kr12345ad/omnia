@@ -1329,6 +1329,12 @@ export const dict = {
   "settings.computers.disconnected": "Stopped",
   "settings.computers.connect": "Connect",
   "settings.computers.stop": "Stop",
+  "settings.computers.rename": "Rename",
+  "settings.computers.renameSave": "Save name",
+  "settings.computers.renameCancel": "Cancel",
+  "settings.computers.renamed": "Computer renamed to {{name}}.",
+  "settings.computers.registerLocal": "Use this Mac",
+  "settings.computers.registerLocal.done": "This Mac is registered with the control plane.",
   "settings.computers.stopped":
     "Computer control stopped. The agent cannot act on this computer until it is connected again.",
   "settings.computers.stoppedWithName":
