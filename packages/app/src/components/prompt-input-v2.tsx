@@ -139,7 +139,7 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
           voice.state.status === "listening" ||
           voice.state.status === "transcribing"
         }
-        voiceHistory={voice.history()}
+        voiceLevel={voice.level()}
         voiceCancelControl={<PromptVoiceCancelButton voice={voice} />}
         modelControl={
           <PromptInputV2ModelControl

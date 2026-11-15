@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Show, type Accessor, type JSX } from "solid-js"
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { FileIcon } from "@opencode-ai/ui/file-icon"
 import { Icon } from "@opencode-ai/ui/icon"
 import { IconButton } from "@opencode-ai/ui/icon-button"
@@ -63,8 +63,8 @@ export type PromptInputV2Props = {
   voiceStatusActive?: boolean
   /** Voice mode hides the editor and chrome and shows only the mic + waveform. */
   voiceActive?: boolean
-  /** Recent microphone levels, oldest first, for the square waveform. */
-  voiceHistory?: readonly number[]
+  /** Current microphone level, 0..1, for the centered square waveform. */
+  voiceLevel?: number
   /** Host-provided cancel control, drawn at the end of the voice surface. */
   voiceCancelControl?: JSX.Element
   /**
@@ -85,6 +85,24 @@ export function PromptInputV2(props: PromptInputV2Props) {
     props.controller.onCursor(promptInputV2Cursor(editor))
   }
   const mode = createMemo(() => state.mode)
+  // Keep the voice bar mounted for one short beat after the transcript lands,
+  // so it can fade/scale back into the composer instead of vanishing.
+  const [voiceVisible, setVoiceVisible] = createSignal(props.voiceActive === true)
+  const [voiceLeaving, setVoiceLeaving] = createSignal(false)
+  createEffect(() => {
+    if (props.voiceActive) {
+      setVoiceVisible(true)
+      setVoiceLeaving(false)
+      return
+    }
+    if (!voiceVisible()) return
+    setVoiceLeaving(true)
+    const timer = setTimeout(() => {
+      setVoiceVisible(false)
+      setVoiceLeaving(false)
+    }, 180)
+    onCleanup(() => clearTimeout(timer))
+  })
   const buttons = createMemo(() => ({
     opacity: mode() === "normal" ? 1 : 0,
     "pointer-events": mode() === "normal" ? ("auto" as const) : ("none" as const),
@@ -138,10 +156,10 @@ export function PromptInputV2(props: PromptInputV2Props) {
       <form
         data-component="prompt-input-v2"
         data-dock-border-underlay={props.borderUnderlay ? "v2" : undefined}
-        class="group/prompt-input relative w-full overflow-clip rounded-xl bg-v2-background-bg-base"
+        class="group/prompt-input relative w-full overflow-clip rounded-xl bg-v2-background-bg-base transition-[min-height] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
         classList={{
-          "min-h-[96px]": !props.voiceActive,
-          "min-h-[56px]": props.voiceActive,
+          "min-h-[96px]": !voiceVisible(),
+          "min-h-[56px]": voiceVisible(),
           "shadow-[var(--v2-elevation-raised)]": !props.borderUnderlay,
           "border border-v2-icon-icon-info border-dashed": state.drag === "active",
         }}
@@ -161,6 +179,7 @@ export function PromptInputV2(props: PromptInputV2Props) {
         </Show>
 
         <Show when={!props.voiceActive}>
+        <div class="animate-in fade-in duration-150 motion-reduce:animate-none">
         <Show when={state.mode === "normal"}>
           <PromptInputV2Attachments
             attachments={props.controller.attachments()}
@@ -350,16 +369,19 @@ export function PromptInputV2(props: PromptInputV2Props) {
             />
           </div>
         </div>
+        </div>
         </Show>
 
-        <Show when={props.voiceActive}>
-          <div data-component="prompt-input-v2-voice-mode" class="flex h-14 w-full items-center gap-3 px-3">
+        <Show when={voiceVisible()}>
+          <div
+            data-component="prompt-input-v2-voice-mode"
+            class="absolute inset-0 z-10 flex h-full w-full items-center gap-3 rounded-xl bg-v2-background-bg-base px-3 transition-[opacity,transform] duration-180 ease-out motion-reduce:transition-none"
+            classList={{ "pointer-events-none scale-[0.98] opacity-0": voiceLeaving() }}
+          >
             <Show when={props.voiceControl}>{props.voiceControl}</Show>
-            <VoiceWaveform
-              levels={props.voiceHistory ?? []}
-              active={props.voiceStatusActive}
-              class="min-w-0 flex-1"
-            />
+            <div class="flex min-w-0 flex-1 justify-center">
+              <VoiceWaveform level={props.voiceLevel ?? 0} active={props.voiceStatusActive} />
+            </div>
             <Show when={props.voiceStatus?.trim()}>
               <span class="sr-only" role="status" aria-live="polite">
                 {props.voiceStatus}
