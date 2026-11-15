@@ -24,6 +24,11 @@ export function ComposerOpsIndicator() {
   // A recipe can only be loaded into a real session; a draft has nowhere to
   // attach its system prompt yet, so the picker stays out of the draft footer.
   const hasRecipes = createMemo(() => !!params.id && recipes.list().length > 0)
+  // Before the first recipe is loaded the add affordance is the recipe glyph
+  // itself, so it reads as "load a recipe", not "add something" next to the
+  // model picker. Once a recipe chip is present its own glyph opens the picker;
+  // the plus is only a shortcut for adding a second or later recipe.
+  const showAdd = createMemo(() => hasRecipes() && !full() && recipeList().length !== 1)
 
   const clear = (recipeID: string, name: string) => {
     const id = params.id
@@ -74,7 +79,7 @@ export function ComposerOpsIndicator() {
             </span>
           )}
         </For>
-        <Show when={hasRecipes() && !full()}>
+        <Show when={showAdd()}>
           <button
             type="button"
             data-slot="composer-recipe-add"
@@ -83,7 +88,7 @@ export function ComposerOpsIndicator() {
             title={language.t("ops.recipes.composer.addHint")}
             onClick={openRecipes}
           >
-            <Icon name="plus" size="small" />
+            <Icon name={recipeList().length > 1 ? "plus" : "fork-knife"} size="small" />
           </button>
         </Show>
       </div>
