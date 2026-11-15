@@ -12,7 +12,7 @@ import {
 
 const recipe: Recipe = {
   id: "recipe-1",
-  name: "How I work in omnia",
+  name: "The Quiet Builder",
   createdAt: 1,
   updatedAt: 1,
   project: { directory: "/work/omnia" },
@@ -147,6 +147,13 @@ describe("extractRecipeProfile", () => {
     expect(extractRecipeProfile('{"profile":{"conventions":["Rust"]}}')).toEqual({ conventions: ["Rust"] })
   })
 
+  test("normalizes a generated name and ignores malformed ones", () => {
+    expect(extractRecipeProfile('{"name":"  The Quiet Builder  "}')).toEqual({ name: "The Quiet Builder" })
+    expect(extractRecipeProfile('{"name":"https://example.com/quiet"}')).toBeUndefined()
+    expect(extractRecipeProfile('{"name":"/Users/krishna/quiet"}')).toBeUndefined()
+    expect(extractRecipeProfile(`{"name":"${"a".repeat(49)}"}`)).toBeUndefined()
+  })
+
   test("rejects invalid JSON, unsupported shapes, and empty profiles", () => {
     expect(extractRecipeProfile("not json")).toBeUndefined()
     expect(extractRecipeProfile('{"habits":{"verifyChanges":"yes"}}')).toBeUndefined()
@@ -183,6 +190,29 @@ describe("mergeRecipeRefinement", () => {
     )
     expect(patch?.notes).toBeUndefined()
     expect(patch?.conventions).toEqual(["TypeScript", "Vitest"])
+  })
+
+  test("applies a generated name to an automatic recipe", () => {
+    const patch = mergeRecipeRefinement(
+      { ...recipe, name: "Working style", nameSource: "auto" },
+      { name: "The Quiet Builder" },
+    )
+    expect(patch).toEqual({ name: "The Quiet Builder", nameSource: "auto" })
+  })
+
+  test("never replaces a user-renamed recipe's name", () => {
+    const patch = mergeRecipeRefinement(
+      { ...recipe, name: "My Review", nameSource: "user" },
+      { name: "Model Name", conventions: ["Rust"] },
+    )
+    expect(patch).not.toHaveProperty("name")
+    expect(patch).not.toHaveProperty("nameSource")
+    expect(patch?.conventions).toEqual(["TypeScript", "Rust"])
+  })
+
+  test("ignores a malformed generated name", () => {
+    expect(mergeRecipeRefinement(recipe, { name: "https://example.com/work" })).toBeUndefined()
+    expect(mergeRecipeRefinement(recipe, { name: "src/app.ts" })).toBeUndefined()
   })
 
   test("adds a model note only when the recipe has none", () => {

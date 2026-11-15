@@ -6,6 +6,7 @@ import { List } from "@opencode-ai/ui/list"
 import type { Part, TextPart as SDKTextPart } from "@opencode-ai/sdk/v2/client"
 import { useLanguage } from "@/context/language"
 import { useSync } from "@/context/sync"
+import { requestMessageScroll } from "@/pages/session/message-scroll-request"
 
 interface JumpableMessage {
   id: string
@@ -70,7 +71,9 @@ export const DialogJumpToMessage: Component = () => {
   const select = (item: JumpableMessage | undefined) => {
     if (!item) return
     dialog.close()
-    document.getElementById(`message-${item.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
+    // A mounted session owns the scroll and the hash update. Falling back to
+    // navigation only handles sessions that are not mounted yet.
+    if (params.id && requestMessageScroll(params.id, item.id)) return
     navigate(`${location.pathname}${location.search}#message-${item.id}`, { replace: true })
   }
 

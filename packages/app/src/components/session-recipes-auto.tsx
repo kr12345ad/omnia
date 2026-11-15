@@ -28,6 +28,7 @@ import {
   type RecipeRefineEvidence,
 } from "./recipe-refine"
 import { isLocalProvider, useOpsSettings } from "./ops-settings"
+import { recipeCaptureNotice, selectRecipeCapture } from "./recipe-capture"
 import { sessionRecipeBindings } from "./session-recipes"
 
 // A deterministic recipe is captured after this many user prompts. Six is
@@ -54,7 +55,12 @@ function readCaptured(): Record<string, number> {
   }
 }
 
+// Storage can be unavailable or cleared between visits. The process-local set
+// still keeps this session to one capture while the app is running.
+const capturedThisProcess = new Set<string>()
+
 function markCaptured(sessionID: string) {
+  capturedThisProcess.add(sessionID)
   if (typeof localStorage === "undefined") return
   try {
     const now = Date.now()
@@ -68,7 +74,7 @@ function markCaptured(sessionID: string) {
 }
 
 function wasCaptured(sessionID: string): boolean {
-  return readCaptured()[sessionID] !== undefined
+  return capturedThisProcess.has(sessionID) || readCaptured()[sessionID] !== undefined
 }
 
 const inFlight = new Set<string>()
@@ -78,8 +84,9 @@ const inFlight = new Set<string>()
  * actually works, saves a deterministic recipe locally. Configuration and a
  * working-style profile are derived from real evidence immediately; then a
  * compact evidence summary is sent to the session's model to refine the profile.
- * The deterministic recipe stays if refinement is unavailable or fails, and a
- * session that already uses a recipe is skipped.
+ * The deterministic recipe stays if refinement is unavailable or fails. A
+ * session creates at most one recipe and later evolves that recipe or an
+ * automatic recipe bound to the session; subagent sessions never capture.
  */
 export function SessionRecipesAuto() {
   const params = useParams<{ id?: string }>()
@@ -143,24 +150,22 @@ export function SessionRecipesAuto() {
     if (!ops.state.autoRecipes) return
     if (userTurns() < AUTO_RECIPE_TURNS) return
     if (inFlight.has(id)) return
-    const bound = sessionRecipeBindings(id)
-      .slice()
-      .sort((left, right) => right.appliedAt - left.appliedAt)[0]
-    const boundRecipe = bound ? recipes.get(bound.recipeID) : undefined
-    const autoBound = boundRecipe?.source === "auto" ? boundRecipe : undefined
     // Evolution is session-scoped: a session may evolve the recipe it created
     // or one it explicitly has in context. It must never rewrite another
-    // session's recipe just because they share a project. If neither exists,
-    // this session creates its own recipe; multiple recipes are expected.
-    const owned = recipes
-      .list()
-      .find((recipe) => recipe.source === "auto" && recipe.sourceSessionID === id)
-    const existing = autoBound ?? owned
-    if (wasCaptured(id) && existing !== undefined) return
-    if (existing?.frozen) {
-      markCaptured(id)
+    // session's recipe just because they share a project, and a session that
+    // already produced a recipe never creates a second one.
+    const capture = selectRecipeCapture({
+      sessionID: id,
+      child: !!session()?.parentID,
+      captured: wasCaptured(id),
+      bindings: sessionRecipeBindings(id),
+      recipes: recipes.list(),
+    })
+    if (capture.action === "skip") {
+      if (capture.reason === "frozen") markCaptured(id)
       return
     }
+    const existing = capture.action === "evolve" ? capture.recipe : undefined
     const scopes = observedScopes()
     const files = pinnedContext()
     const recipeMode = mode()
@@ -172,7 +177,7 @@ export function SessionRecipesAuto() {
     const autoApprove = permission.isAutoAccepting(id, project)
     const projectName = projectBasename(project)
     const sessionTitle = session()?.title
-    const name = language.t("ops.recipes.auto.name", { project: projectName })
+    const name = language.t("ops.recipes.auto.name")
     const evidence = sessionRecipeEvidence({
       messages: sync().data.message[id] ?? [],
       parts: sync().data.part,
@@ -233,6 +238,7 @@ export function SessionRecipesAuto() {
         } else {
           recipe = recipes.create({
             name,
+            nameSource: "auto",
             project: { directory: project },
             mode: recipeMode,
             agent,
@@ -257,9 +263,14 @@ export function SessionRecipesAuto() {
           })
         }
         markCaptured(id)
+        const notice = recipeCaptureNotice({
+          created: existing === undefined,
+          name: recipe.name,
+          sessionTitle,
+        })
         showToast({
-          title: language.t(existing ? "ops.recipes.auto.evolved" : "ops.recipes.auto.created"),
-          description: name,
+          title: language.t(notice.titleKey),
+          description: language.t(notice.descriptionKey, notice.params),
         })
         void refineRecipeInBackground({
           client: directorySDK.client,

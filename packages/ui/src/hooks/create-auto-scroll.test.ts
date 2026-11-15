@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { didScrollUp, nestedConsumesWheel } from "./create-auto-scroll"
+import {
+  classifyScroll,
+  didScrollUp,
+  nestedConsumesWheel,
+  resolveScrollSource,
+} from "./create-auto-scroll"
 
 describe("didScrollUp", () => {
   test("ignores the first observed scroll", () => {
@@ -19,6 +24,81 @@ describe("didScrollUp", () => {
   test("treats forward movement as programmatic anchoring", () => {
     expect(didScrollUp(120, 121)).toBe(false)
     expect(didScrollUp(120, 4_000)).toBe(false)
+  })
+})
+
+describe("resolveScrollSource", () => {
+  test("tags a recorded programmatic write as programmatic", () => {
+    expect(
+      resolveScrollSource({
+        programmatic: true,
+        layout: false,
+        lastInputAt: 900,
+        now: 1_000,
+      }),
+    ).toBe("programmatic")
+  })
+
+  test("keeps a reflow as layout even right after the click that caused it", () => {
+    expect(
+      resolveScrollSource({
+        programmatic: false,
+        layout: true,
+        lastInputAt: 950,
+        now: 1_000,
+      }),
+    ).toBe("layout")
+  })
+
+  test("treats fresh input after the layout settled as user scroll", () => {
+    expect(
+      resolveScrollSource({
+        programmatic: false,
+        layout: false,
+        lastInputAt: 990,
+        now: 1_000,
+        inputWindow: 300,
+      }),
+    ).toBe("user")
+  })
+
+  test("falls back to layout when no input or write explains the move", () => {
+    expect(
+      resolveScrollSource({
+        programmatic: false,
+        layout: false,
+        lastInputAt: Number.NEGATIVE_INFINITY,
+        now: 1_000,
+      }),
+    ).toBe("layout")
+  })
+})
+
+describe("classifyScroll", () => {
+  const input = {
+    previous: 1_000,
+    next: 200,
+    scrollable: true,
+    distanceFromBottom: 2_000,
+    threshold: 10,
+  }
+
+  test("ignores layout and programmatic moves even when they go up", () => {
+    expect(classifyScroll({ ...input, source: "layout" })).toBe("ignore")
+    expect(classifyScroll({ ...input, source: "programmatic" })).toBe("ignore")
+  })
+
+  test("a user move up leaves the bottom", () => {
+    expect(classifyScroll({ ...input, source: "user" })).toBe("depart")
+  })
+
+  test("a user move near the bottom returns ownership", () => {
+    expect(classifyScroll({ ...input, source: "user", distanceFromBottom: 4 })).toBe("bottom")
+    expect(classifyScroll({ ...input, source: "user", scrollable: false })).toBe("bottom")
+  })
+
+  test("the first observed user scroll does not depart", () => {
+    expect(classifyScroll({ ...input, source: "user", previous: undefined })).toBe("hold")
   })
 })
 

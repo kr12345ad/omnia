@@ -17,6 +17,48 @@ export interface AutoScrollOptions {
   bottomThreshold?: number
 }
 
+/**
+ * Where a scroll event came from. A layout reflow (a width change rewrapping
+ * rows) and a programmatic anchor write both move `scrollTop`, but neither is
+ * the user leaving the bottom.
+ */
+export type ScrollSource = "user" | "programmatic" | "layout"
+
+/** Resolve a scroll event's origin. Layout wins over an older gesture. */
+export function resolveScrollSource(input: {
+  programmatic: boolean
+  layout: boolean
+  lastInputAt: number
+  now: number
+  inputWindow?: number
+}): ScrollSource {
+  if (input.programmatic) return "programmatic"
+  if (input.layout) return "layout"
+  if (input.now - input.lastInputAt < (input.inputWindow ?? 300)) return "user"
+  return "layout"
+}
+
+export type ScrollMove = "ignore" | "bottom" | "depart" | "hold"
+
+/**
+ * Decide what one scroll event means for bottom-following. Only a user scroll
+ * can leave or reset the bottom; layout and programmatic moves are ignored so
+ * a reflow cannot turn into a false "user scrolled away".
+ */
+export function classifyScroll(input: {
+  source: ScrollSource
+  previous: number | undefined
+  next: number
+  scrollable: boolean
+  distanceFromBottom: number
+  threshold: number
+}): ScrollMove {
+  if (input.source !== "user") return "ignore"
+  if (!input.scrollable || input.distanceFromBottom < input.threshold) return "bottom"
+  if (didScrollUp(input.previous, input.next)) return "depart"
+  return "hold"
+}
+
 function reducedMotion(): boolean {
   if (typeof window === "undefined") return true
   if (typeof window.matchMedia !== "function") return true
@@ -200,8 +242,22 @@ export function createAutoScroll(options: AutoScrollOptions) {
     options.onUserInteracted?.()
   }
 
+  // Input cancels writers immediately. Mark the viewport as user-owned only
+  // when it has actually left the bottom; interacting at the bottom must not
+  // disable following.
+  const cancel = () => {
+    cancelFollow()
+    const el = store.scrollRef
+    if (!el) return
+    if (!canScroll(el) || distanceFromBottom(el) < threshold()) return
+    if (store.userScrolled) return
+
+    setStore("userScrolled", true)
+    options.onUserInteracted?.()
+  }
+
   const handleWheel = (e: WheelEvent) => {
-    if (e.deltaY >= 0) return
+    if (e.deltaY === 0) return
     // If the user is scrolling within a nested scrollable region (tool output,
     // code block, etc), don't treat it as leaving the "follow bottom" mode.
     // Those regions opt in via `data-scrollable`. Once the nested region has
@@ -210,46 +266,57 @@ export function createAutoScroll(options: AutoScrollOptions) {
     const el = store.scrollRef
     const target = e.target instanceof Element ? e.target : undefined
     const nested = target?.closest<HTMLElement>("[data-scrollable]")
-    if (el && nested && nested !== el && nestedConsumesWheel(nested, e.deltaY)) return
-    stop()
+    if (el && nested && nested !== el && nestedConsumesWheel(nested, e.deltaY)) {
+      cancel()
+      return
+    }
+    // A wheel in either direction must stop our eased writer before the
+    // browser applies the gesture. A downward wheel at the bottom should not
+    // mark the viewport as user-scrolled, so only an upward gesture departs.
+    if (e.deltaY < 0) {
+      stop()
+      return
+    }
+    cancel()
   }
 
-  const handleScroll = () => {
+  const handleScroll = (source: ScrollSource = "user") => {
     const el = store.scrollRef
     if (!el) return
 
     const previous = lastScrollTop
     lastScrollTop = el.scrollTop
-    // Programmatic anchoring writes the viewport forward (towards the bottom)
-    // or keeps it in place. Only a backward move means the user left the
-    // bottom, whether that came from a wheel, a key, a scrollbar drag, or a
-    // touch gesture. `followFrame` used to make this function return early and
-    // swallow those gestures entirely.
-    const upward = didScrollUp(previous, el.scrollTop)
+    const move = classifyScroll({
+      source,
+      previous,
+      next: el.scrollTop,
+      scrollable: canScroll(el),
+      distanceFromBottom: distanceFromBottom(el),
+      threshold: threshold(),
+    })
 
-    if (!canScroll(el)) {
+    if (move === "ignore") return
+
+    if (move === "bottom") {
       if (store.userScrolled) setStore("userScrolled", false)
       return
     }
 
-    if (distanceFromBottom(el) < threshold()) {
-      if (store.userScrolled) setStore("userScrolled", false)
+    if (move === "depart") {
+      stop()
       return
     }
 
-    // A forward scroll while following is our own write or the virtualizer
-    // anchoring an appended row; never turn it into a user departure.
-    if (!upward) {
-      if (followFrame === undefined && !store.userScrolled && isAuto(el)) scrollToBottom(false)
-      return
-    }
-
-    stop()
+    // A forward user scroll while following is already at the bottom; only
+    // resume the eased writer when it is our own previous auto write.
+    if (followFrame === undefined && !store.userScrolled && isAuto(el)) scrollToBottom(false)
   }
 
   const handleInteraction = () => {
-    // Content can still be anchored while `follow` is false (a virtualized
-    // list owns the bottom); selecting text must stop that too.
+    // Any pointer interaction cancels an in-flight writer. Content can still be
+    // anchored while `follow` is false (a virtualized list owns the bottom);
+    // selecting text must stop that too.
+    cancel()
     if (!options.working() && !settling) return
     const selection = window.getSelection()
     if (selection && selection.toString().length > 0) {
@@ -277,10 +344,9 @@ export function createAutoScroll(options: AutoScrollOptions) {
     () => store.contentRef,
     () => {
       const el = store.scrollRef
-      if (el && !canScroll(el)) {
-        if (store.userScrolled) setStore("userScrolled", false)
-        return
-      }
+      // A reflow can make content taller or shorter; it is layout, not the
+      // user returning to the bottom. Never clear their departure here.
+      if (!el || !canScroll(el)) return
       if (!active()) return
       if (store.userScrolled) return
       // ResizeObserver fires after layout, before paint.
@@ -334,6 +400,7 @@ export function createAutoScroll(options: AutoScrollOptions) {
     contentRef: (el: HTMLElement | undefined) => setStore("contentRef", el),
     handleScroll,
     handleInteraction,
+    cancel,
     pause: stop,
     resume: () => {
       if (store.userScrolled) setStore("userScrolled", false)

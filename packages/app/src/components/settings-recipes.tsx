@@ -23,6 +23,7 @@ import {
   recipeDiff,
   recipeHasPersonality,
   recipeTraits,
+  RECIPE_NAME_MAX,
   useRecipes,
   type Recipe,
   type RecipeDiff,
@@ -374,6 +375,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                     >
                       <TextInputV2
                         appearance="base"
+                        maxLength={RECIPE_NAME_MAX}
                         value={name()}
                         onInput={(event) => setName(event.currentTarget.value)}
                         onKeyDown={(event) => {

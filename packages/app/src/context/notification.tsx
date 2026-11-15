@@ -9,6 +9,7 @@ import { useOpsClient } from "@/context/ops"
 import { useLanguage } from "@/context/language"
 import { useSettings } from "@/context/settings"
 import { base64Encode } from "@opencode-ai/core/util/encode"
+import { isInternalSessionMetadata } from "@opencode-ai/core/session/visibility"
 import { decode64 } from "@/utils/base64"
 import { EventSessionError, type PermissionRequest, type QuestionRequest } from "@opencode-ai/sdk/v2"
 import { Persist, persisted } from "@/utils/persist"
@@ -446,6 +447,7 @@ function createServerNotificationState(input: {
     void lookup(directory, request.sessionID).then((session) => {
       if (meta.disposed) return
       if (session?.parentID) return
+      if (session && isInternalSessionMetadata(session.metadata)) return
 
       const title = session?.title ?? request.sessionID
       const detail = attentionDetail(type, request)
@@ -524,6 +526,7 @@ function createServerNotificationState(input: {
       if (meta.disposed) return
       if (!session) return
       if (session.parentID) return
+      if (isInternalSessionMetadata(session.metadata)) return
 
       if (settings.sounds.agentEnabled()) {
         void playSoundById(settings.sounds.agent())
@@ -556,6 +559,7 @@ function createServerNotificationState(input: {
     void lookup(directory, sessionID).then((session) => {
       if (meta.disposed) return
       if (session?.parentID) return
+      if (session && isInternalSessionMetadata(session.metadata)) return
 
       if (settings.sounds.errorsEnabled()) {
         void playSoundById(settings.sounds.errors())

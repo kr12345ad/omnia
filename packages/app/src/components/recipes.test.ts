@@ -2,12 +2,16 @@ import { describe, expect, test } from "bun:test"
 import {
   buildRecipePersona,
   normalizeRecipe,
+  normalizeRecipeName,
+  normalizeRecipeProfile,
   permissionDiff,
+  RECIPE_NAME_MAX,
   recipeContextFiles,
   recipeDiff,
   recipeSystemPrompt,
   recipeTraits,
   sessionRecipeEvidence,
+  useRecipes,
   type Recipe,
 } from "./recipes"
 
@@ -132,6 +136,66 @@ describe("recipe refinement metadata", () => {
         attachment: { source: "auto", files: [], refinedAt: 123, refinedBy: "provider/model" },
       })?.attachment,
     ).toMatchObject({ refinedAt: 123, refinedBy: "provider/model" })
+  })
+})
+
+describe("recipe names", () => {
+  test("normalizes generated names and rejects malformed values", () => {
+    expect(normalizeRecipeName("  The Quiet Builder  ")).toBe("The Quiet Builder")
+    expect(normalizeRecipeName("The\nQuiet   Builder")).toBe("The Quiet Builder")
+    expect(normalizeRecipeName("https://example.com/work")).toBeUndefined()
+    expect(normalizeRecipeName("www.example.com")).toBeUndefined()
+    expect(normalizeRecipeName("/Users/krishna/work")).toBeUndefined()
+    expect(normalizeRecipeName("C:\\Users\\krishna\\work")).toBeUndefined()
+    expect(normalizeRecipeName("a".repeat(RECIPE_NAME_MAX + 1))).toBeUndefined()
+    expect(normalizeRecipeName("")).toBeUndefined()
+    expect(normalizeRecipeName(undefined)).toBeUndefined()
+  })
+
+  test("normalizes profile names with the generated-name limit", () => {
+    expect(normalizeRecipeProfile({ name: "  The Quiet Builder  " })).toEqual({ name: "The Quiet Builder" })
+    expect(normalizeRecipeProfile({ name: "https://example.com" })).toBeUndefined()
+    expect(normalizeRecipeProfile({ name: "a".repeat(RECIPE_NAME_MAX + 1) })).toBeUndefined()
+  })
+
+  test("normalizes name provenance and rejects path-shaped stored names", () => {
+    expect(normalizeRecipe({ ...recipe, name: " The Quiet Builder ", source: "auto" })).toMatchObject({
+      name: "The Quiet Builder",
+      nameSource: "auto",
+    })
+    expect(normalizeRecipe({ ...recipe, name: "Custom name", nameSource: "user" })).toMatchObject({
+      name: "Custom name",
+      nameSource: "user",
+    })
+    expect(normalizeRecipe({ ...recipe, name: "https://example.com" })).toBeUndefined()
+    expect(normalizeRecipe({ ...recipe, name: "src/app.ts" })).toBeUndefined()
+  })
+
+  test("preserves older names up to the stored limit", () => {
+    expect(normalizeRecipe({ ...recipe, name: "x".repeat(80) })?.name).toHaveLength(80)
+    expect(normalizeRecipe({ ...recipe, name: "x".repeat(121) })).toBeUndefined()
+  })
+
+  test("renaming marks the name as user-authored and ignores malformed names", () => {
+    const recipes = useRecipes()
+    const created = recipes.create({
+      name: "Working style",
+      project: recipe.project,
+      mode: recipe.mode,
+      permissions: recipe.permissions,
+      superskills: recipe.superskills,
+      layout: recipe.layout,
+      pinnedContext: recipe.pinnedContext,
+      source: "auto",
+    })
+    expect(created.nameSource).toBe("auto")
+
+    recipes.rename(created.id, "  The Quiet Builder  ")
+    expect(recipes.get(created.id)).toMatchObject({ name: "The Quiet Builder", nameSource: "user" })
+
+    recipes.rename(created.id, "https://example.com")
+    expect(recipes.get(created.id)?.name).toBe("The Quiet Builder")
+    recipes.remove(created.id)
   })
 })
 

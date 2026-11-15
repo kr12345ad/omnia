@@ -10,6 +10,7 @@ import { useNotification } from "@/context/notification"
 import { useServer } from "@/context/server"
 import { useSync } from "@/context/sync"
 import { sessionHref } from "@/utils/session-route"
+import { requestMessageScroll } from "@/pages/session/message-scroll-request"
 import { buildActionIndex, type ActionIndexEntry, type ActionIndexKind } from "./action-index"
 
 const FILTERS = ["all", "prompts", "replies", "tools", "receipts"] as const
@@ -125,10 +126,7 @@ export function DialogFindAnything() {
     dialog.close()
     const hash = `#message-${entry.parentMessageID}`
     if (entry.sessionID === params.id) {
-      document.getElementById(`message-${entry.parentMessageID}`)?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      })
+      if (params.id && requestMessageScroll(params.id, entry.parentMessageID)) return
       navigate(`${location.pathname}${location.search}${hash}`, { replace: true })
       return
     }

@@ -17,6 +17,8 @@ import { ThinkingAnimation } from "@opencode-ai/session-ui/thinking-animation"
 import { useNavigate } from "@solidjs/router"
 import { useMutation } from "@tanstack/solid-query"
 import { createVirtualizer, defaultRangeExtractor, elementScroll, type VirtualItem } from "@tanstack/solid-virtual"
+import { createResizeObserver } from "@solid-primitives/resize-observer"
+import { resolveScrollSource, type ScrollSource } from "@opencode-ai/ui/hooks"
 import { createSmoothScroll } from "./smooth-scroll"
 import { animate } from "animejs"
 import { Accordion } from "@opencode-ai/ui/accordion"
@@ -252,7 +254,8 @@ export function MessageTimeline(props: {
   onResumeScroll: () => void
   setScrollRef: (el: HTMLDivElement | undefined) => void
   onScheduleScrollState: (el: HTMLDivElement) => void
-  onAutoScrollHandleScroll: () => void
+  onAutoScrollHandleScroll: (source: ScrollSource) => void
+  onAutoScrollCancel: () => void
   onMarkScrollGesture: (target?: EventTarget | null) => void
   hasScrollGesture: () => boolean
   onUserScroll: () => void
@@ -267,6 +270,9 @@ export function MessageTimeline(props: {
   setScrollToEnd?: (fn: () => void) => void
 }) {
   let touchGesture: number | undefined
+  let lastScrollInputAt = Number.NEGATIVE_INFINITY
+  let layoutChangedAt = Number.NEGATIVE_INFINITY
+  let programmaticScroll: { top: number; at: number } | undefined
 
   const navigate = useNavigate()
   const serverSDK = useServerSDK()
@@ -284,7 +290,32 @@ export function MessageTimeline(props: {
   const platform = usePlatform()
 
   const [listRoot, setListRoot] = createSignal<HTMLDivElement>()
-  const smoothScroll = createSmoothScroll(() => listRoot() ?? null)
+  const [scrollMode, setScrollMode] = createStore({ smoothing: false })
+  const markProgrammaticScroll = (top: number) => {
+    programmaticScroll = { top, at: performance.now() }
+  }
+  const takeProgrammaticScroll = (top: number) => {
+    const pending = programmaticScroll
+    if (!pending) return false
+    programmaticScroll = undefined
+    return performance.now() - pending.at < 250 && Math.abs(top - pending.top) <= 2
+  }
+  const smoothScroll = createSmoothScroll(() => listRoot() ?? null, {
+    onWrite: markProgrammaticScroll,
+    onSettled: () => {
+      setScrollMode("smoothing", false)
+      const el = listRoot()
+      if (!el) return
+      if (el.scrollHeight - el.clientHeight - el.scrollTop > 2) return
+      // Reaching the bottom explicitly hands ownership back to the
+      // virtualizer and ends the user-departed state.
+      props.onAutoScrollHandleScroll("user")
+    },
+  })
+  const markScrollInput = () => {
+    lastScrollInputAt = performance.now()
+    programmaticScroll = undefined
+  }
   const sessionID = createMemo(() => params.id)
   const sessionStatus = createMemo(() => {
     const id = sessionID()
@@ -376,6 +407,7 @@ export function MessageTimeline(props: {
     scrollToFn: (offset, options, instance) => {
       // Expose the computed range before core writes an anchor correction so the browser does not clamp it to the old height.
       if (virtualContent) virtualContent.style.height = `${instance.getTotalSize()}px`
+      markProgrammaticScroll(offset + (options.adjustments ?? 0))
       elementScroll(offset, options, instance)
     },
     get getItemKey() {
@@ -387,7 +419,12 @@ export function MessageTimeline(props: {
         return TimelineRow.key(row)
       }
     },
-    anchorTo: "end",
+    // Only anchor the end while the user owns the bottom. When they have
+    // scrolled away, `start` lets row remeasurements preserve their visible
+    // anchor instead of treating a near-bottom position as "at the end".
+    get anchorTo() {
+      return !scrollMode.smoothing && props.shouldAnchorBottom() ? "end" : "start"
+    },
     followOnAppend: true,
     scrollEndThreshold: 80,
     get scrollMargin() {
@@ -405,6 +442,48 @@ export function MessageTimeline(props: {
       )
     },
   })
+  // The virtualizer owns the bottom. Its reconcile loop has no public cancel
+  // entry point, so a user gesture has to drop the private state directly;
+  // otherwise the loop keeps rewriting the old end target for up to five
+  // seconds after the user scrolls away.
+  const cancelVirtualScroll = () => {
+    const state = virtualizer as unknown as {
+      scrollState: unknown
+      rafId: number | null | undefined
+    }
+    state.scrollState = null
+    if (state.rafId === undefined || state.rafId === null) return
+    cancelAnimationFrame(state.rafId)
+    state.rafId = undefined
+  }
+  const cancelScrollWriters = () => {
+    smoothScroll.cancel()
+    setScrollMode("smoothing", false)
+    cancelVirtualScroll()
+    props.onAutoScrollCancel()
+  }
+  const beginScrollInput = () => {
+    markScrollInput()
+    cancelScrollWriters()
+  }
+  const scrollSourceFor = (top: number): ScrollSource => {
+    const now = performance.now()
+    return resolveScrollSource({
+      programmatic: takeProgrammaticScroll(top),
+      // A width change (sidebar, review panel, window) reflows rows. Prefer
+      // layout over the click that triggered the toggle, but still honor a
+      // gesture made after the layout settled.
+      layout: now - layoutChangedAt < 1000 && lastScrollInputAt < layoutChangedAt,
+      lastInputAt: lastScrollInputAt,
+      now,
+    })
+  }
+  const scrollToEnd = () => {
+    if (timelineRows().length === 0) return
+    cancelVirtualScroll()
+    setScrollMode("smoothing", true)
+    smoothScroll.toEnd()
+  }
   // Pinning goes through the virtualizer, never a second writer easing its own
   // target. The virtualizer already compensates a measured size change by exactly
   // the content it added, so the end stays glued by itself; an extra eased glide
@@ -415,11 +494,11 @@ export function MessageTimeline(props: {
   const resizeItem = virtualizer.resizeItem
   let resizeAnchorScheduled = false
   const anchorResizedBottom = () => {
-    if (resizeAnchorScheduled || props.hasScrollGesture()) return
+    if (scrollMode.smoothing || resizeAnchorScheduled || props.hasScrollGesture()) return
     resizeAnchorScheduled = true
     queueMicrotask(() => {
       resizeAnchorScheduled = false
-      if (!props.shouldAnchorBottom() || props.hasScrollGesture()) return
+      if (scrollMode.smoothing || !props.shouldAnchorBottom() || props.hasScrollGesture()) return
       virtualizer.scrollToEnd()
     })
   }
@@ -444,7 +523,7 @@ export function MessageTimeline(props: {
       })
     }
     resizeItem(index, size)
-    if (root && props.shouldAnchorBottom()) anchorResizedBottom()
+    if (root && !scrollMode.smoothing && props.shouldAnchorBottom()) anchorResizedBottom()
   }
   // Compensate every resize of a row that sits entirely above the viewport,
   // whichever direction the last scroll went. The library's own default skips
@@ -453,6 +532,9 @@ export function MessageTimeline(props: {
   // the viewport short of the rows it is holding and the whole timeline drifts
   // up by the difference.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item) => {
+    // While an explicit ease owns the bottom, remeasurements must not add a
+    // second adjustment stream underneath it.
+    if (scrollMode.smoothing) return false
     if (props.shouldAnchorBottom()) return false
     const offset = listRoot()?.scrollTop
     if (offset === undefined) return false
@@ -464,12 +546,12 @@ export function MessageTimeline(props: {
   const virtualRowKeys = createMemo(() => virtualizer.getVirtualItems().map((item) => item.key as string))
   createEffect(() => {
     props.setRevealMessage?.((id) => {
-      smoothScroll.cancel()
+      cancelScrollWriters()
       const index = messageRowIndex().get(id)
       if (index === undefined) return
       virtualizer.scrollToIndex(index, { align: "center" })
     })
-    props.setScrollToEnd?.(() => smoothScroll.toEnd())
+    props.setScrollToEnd?.(() => scrollToEnd())
   })
 
   onCleanup(() => smoothScroll.cancel())
@@ -488,10 +570,32 @@ export function MessageTimeline(props: {
 
   const maybeAnchorBottom = () => {
     if (timelineRows().length === 0) return
-    if (!props.shouldAnchorBottom() || props.hasScrollGesture()) return
+    if (scrollMode.smoothing || !props.shouldAnchorBottom() || props.hasScrollGesture()) return
     if (resizePinFrame !== undefined) cancelAnimationFrame(resizePinFrame)
     virtualizer.scrollToEnd()
   }
+
+  // Width changes are layout. At the bottom they still keep the end pinned;
+  // away from it they must only preserve the visible anchor, never jump to the
+  // end. The row size adjustments do that once the dropped target is gone.
+  let viewportWidth: number | undefined
+  createResizeObserver(
+    () => listRoot(),
+    ({ width }) => {
+      if (width === viewportWidth) return
+      const initial = viewportWidth === undefined
+      viewportWidth = width
+      if (initial) return
+      layoutChangedAt = performance.now()
+      if (scrollMode.smoothing) return
+      if (!props.shouldAnchorBottom()) {
+        cancelVirtualScroll()
+        return
+      }
+      if (props.hasScrollGesture()) return
+      virtualizer.scrollToEnd()
+    },
+  )
 
   let measuredSessionKey = sessionKey()
   createEffect(() => {
@@ -536,20 +640,23 @@ export function MessageTimeline(props: {
   }
 
   const handleListWheel = (event: WheelEvent & { currentTarget: HTMLDivElement }) => {
-    const root = event.currentTarget
+    // The scrollbar thumb forwards its wheel here with the thumb as the
+    // current target; always measure the timeline viewport.
+    const root = listRoot() ?? event.currentTarget
     const delta = normalizeWheelDelta({
       deltaY: event.deltaY,
       deltaMode: event.deltaMode,
       rootHeight: root.clientHeight,
     })
     if (!delta) return
-    // A wheel back up is the user taking the viewport; stop any eased jump
-    // before it writes another frame over the gesture.
-    if (delta < 0) smoothScroll.cancel()
+    // Any wheel direction takes the viewport: drop eased jumps and the
+    // virtualizer's pending reconcile before it writes another frame.
+    beginScrollInput()
     markBoundaryGesture({ root, target: event.target, delta, onMarkScrollGesture: props.onMarkScrollGesture })
   }
 
   const handleListTouchStart = (event: TouchEvent) => {
+    beginScrollInput()
     touchGesture = event.touches[0]?.clientY
   }
 
@@ -561,10 +668,10 @@ export function MessageTimeline(props: {
 
     const delta = prev - next
     if (!delta) return
-    if (delta < 0) smoothScroll.cancel()
+    beginScrollInput()
 
     markBoundaryGesture({
-      root: event.currentTarget,
+      root: listRoot() ?? event.currentTarget,
       target: event.target,
       delta,
       onMarkScrollGesture: props.onMarkScrollGesture,
@@ -576,6 +683,7 @@ export function MessageTimeline(props: {
   }
 
   const handleListPointerDown = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+    beginScrollInput()
     props.onMarkScrollGesture(event.target)
   }
 
@@ -583,26 +691,28 @@ export function MessageTimeline(props: {
     if (event.buttons !== 1) return
     // A drag (text selection or the custom scrollbar thumb) is user intent;
     // an eased jump must not keep writing underneath it.
-    smoothScroll.cancel()
+    beginScrollInput()
     props.onMarkScrollGesture(event.target)
   }
 
   const handleListKeyDown = (event: KeyboardEvent & { currentTarget: HTMLDivElement }) => {
     const key = scrollKey(event)
     if (!key) return
+    beginScrollInput()
     if (!isScrollKeyTarget(event.target, key)) return
     if (scrollKeyOwner(event.currentTarget, event.target, key) !== event.currentTarget) return
-    if (key === "up" || key === "page-up" || key === "home") smoothScroll.cancel()
     props.onMarkScrollGesture(event.currentTarget)
   }
 
   const handleListScroll = (event: Event & { currentTarget: HTMLDivElement }) => {
-    props.onScheduleScrollState(event.currentTarget)
-    props.onHistoryScroll()
-    if (!props.hasScrollGesture()) return
-    props.onUserScroll()
-    props.onAutoScrollHandleScroll()
-    props.onMarkScrollGesture(event.currentTarget)
+    const el = event.currentTarget
+    const source = scrollSourceFor(el.scrollTop)
+    props.onScheduleScrollState(el)
+    if (source === "user") {
+      props.onUserScroll()
+      props.onHistoryScroll()
+    }
+    props.onAutoScrollHandleScroll(source)
   }
 
   onCleanup(() => {
@@ -1291,7 +1401,18 @@ export function MessageTimeline(props: {
   }
 
   return (
-    <div class="relative w-full h-full min-w-0">
+    <div
+      class="relative w-full h-full min-w-0"
+      onPointerDown={() => beginScrollInput()}
+      onPointerMove={(event) => {
+        if (event.buttons === 1) beginScrollInput()
+      }}
+      onTouchStart={() => beginScrollInput()}
+      onTouchMove={() => beginScrollInput()}
+      onWheel={(event) => {
+        if (event.deltaY !== 0 || event.deltaX !== 0) beginScrollInput()
+      }}
+    >
       <div
         class="absolute left-1/2 -translate-x-1/2 z-[60] pointer-events-none transition-all duration-200 ease-out"
         classList={{

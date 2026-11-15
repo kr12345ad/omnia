@@ -1,4 +1,5 @@
 import {
+  normalizeRecipeName,
   normalizeRecipeProfile,
   type Recipe,
   type RecipeInput,
@@ -36,8 +37,9 @@ export const RECIPE_REFINE_SYSTEM = [
   "You refine a long-lived working-style profile for a coding assistant.",
   "The evidence is deliberately aggregate: prompt statistics, tool-use counts, project technologies, and the profile already learned from earlier sessions. It never contains the task, prompts, commands, file names, URLs, project name, or session name.",
   "Describe durable communication preferences and working habits only. Never mention what the user built, the task they were doing, a product, a URL, a file, a path, a command, a session, a project, or a specific technology unless it is listed under conventions.",
-  'Return ONLY a JSON object with this shape: {"persona":{"headline":"...","about":"...","communication":{"tone":"...","verbosity":"...","directness":"..."},"traits":["..."]},"habits":{"verifyChanges":true,"preferTests":true,"explainBeforeActing":true,"askBeforeDestructive":true,"keepTerminalOpen":true,"preferLocal":true},"conventions":["..."],"notes":"..."}',
+  'Return ONLY a JSON object with this shape: {"name":"...","persona":{"headline":"...","about":"...","communication":{"tone":"...","verbosity":"...","directness":"..."},"traits":["..."]},"habits":{"verifyChanges":true,"preferTests":true,"explainBeforeActing":true,"askBeforeDestructive":true,"keepTerminalOpen":true,"preferLocal":true},"conventions":["..."],"notes":"..."}',
   "Use only the evidence provided. Never invent facts, tools, habits, or preferences that the evidence does not support.",
+  "The name is a short, human, creative title for this working style, at most 48 characters. It must sound like a name, not a sentence about where or with whom the user worked. Never include a project, folder, computer username, person's name, task, session title, URL, file, or technology.",
   "The headline is one generic sentence about how the user works, never what they worked on. The about is one or two generic sentences about standing preferences.",
   "Traits may only be one of: concise, detailed, direct, exploratory, warm.",
   "Keep the headline under 100 characters, the about under 240 characters, and optional notes under 180 characters. Keep all human-readable text under about 600 characters total.",
@@ -156,7 +158,8 @@ export function extractRecipeProfile(text: string): RecipeProfile | undefined {
 }
 
 /**
- * Builds the update for a refined profile. Name, project, permissions, layout,
+ * Builds the update for a refined profile. An automatic name may replace the
+ * generated name, but never a user rename. Project, permissions, layout,
  * superskills, attachment, and source are never part of the patch. A note the
  * user already wrote is never replaced.
  */
@@ -166,6 +169,11 @@ export function mergeRecipeRefinement(
 ): Partial<RecipeInput> | undefined {
   if (!refined) return
   const patch: Partial<RecipeInput> = {}
+  const name = normalizeRecipeName(refined.name)
+  if (name && recipe.nameSource !== "user") {
+    patch.name = name
+    patch.nameSource = "auto"
+  }
   if (refined.persona) {
     const persona = mergePersona(recipe.persona, refined.persona)
     if (persona) patch.persona = persona

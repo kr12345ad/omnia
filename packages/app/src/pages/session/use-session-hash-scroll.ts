@@ -2,6 +2,7 @@ import type { UserMessage } from "@opencode-ai/sdk/v2"
 import { useLocation, useNavigate } from "@solidjs/router"
 import { createEffect, createMemo, onCleanup, onMount } from "solid-js"
 import { messageIdFromHash } from "./message-id-from-hash"
+import { registerMessageScroll } from "./message-scroll-request"
 
 export const useSessionHashScroll = (input: {
   sessionKey: () => string
@@ -43,8 +44,18 @@ export const useSessionHashScroll = (input: {
     frames.clear()
   }
 
+  // A browser smooth scroll started by an earlier hash jump keeps interpolating
+  // until something writes an explicit position. Cancelling before every new
+  // owner writes keeps one animation from easing underneath another.
+  const cancelNativeScroll = () => {
+    const root = input.scroller()
+    if (!root) return
+    root.scrollTo({ top: root.scrollTop, behavior: "instant" })
+  }
+
   const clearMessageHash = () => {
     cancel()
+    cancelNativeScroll()
     input.consumePendingMessage(input.sessionKey())
     if (input.pendingMessage()) input.setPendingMessage(undefined)
     if (!location.hash) return
@@ -70,6 +81,7 @@ export const useSessionHashScroll = (input: {
     const sticky = root.querySelector("[data-session-title]")
     const inset = sticky instanceof HTMLElement ? sticky.offsetHeight : 0
     const top = Math.max(0, a.top - b.top + root.scrollTop - inset)
+    cancelNativeScroll()
     root.scrollTo({ top, behavior })
     return true
   }
@@ -87,6 +99,7 @@ export const useSessionHashScroll = (input: {
 
   const scrollToMessage = (message: UserMessage, behavior: ScrollBehavior = "smooth") => {
     cancel()
+    cancelNativeScroll()
     if (input.currentMessageId() !== message.id) input.setActiveMessage(message)
     input.revealMessage?.(message.id)
 
@@ -193,6 +206,71 @@ export const useSessionHashScroll = (input: {
   })
 
   onCleanup(cancel)
+
+  // Actions outside the timeline (jump-to-message, Find Anything) ask the
+  // mounted session to scroll instead of racing it with their own
+  // `scrollIntoView`. The request also works when the message hash is already
+  // current, which plain hash navigation cannot re-trigger.
+  onCleanup(
+    registerMessageScroll((sessionID, messageID) => {
+      if (sessionID !== input.sessionID() || !input.messagesReady()) return false
+      const message = messageById().get(messageID)
+      if (!message) return false
+      input.autoScroll.pause()
+      scrollToMessage(message, "auto")
+      return true
+    }),
+  )
+
+  // A hash or pending message can name a message that no longer exists (deleted
+  // or reverted). Without this, the session opens at the top with follow
+  // disabled and never recovers, and the history loader walks every remaining
+  // page looking for it. Wait a few frames for virtualization to reveal a real
+  // target, then abandon the stale one and return to the latest turn.
+  let missing:
+    | { token: string; frame: number | undefined; attempts: number }
+    | undefined
+  const stopMissingCheck = () => {
+    if (missing?.frame !== undefined) cancelAnimationFrame(missing.frame)
+    missing = undefined
+  }
+  createEffect(() => {
+    const sessionID = input.sessionID()
+    const key = input.sessionKey()
+    const ready = input.messagesReady()
+    const more = input.historyMore()
+    const loading = input.historyLoading()
+    visibleUserMessages()
+    const targetId = input.pendingMessage() ?? (clearing ? undefined : messageIdFromHash(location.hash))
+
+    stopMissingCheck()
+    if (!sessionID || !ready || more || loading || !targetId) return
+    if (messageById().has(targetId)) return
+
+    const state = { token: `${key}\0${targetId}`, frame: undefined as number | undefined, attempts: 0 }
+    missing = state
+    const check = () => {
+      state.frame = undefined
+      if (missing !== state) return
+      if (!input.messagesReady() || input.historyMore() || input.historyLoading()) return
+      if (messageById().has(targetId) || document.getElementById(input.anchor(targetId))) {
+        missing = undefined
+        return
+      }
+      if (state.attempts++ < 20) {
+        state.frame = requestAnimationFrame(check)
+        return
+      }
+      missing = undefined
+      input.setPendingMessage(undefined)
+      clearMessageHash()
+      input.autoScroll.forceScrollToBottom()
+      const el = input.scroller()
+      if (el) input.scheduleScrollState(el)
+    }
+    state.frame = requestAnimationFrame(check)
+  })
+  onCleanup(stopMissingCheck)
 
   return {
     clearMessageHash,

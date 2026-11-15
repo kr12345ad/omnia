@@ -56,7 +56,10 @@ export const scrollKey = (event: Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey
 
 export function canScrollKey(element: HTMLElement, key: NonNullable<ReturnType<typeof scrollKey>>) {
   const up = key === "up" || key === "page-up" || key === "home"
-  return up ? element.scrollTop > 0 : element.scrollTop + element.clientHeight < element.scrollHeight
+  // Fractional scroll offsets at HiDPI scale can leave a scroller half a pixel
+  // short of its boundary. Treat that as the boundary so a key never gets
+  // swallowed by a region that has nowhere left to go.
+  return up ? element.scrollTop > 0.5 : element.scrollTop + element.clientHeight < element.scrollHeight - 0.5
 }
 
 export function scrollKeyOwner(
@@ -68,7 +71,19 @@ export function scrollKeyOwner(
   const owner = element?.closest<HTMLElement>("[data-scrollable]")
   if (!owner || owner === root) return root
   if (!root.contains(owner)) return owner
-  return canScrollKey(owner, key) ? owner : root
+
+  // Walk every nested scroller between the target and the transcript instead of
+  // stopping at the innermost one. If the innermost is at its boundary the next
+  // ancestor gets the key, and only when all of them are exhausted does the
+  // transcript scroll. Returning `root` directly skipped intermediate regions
+  // and scrolled the transcript while a still-scrollable parent had room.
+  let candidate: HTMLElement | null = owner
+  while (candidate && candidate !== root) {
+    if (!root.contains(candidate)) return root
+    if (canScrollKey(candidate, key)) return candidate
+    candidate = candidate.parentElement?.closest<HTMLElement>("[data-scrollable]") ?? null
+  }
+  return root
 }
 
 export function isScrollKeyTarget(target: EventTarget | null, key: NonNullable<ReturnType<typeof scrollKey>>) {
@@ -103,6 +118,14 @@ export function wheelDeltaPixels(input: { delta: number; deltaMode: number; page
   return input.delta
 }
 
+/** Pixels a scroller can actually move for one wheel delta, clamped at its boundaries. */
+export function scrollWheelAmount(input: { current: number; max: number; delta: number }) {
+  if (!input.delta) return 0
+  const max = Math.max(0, input.max)
+  const next = Math.max(0, Math.min(input.current + input.delta, max))
+  return next - Math.max(0, Math.min(input.current, max))
+}
+
 export function ScrollView(props: ScrollViewProps) {
   const i18n = useI18n()
   const merged = mergeProps({ orientation: "vertical", thumbVisibility: "hover" }, props)
@@ -126,6 +149,7 @@ export function ScrollView(props: ScrollViewProps) {
       "onTouchEnd",
       "onTouchCancel",
       "onPointerDown",
+      "onPointerMove",
       "onClick",
       "onKeyDown",
     ],
@@ -243,16 +267,35 @@ export function ScrollView(props: ScrollViewProps) {
     })
   })
 
+  // Solid accepts either a handler or Solid's `[data, handler]` tuple. Forward
+  // the raw handler so the union type of the remaining props never has to be
+  // indexed by a dynamic key.
+  const forward = (value: unknown, event: PointerEvent | WheelEvent) => {
+    if (typeof value === "function") {
+      ;(value as (event: PointerEvent | WheelEvent) => void)(event)
+      return
+    }
+    if (!Array.isArray(value)) return
+    const handler = value[0]
+    if (typeof handler !== "function") return
+    ;(handler as (data: unknown, event: PointerEvent | WheelEvent) => void)(value[1], event)
+  }
+
   const onThumbPointerDown = (e: PointerEvent) => {
     e.preventDefault()
     e.stopPropagation()
     setState("isDragging", true)
+    // The thumb is a sibling of the viewport, so a consumer listening on the
+    // viewport never sees this gesture. Forward it so callers can cancel their
+    // own eased writers and mark the drag as user intent.
+    forward(events.onPointerDown, e)
     const grabOffset = e.clientY - thumbRef.getBoundingClientRect().top
     const track = thumbMount() ?? viewportRef
 
     thumbRef.setPointerCapture(e.pointerId)
 
     const onPointerMove = (e: PointerEvent) => {
+      forward(events.onPointerMove, e)
       const { scrollHeight, clientHeight } = viewportRef
       viewportRef.scrollTop = scrollTopFromThumbPointer({
         pointer: e.clientY,
@@ -300,16 +343,28 @@ export function ScrollView(props: ScrollViewProps) {
       pageHeight: viewportRef.clientWidth,
     })
     if (!deltaY && !deltaX) return
+
+    const top = scrollWheelAmount({
+      current: viewportRef.scrollTop,
+      max: viewportRef.scrollHeight - viewportRef.clientHeight,
+      delta: deltaY,
+    })
+    const left = scrollWheelAmount({
+      current: viewportRef.scrollLeft,
+      max: viewportRef.scrollWidth - viewportRef.clientWidth,
+      delta: deltaX,
+    })
     // The thumb is an overlay (or portaled into another track), not a child of
     // the viewport, so a wheel over it would otherwise fall into a dead zone:
-    // no scrollable ancestor receives it. Move the viewport ourselves.
+    // no scrollable ancestor receives it. Move the viewport ourselves, but only
+    // when it can move. At a boundary the event must bubble so the parent
+    // transcript can take over; swallowing it made nested output feel frozen.
+    if (!top && !left) return
     e.preventDefault()
-    if (deltaY) viewportRef.scrollTop += deltaY
-    if (deltaX) viewportRef.scrollLeft += deltaX
+    if (top) viewportRef.scrollTop += top
+    if (left) viewportRef.scrollLeft += left
     markScrolling()
-    const handler = events.onWheel
-    if (typeof handler === "function") handler(e as any)
-    if (Array.isArray(handler)) handler[0](handler[1], e as any)
+    forward(events.onWheel, e)
   }
 
   const renderThumb = () => (
@@ -409,6 +464,7 @@ export function ScrollView(props: ScrollViewProps) {
         onTouchEnd={events.onTouchEnd as any}
         onTouchCancel={events.onTouchCancel as any}
         onPointerDown={events.onPointerDown as any}
+        onPointerMove={events.onPointerMove as any}
         onClick={events.onClick as any}
         tabIndex={0}
         role="region"

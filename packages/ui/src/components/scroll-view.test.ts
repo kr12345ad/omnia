@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { canScrollKey, scrollKey, scrollTopFromThumbPointer, wheelDeltaPixels } from "./scroll-view"
+import { canScrollKey, scrollKey, scrollTopFromThumbPointer, scrollWheelAmount, wheelDeltaPixels } from "./scroll-view"
 
 describe("scrollKey", () => {
   test("maps plain navigation keys", () => {
@@ -36,6 +36,30 @@ describe("canScrollKey", () => {
     expect(canScrollKey(element(50), "page-down")).toBe(true)
     expect(canScrollKey(element(200), "page-down")).toBe(false)
     expect(canScrollKey(element(0, 100, 100), "page-down")).toBe(false)
+  })
+
+  test("treats sub-pixel boundary offsets as the boundary", () => {
+    expect(canScrollKey(element(0.4), "page-up")).toBe(false)
+    expect(canScrollKey(element(199.6, 100, 300), "page-down")).toBe(false)
+  })
+})
+
+describe("scrollWheelAmount", () => {
+  test("moves by the full delta away from a boundary", () => {
+    expect(scrollWheelAmount({ current: 500, max: 1_000, delta: -120 })).toBe(-120)
+    expect(scrollWheelAmount({ current: 500, max: 1_000, delta: 120 })).toBe(120)
+  })
+
+  test("clamps at both boundaries", () => {
+    expect(scrollWheelAmount({ current: 50, max: 1_000, delta: -120 })).toBe(-50)
+    expect(scrollWheelAmount({ current: 950, max: 1_000, delta: 120 })).toBe(50)
+  })
+
+  test("reports zero at a boundary so the event can chain to an ancestor", () => {
+    expect(scrollWheelAmount({ current: 0, max: 1_000, delta: -120 })).toBe(0)
+    expect(scrollWheelAmount({ current: 1_000, max: 1_000, delta: 120 })).toBe(0)
+    expect(scrollWheelAmount({ current: 0, max: 0, delta: 120 })).toBe(0)
+    expect(scrollWheelAmount({ current: 500, max: 1_000, delta: 0 })).toBe(0)
   })
 })
 

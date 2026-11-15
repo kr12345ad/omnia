@@ -64,6 +64,8 @@ export interface RecipeAttachment {
 export interface Recipe {
   id: string
   name: string
+  /** Whether the current name came from model refinement or from the user. */
+  nameSource?: "auto" | "user"
   createdAt: number
   updatedAt: number
   project: {
@@ -120,6 +122,8 @@ export interface RecipeEvidence {
 }
 
 export interface RecipeProfile {
+  /** Short, title-like name proposed by model refinement. */
+  name?: string
   persona?: RecipePersona
   habits?: RecipeHabits
   conventions?: string[]
@@ -149,6 +153,11 @@ export interface RecipeDiff {
 const STORAGE_KEY = "omnia.recipes.v1"
 const MAX_RECIPES = 100
 
+/** Automatic names stay short and title-like; users may have older, longer names. */
+export const RECIPE_NAME_MAX = 48
+const STORED_RECIPE_NAME_MAX = 120
+const URL_OR_PATH = /(?:https?:\/\/|www\.|:\/\/)|[\\/]/i
+
 // AI refinement may only describe the durable style vocabulary the UI knows.
 // Free-form traits it invents ("prefers source over artifacts", "wants a
 // verified macOS build") describe one task, not how the user works.
@@ -177,6 +186,18 @@ function text(value: unknown, max: number): string | undefined {
 
 function uniqueStrings(value: unknown, limit = Number.POSITIVE_INFINITY): string[] {
   return [...new Set(strings(value).map((entry) => entry.trim()).filter(Boolean))].slice(0, limit)
+}
+
+/**
+ * Recipe names are display copy, never provenance. Reject empty, overlong,
+ * URL, and path-shaped values so a folder or username cannot become a name.
+ */
+export function normalizeRecipeName(value: unknown, max = RECIPE_NAME_MAX): string | undefined {
+  if (typeof value !== "string") return
+  const name = value.replace(/\s+/g, " ").trim()
+  if (!name || name.length > max) return
+  if (URL_OR_PATH.test(name)) return
+  return name
 }
 
 export function projectBasename(directory: string): string {
@@ -266,12 +287,14 @@ function normalizeHabits(value: unknown): RecipeHabits | undefined {
 /** Validates a model-proposed profile against the same schema used by saved recipes. */
 export function normalizeRecipeProfile(value: unknown): RecipeProfile | undefined {
   if (!isRecord(value)) return
+  const name = normalizeRecipeName(value.name)
   const persona = normalizePersona(value.persona)
   const habits = normalizeHabits(value.habits)
   const conventions = uniqueStrings(value.conventions, 8)
   const notes = text(value.notes, 600)
-  if (!persona && !habits && conventions.length === 0 && !notes) return
+  if (!name && !persona && !habits && conventions.length === 0 && !notes) return
   return {
+    ...(name ? { name } : {}),
     ...(persona ? { persona } : {}),
     ...(habits ? { habits } : {}),
     ...(conventions.length > 0 ? { conventions } : {}),
@@ -321,17 +344,25 @@ function normalizeAttachment(
 export function normalizeRecipe(value: unknown): Recipe | undefined {
   if (!isRecord(value)) return
   if (typeof value.id !== "string" || value.id.length === 0) return
-  if (typeof value.name !== "string" || value.name.trim().length === 0) return
+  const name = normalizeRecipeName(value.name, STORED_RECIPE_NAME_MAX)
+  if (!name) return
   const project = isRecord(value.project) ? value.project : {}
   if (typeof project.directory !== "string" || project.directory.length === 0) return
   const permissions = isRecord(value.permissions) ? value.permissions : {}
   const createdAt = typeof value.createdAt === "number" ? value.createdAt : Date.now()
   const source = value.source === "auto" ? "auto" : value.source === "manual" ? "manual" : undefined
   const sourceSessionID = typeof value.sourceSessionID === "string" ? value.sourceSessionID : undefined
+  const nameSource =
+    value.nameSource === "user" || value.nameSource === "auto"
+      ? value.nameSource
+      : source === "auto"
+        ? "auto"
+        : undefined
   const pinnedContext = strings(value.pinnedContext)
   return {
     id: value.id,
-    name: value.name.trim(),
+    name,
+    nameSource,
     createdAt,
     updatedAt: typeof value.updatedAt === "number" ? value.updatedAt : Date.now(),
     project: {
@@ -870,16 +901,24 @@ export function useRecipes() {
     },
     create(input: RecipeInput): Recipe {
       const now = Date.now()
-      const recipe: Recipe = { ...input, id: uuid(), createdAt: now, updatedAt: now }
+      const recipe: Recipe = {
+        ...input,
+        nameSource: input.nameSource ?? (input.source === "auto" ? "auto" : undefined),
+        id: uuid(),
+        createdAt: now,
+        updatedAt: now,
+      }
       setState("items", (items) => [recipe, ...items].slice(0, MAX_RECIPES))
       save()
       return recipe
     },
     rename(id: string, name: string) {
-      const trimmed = name.trim()
-      if (!trimmed) return
+      const next = normalizeRecipeName(name)
+      if (!next) return
       setState("items", (items) =>
-        items.map((recipe) => (recipe.id === id ? { ...recipe, name: trimmed, updatedAt: Date.now() } : recipe)),
+        items.map((recipe) =>
+          recipe.id === id ? { ...recipe, name: next, nameSource: "user", updatedAt: Date.now() } : recipe,
+        ),
       )
       save()
     },

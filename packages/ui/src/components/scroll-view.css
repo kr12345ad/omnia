@@ -31,7 +31,9 @@
   }
   cursor: default;
   user-select: none;
-  pointer-events: auto;
+  /* The overlay is only interactive while it is actually painted. Otherwise an
+     invisible 12px strip down the trailing edge swallows clicks and drags. */
+  pointer-events: none;
   opacity: 0;
 }
 
@@ -69,6 +71,7 @@
 }
 
 .scroll-view__thumb[data-visible="true"] {
+  pointer-events: auto;
   opacity: 1;
 }
 
