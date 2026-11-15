@@ -1,5 +1,12 @@
 import { createEffect, createSignal, onCleanup, Show, type JSX } from "solid-js"
-import { canScrollFrame, frameScrollChannel, readFrameScrollBox, wheelScrollDelta, type FrameScrollBox } from "../frame-scroll"
+import {
+  canScrollFrame,
+  FRAME_SCROLL_INPUT_EVENT,
+  frameScrollChannel,
+  readFrameScrollBox,
+  wheelScrollDelta,
+  type FrameScrollBox,
+} from "../frame-scroll"
 import { num } from "../helpers"
 import { PANEL, TEXT } from "../theme"
 
@@ -201,8 +208,14 @@ export function Embedded(props: {
       const delta = num(data.delta)
       if (delta === undefined || !delta) return
       // The frame ran out of its own box mid-gesture, so its gesture continues
-      // in whichever box the frame is embedded in.
-      scrollViewport()?.scrollBy({ top: delta })
+      // in whichever box the frame is embedded in. Move the answer first, then
+      // tell the timeline: its cancel path checks the new distance from the
+      // bottom and marks the viewport user-owned, so a card height change in the
+      // same frame cannot re-anchor to the reply.
+      const viewport = scrollViewport()
+      if (!viewport) return
+      viewport.scrollBy({ top: delta })
+      viewport.dispatchEvent(new CustomEvent(FRAME_SCROLL_INPUT_EVENT, { bubbles: true, detail: { delta } }))
     }
     window.addEventListener("message", listen)
     onCleanup(() => window.removeEventListener("message", listen))

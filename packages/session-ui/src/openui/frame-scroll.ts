@@ -27,6 +27,15 @@ export interface FrameScrollBox {
 export type FrameScrollChannel = "state" | "scroll" | "overflow"
 
 /**
+ * The app-side signal that a wheel gesture has left an embedded frame and is
+ * about to scroll the answer. The frame consumes the original wheel event, so
+ * without this the answer would move without the timeline ever seeing a user
+ * gesture; the next row measurement would then re-anchor to the reply and fight
+ * the reader. Dispatched on the scroll viewport before the forwarded scroll.
+ */
+export const FRAME_SCROLL_INPUT_EVENT = "omnia:frame-scroll-input"
+
+/**
  * The message one scroll channel of a frame carries, named after the component
  * that owns it. The delta the frame is asked to apply is the frame's scroll
  * message itself, so it is not named for a second time.

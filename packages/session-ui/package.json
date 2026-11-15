@@ -15,6 +15,7 @@
     "./line-comment-styles": "./src/components/line-comment-styles.ts",
     "./openui": "./src/openui/index.ts",
     "./openui/fence": "./src/openui/fence.ts",
+    "./openui/frame-scroll": "./src/openui/frame-scroll.ts",
     "./openui/render": "./src/openui/render.tsx",
     "./pierre": "./src/pierre/index.ts",
     "./pierre/*": "./src/pierre/*.ts",

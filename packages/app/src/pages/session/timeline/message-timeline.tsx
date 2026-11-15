@@ -14,6 +14,7 @@ import {
 import { createStore, produce } from "solid-js/store"
 import { Dynamic } from "solid-js/web"
 import { ThinkingAnimation } from "@opencode-ai/session-ui/thinking-animation"
+import { FRAME_SCROLL_INPUT_EVENT } from "@opencode-ai/session-ui/openui/frame-scroll"
 import { useNavigate } from "@solidjs/router"
 import { useMutation } from "@tanstack/solid-query"
 import { createVirtualizer, defaultRangeExtractor, elementScroll, type VirtualItem } from "@tanstack/solid-virtual"
@@ -466,6 +467,21 @@ export function MessageTimeline(props: {
     markScrollInput()
     cancelScrollWriters()
   }
+  // A wheel that leaves a generated frame (a JS card, an HTML card) is still the
+  // reader scrolling the answer. The frame consumes the original event, so the
+  // timeline has to mark the gesture here before the forwarded scroll lands;
+  // otherwise the next row measurement treats the reader as still following the
+  // bottom and snaps back to the reply.
+  createEffect(() => {
+    const root = listRoot()
+    if (!root) return
+    const onFrameScroll = () => {
+      beginScrollInput()
+      props.onMarkScrollGesture(root)
+    }
+    root.addEventListener(FRAME_SCROLL_INPUT_EVENT, onFrameScroll)
+    onCleanup(() => root.removeEventListener(FRAME_SCROLL_INPUT_EVENT, onFrameScroll))
+  })
   const scrollSourceFor = (top: number): ScrollSource => {
     const now = performance.now()
     return resolveScrollSource({
