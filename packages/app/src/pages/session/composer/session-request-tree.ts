@@ -1,4 +1,5 @@
 import type { PermissionRequest, QuestionRequest, Session } from "@opencode-ai/sdk/v2/client"
+import { internalSessionIDs } from "@/utils/internal-session"
 
 function sessionTreeRequest<T>(
   session: Session[],
@@ -7,6 +8,9 @@ function sessionTreeRequest<T>(
   include: (item: T) => boolean = () => true,
 ) {
   if (!sessionID) return
+
+  const hidden = internalSessionIDs(session)
+  if (hidden.has(sessionID)) return
 
   const map = session.reduce((acc, item) => {
     if (!item.parentID) return acc
@@ -22,7 +26,7 @@ function sessionTreeRequest<T>(
     const list = map.get(id)
     if (!list) continue
     for (const child of list) {
-      if (seen.has(child)) continue
+      if (seen.has(child) || hidden.has(child)) continue
       seen.add(child)
       ids.push(child)
     }

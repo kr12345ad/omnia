@@ -1,3 +1,4 @@
+import { isInternalSessionMetadata } from "@opencode-ai/core/session/visibility"
 import {
   normalizeRecipeName,
   normalizeRecipeProfile,
@@ -136,10 +137,7 @@ export function shouldRefineRecipe(input: {
 }
 
 export function isRecipeRefineSession(metadata: unknown): boolean {
-  if (!isRecord(metadata)) return false
-  const omnia = metadata.omnia
-  if (!isRecord(omnia)) return false
-  return omnia.recipeRefine === true
+  return isInternalSessionMetadata(metadata)
 }
 
 /** Parses model output defensively and validates it against the recipe profile schema. */

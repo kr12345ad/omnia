@@ -3,6 +3,8 @@ import { OPS_ATTENTION } from "./ops-attention"
 import { OPS_SETTINGS } from "./ops-settings"
 import { OPS_RUNS } from "./ops-runs"
 import { OPS_CONTROL } from "./ops-control"
+import { OPS_VOICE } from "./ops-voice"
+import { OPS_MARKETPLACE } from "./ops-marketplace"
 
 export const dict = {
   ...DESKTOP_NATIVE_ENGLISH,
@@ -10,6 +12,8 @@ export const dict = {
   ...OPS_SETTINGS,
   ...OPS_RUNS,
   ...OPS_CONTROL,
+  ...OPS_VOICE,
+  ...OPS_MARKETPLACE,
   "command.category.suggested": "Suggested",
   "command.category.view": "View",
   "command.category.project": "Project",
@@ -1046,6 +1050,7 @@ export const dict = {
   "settings.superskills.aiPrompt":
     "Create an Omnia superskill for: {{request}}\n\nUse the superskill tool with action=save to store it. Provide: id (short lowercase slug), name, description, instructions (precise UI guidance: how to open the app, which menus and dialogs matter, how to enter and verify data, keyboard shortcuts, and recovery when something is missing), and optionally a bridge with JSON-RPC methods for structured data. If the application is installed, inspect it first with computer_apps and computer_observe so the instructions match the real interface. Save it, then list superskills to confirm. After saving, tell me the id so I can enable it in Settings > Superskills.",
   "settings.superskills.empty": "No superskills yet.",
+  "settings.superskills.methodCount": "{{count}} methods",
   "settings.superskills.name": "Name",
   "settings.superskills.id": "ID",
   "settings.superskills.instructions": "UI instructions",
@@ -1191,6 +1196,23 @@ export const dict = {
   "settings.usage.sessionLength": "{{minutes}} minutes per remote session",
   "settings.usage.computersUsed": "{{used}} of {{limit}} computers",
   "settings.usage.resetsOn": "Resets {{date}}",
+
+  "settings.usage.cost.title": "Cost dashboard",
+  "settings.usage.cost.description": "Spend and tokens from receipts this app has loaded from the server.",
+  "settings.usage.cost.empty": "No loaded usage data. Run a session or open one to see spend and tokens here.",
+  "settings.usage.cost.today": "Today",
+  "settings.usage.cost.week": "Last 7 days",
+  "settings.usage.cost.month": "Last 30 days",
+  "settings.usage.cost.all": "All time",
+  "settings.usage.cost.localShare": "Local model share",
+  "settings.usage.cost.local": "Local",
+  "settings.usage.cost.cloud": "Cloud",
+  "settings.usage.cost.models": "Spend by model",
+  "settings.usage.cost.sessions": "Top sessions by spend",
+  "settings.usage.cost.meta": "{{tokens}} tokens · {{turns}} turns",
+  "settings.usage.cost.tokensValue": "{{tokens}} tokens",
+  "settings.usage.cost.localValue": "Local {{cost}} · {{tokens}} tokens",
+  "settings.usage.cost.cloudValue": "Cloud {{cost}} · {{tokens}} tokens",
   "settings.computerUse.title": "Computer use",
   "settings.computerUse.description":
     "Native desktop control through the CUA driver, with optional local vision models for screen understanding and grounding.",
@@ -1590,6 +1612,33 @@ export const dict = {
   "settings.providers.tag.other": "Other",
   "settings.models.title": "Models",
   "settings.models.description": "Model settings will be configurable here.",
+  "settings.models.routing.title": "Model routing",
+  "settings.models.routing.description":
+    "Choose which model handles each kind of work. The composer model picker still controls the baseline model.",
+  "settings.models.routing.applyToSends.title": "Apply routing to sends",
+  "settings.models.routing.applyToSends.description":
+    "Use the routed model for new prompt sends. Your composer model is used when you pick one or when a routed model is unavailable.",
+  "settings.models.routing.default.title": "Default model",
+  "settings.models.routing.default.description": "Used for chat and as the fallback for utility tasks.",
+  "settings.models.routing.fast.title": "Fast / low-cost model",
+  "settings.models.routing.fast.description": "Titles, summaries, and small utility turns.",
+  "settings.models.routing.strong.title": "Strong model",
+  "settings.models.routing.strong.description": "Code and agent turns.",
+  "settings.models.routing.localOnly.title": "Local-only utility work",
+  "settings.models.routing.localOnly.description":
+    "Keep titles, summaries, and other utility work on local models. If the chosen model is cloud, a local model is used instead; when none is available, utility work is skipped.",
+  "settings.models.routing.auto": "Use default",
+  "settings.models.routing.automatic": "Automatic",
+  "settings.models.routing.unavailable": "{{model}} (unavailable)",
+  "settings.models.routing.preview.title": "Routing preview",
+  "settings.models.routing.preview.description": "What the router would choose with the current models.",
+  "settings.models.routing.preview.titleTask": "Title",
+  "settings.models.routing.preview.summaryTask": "Summary",
+  "settings.models.routing.preview.codeTask": "Code",
+  "settings.models.routing.preview.agentTask": "Agent",
+  "settings.models.routing.preview.chatTask": "Chat",
+  "settings.models.routing.preview.none": "No model available",
+  "settings.models.routing.preview.localOnly": "No local model available",
   "settings.agents.title": "Agents",
   "settings.agents.description": "Agent settings will be configurable here.",
   "settings.commands.title": "Commands",

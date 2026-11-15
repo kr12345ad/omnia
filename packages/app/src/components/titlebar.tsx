@@ -47,6 +47,7 @@ import { newTabTooltipKeybind } from "./command-tooltip-keybind"
 import { normalizeSessionInfo } from "@/utils/session"
 import { resolveSessionMode, type SessionMode } from "@/utils/session-mode"
 import { base64Encode } from "@opencode-ai/core/util/encode"
+import { isInternalSessionMetadata } from "@opencode-ai/core/session/visibility"
 
 const legacyTitlebarHeight = 40
 const v2TitlebarHeight = 36
@@ -220,10 +221,16 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
       id: "attention.open",
       title: language.t("ops.attention.inbox.open"),
       category: language.t("command.category.view"),
-      disabled: notification.inbox.count() === 0,
       onSelect: () => {
         dialog.show(() => <DialogNeedsYou />)
       },
+    },
+    {
+      id: "attention.openInbox",
+      title: language.t("ops.attention.inbox.openPage"),
+      category: language.t("command.category.view"),
+      keybind: "mod+shift+i",
+      onSelect: () => navigate("/needs-you"),
     },
   ])
 
@@ -307,7 +314,11 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
               if (route.type === "session") {
                 const s = session()
                 if (!s) return
+                // Internal background sessions (and their children) never get
+                // a tab, even when a stale link points at one.
+                if (isInternalSessionMetadata(s.metadata) || sync().session.isInternalTree(s.id)) return
                 const sessionId = s.parentID ?? s.id
+                if (sync().session.isInternalTree(sessionId)) return
                 const next = { server: route.server ?? server.key, sessionId }
                 tabsStoreActions.addSessionTab(next)
               }
@@ -317,6 +328,19 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
               const detail = readSessionTabsRemovedDetail(event)
               if (!detail) return
               tabsStoreActions.removeSessions(detail)
+            })
+
+            createEffect(() => {
+              const internal = tabs.store.filter(
+                (tab): tab is Extract<typeof tab, { type: "session" }> =>
+                  tab.type === "session" && tab.server === server.key && sync().session.isInternalTree(tab.sessionId),
+              )
+              if (internal.length === 0) return
+              tabsStoreActions.removeSessions({
+                server: server.key,
+                directory: tabs.info[tabKey(internal[0])]?.directory ?? "",
+                sessionIDs: internal.map((tab) => tab.sessionId),
+              })
             })
 
             const openNewTab = () => {
@@ -625,14 +649,14 @@ function NeedsYouButton() {
       <TooltipV2 placement="bottom" value={language.t("notification.needsYou.title", { count: items().length })}>
         <button
           type="button"
-          class="relative flex size-7 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted outline-none transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover"
-          aria-label={language.t("ops.attention.inbox.open")}
+          class="relative flex size-7 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted outline-none transition-colors duration-150 ease-out hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] motion-reduce:transition-none"
+          aria-label={language.t("ops.attention.inbox.openCount", { count: String(items().length) })}
           aria-haspopup="dialog"
           onClick={() => dialog.show(() => <DialogNeedsYou />)}
         >
-          <IconV2 name="info" size="small" />
-          <span class="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-v2-icon-icon-accent px-1 text-[9px] font-[600] leading-none text-v2-text-text-contrast">
-            {items().length > 9 ? "9+" : items().length}
+          <IconV2 name="status" size="small" />
+          <span class="absolute -end-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-v2-icon-icon-accent px-1 text-[10px] font-[600] leading-none tabular-nums text-v2-text-text-contrast">
+            {items().length > 99 ? "99+" : items().length}
           </span>
         </button>
       </TooltipV2>

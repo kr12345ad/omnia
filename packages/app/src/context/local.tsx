@@ -22,6 +22,8 @@ type State = {
   agent?: string
   model?: ModelKey
   variant?: string | null
+  /** The composer model was chosen explicitly, so routing must not override it. */
+  modelExplicit?: boolean
 }
 
 type Saved = {
@@ -221,6 +223,7 @@ const local = createSimpleContext({
             agent: item.name,
             model: item.model ?? prev?.model,
             variant: item.variant ?? prev?.variant,
+            modelExplicit: prev?.modelExplicit,
           } satisfies State
           const session = id()
           if (session) {
@@ -274,6 +277,7 @@ const local = createSimpleContext({
         agent: agent.current()?.name,
         model: model ? { providerID: model.provider.id, modelID: model.id } : undefined,
         variant: selected(),
+        modelExplicit: scope()?.modelExplicit,
       } satisfies State
     }
 
@@ -298,6 +302,7 @@ const local = createSimpleContext({
       current,
       recent,
       list: models.list,
+      explicit: () => scope()?.modelExplicit === true,
       cycle(direction: 1 | -1) {
         const items = recent()
         const item = current()
@@ -312,9 +317,10 @@ const local = createSimpleContext({
 
         const entry = items[next]
         if (!entry) return
-        model.set({ providerID: entry.provider.id, modelID: entry.id })
+        model.set({ providerID: entry.provider.id, modelID: entry.id }, { explicit: true })
       },
-      set(item: ModelKey | undefined, options?: { recent?: boolean }) {
+      set(item: ModelKey | undefined, options?: { recent?: boolean; explicit?: boolean }) {
+        const explicit = options?.explicit === true || options?.recent === true
         startTransition(() =>
           batch(() => {
             setStore("last", {
@@ -323,7 +329,10 @@ const local = createSimpleContext({
               model: item ?? null,
               variant: selected(),
             })
-            write({ model: item })
+            write({
+              model: item,
+              ...(item === undefined ? { modelExplicit: false } : explicit ? { modelExplicit: true } : {}),
+            })
             if (!item) return
             models.setVisibility(item, true)
             if (!options?.recent) return

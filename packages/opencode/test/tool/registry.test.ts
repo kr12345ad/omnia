@@ -106,6 +106,7 @@ describe("tool.registry", () => {
       const ids = yield* registry.ids()
 
       expect(ids).not.toContain("task_status")
+      expect(ids).toContain("pdf_form")
     }),
   )
 

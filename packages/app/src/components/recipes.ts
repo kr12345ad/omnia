@@ -912,6 +912,27 @@ export function useRecipes() {
       save()
       return recipe
     },
+    /**
+     * Add imported recipes without ever replacing a local one. Duplicate ids and
+     * names are skipped, so importing the same pack twice is a no-op.
+     */
+    addMany(input: readonly Recipe[]): Recipe[] {
+      const ids = new Set(state.items.map((recipe) => recipe.id))
+      const names = new Set(state.items.map((recipe) => recipe.name.trim().toLowerCase()))
+      const candidates = input.flatMap((recipe) => {
+        const name = recipe.name.trim().toLowerCase()
+        if (ids.has(recipe.id) || names.has(name)) return []
+        ids.add(recipe.id)
+        names.add(name)
+        return [recipe]
+      })
+      const added = candidates.slice(0, Math.max(0, MAX_RECIPES - state.items.length))
+      if (added.length > 0) {
+        setState("items", (items) => [...added, ...items].slice(0, MAX_RECIPES))
+        save()
+      }
+      return added
+    },
     rename(id: string, name: string) {
       const next = normalizeRecipeName(name)
       if (!next) return

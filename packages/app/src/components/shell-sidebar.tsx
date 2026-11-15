@@ -1,5 +1,5 @@
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
+import { useLocation, useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, type JSX } from "solid-js"
 import type { Session } from "@opencode-ai/sdk/v2/client"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
@@ -80,6 +80,8 @@ export function ShellSidebar() {
   const sync = useServerSync()
   const tabs = useTabs()
   const notification = useNotification()
+  const navigate = useNavigate()
+  const location = useLocation()
   const params = useParams<{ serverKey?: string; dir?: string; id?: string }>()
   const [search] = useSearchParams<{ draftId?: string }>()
   const openSettings = useSettingsDialog()
@@ -311,6 +313,7 @@ export function ShellSidebar() {
             icon={<IconV2 name="magnifying-glass" size="small" />}
             label={language.t("home.sessions.search.placeholder")}
             selected={searchOpen()}
+            disclosure
             onSelect={openSearch}
           />
           <Show when={searchOpen()}>
@@ -338,6 +341,17 @@ export function ShellSidebar() {
             </div>
           </Show>
         </div>
+        <SidebarAction
+          collapsed={collapsed()}
+          icon={<IconV2 name="status" size="small" />}
+          label={language.t("ops.attention.inbox.title")}
+          ariaLabel={language.t("notification.needsYou.title", {
+            count: String(notification.inbox.count()),
+          })}
+          selected={location.pathname === "/needs-you"}
+          badge={notification.inbox.count()}
+          onSelect={() => navigate("/needs-you")}
+        />
       </div>
 
       <nav
@@ -612,9 +626,13 @@ function SidebarAction(props: {
   collapsed: boolean
   icon: JSX.Element
   label: string
+  ariaLabel?: string
   selected?: boolean
+  disclosure?: boolean
+  badge?: number
   onSelect: () => void
 }) {
+  const count = () => props.badge ?? 0
   return (
     <TooltipV2 placement="right" value={props.label} inactive={!props.collapsed}>
       <button
@@ -622,8 +640,8 @@ function SidebarAction(props: {
         data-slot="shell-sidebar-action"
         data-selected={props.selected ? "" : undefined}
         onClick={props.onSelect}
-        aria-label={props.label}
-        aria-expanded={props.selected}
+        aria-label={props.ariaLabel ?? props.label}
+        aria-expanded={props.disclosure ? props.selected : undefined}
         class={ROW}
       >
         <span data-slot="shell-sidebar-icon" class={ROW_ICON}>
@@ -632,6 +650,21 @@ function SidebarAction(props: {
         <span data-slot="shell-sidebar-label" class={ROW_LABEL}>
           {props.label}
         </span>
+        <Show when={!props.collapsed && count() > 0}>
+          <span
+            data-slot="shell-sidebar-badge"
+            class="shrink-0 rounded-[4px] bg-v2-background-bg-layer-02 px-1.5 py-0.5 text-[10px] font-[530] leading-none tabular-nums text-v2-text-text-muted"
+          >
+            {count() > 99 ? "99+" : count()}
+          </span>
+        </Show>
+        <Show when={props.collapsed && count() > 0}>
+          <span
+            data-slot="shell-sidebar-badge-dot"
+            class="absolute end-2 top-1.5 size-1.5 rounded-full bg-v2-icon-icon-accent"
+            aria-hidden="true"
+          />
+        </Show>
       </button>
     </TooltipV2>
   )

@@ -4,6 +4,7 @@ import { createSimpleContext } from "@opencode-ai/ui/context"
 import { persisted } from "@/utils/persist"
 import { usePlatform } from "@/context/platform"
 import type { SessionMode } from "@/utils/session-mode"
+import { normalizeModelRef, type ModelRef, type ModelRoutingSettings } from "@/utils/model-routing"
 
 export interface NotificationSettings {
   agent: boolean
@@ -47,6 +48,7 @@ export interface Settings {
     newInterfaceNoticeDismissed?: boolean
     shouldDisplayTabsToast?: boolean
   }
+  modelRouting: ModelRoutingSettings
   appearance: {
     fontSize: number
     mono: string
@@ -206,6 +208,10 @@ const defaultSettings: Settings = {
     browserPanelOpen: false,
     browserPanelWidth: 460,
     mobileTitlebarPosition: "top",
+  },
+  modelRouting: {
+    applyToSends: false,
+    localOnlyUtility: false,
   },
   appearance: {
     fontSize: 14,
@@ -497,6 +503,49 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         shouldDisplayTabsToast: withFallback(() => store.general?.shouldDisplayTabsToast, false),
         dismissTabsToast() {
           setStore("general", "shouldDisplayTabsToast", false)
+        },
+      },
+      modelRouting: {
+        applyToSends: withFallback(
+          () => store.modelRouting?.applyToSends === true,
+          defaultSettings.modelRouting.applyToSends,
+        ),
+        setApplyToSends(value: boolean) {
+          setStore("modelRouting", "applyToSends", value)
+        },
+        default: withFallback(
+          () => normalizeModelRef(store.modelRouting?.default),
+          defaultSettings.modelRouting.default,
+        ),
+        setDefault(value: ModelRef | undefined) {
+          setStore("modelRouting", "default", normalizeModelRef(value))
+        },
+        fast: withFallback(() => normalizeModelRef(store.modelRouting?.fast), defaultSettings.modelRouting.fast),
+        setFast(value: ModelRef | undefined) {
+          setStore("modelRouting", "fast", normalizeModelRef(value))
+        },
+        strong: withFallback(
+          () => normalizeModelRef(store.modelRouting?.strong),
+          defaultSettings.modelRouting.strong,
+        ),
+        setStrong(value: ModelRef | undefined) {
+          setStore("modelRouting", "strong", normalizeModelRef(value))
+        },
+        localOnlyUtility: withFallback(
+          () => store.modelRouting?.localOnlyUtility === true,
+          defaultSettings.modelRouting.localOnlyUtility,
+        ),
+        setLocalOnlyUtility(value: boolean) {
+          setStore("modelRouting", "localOnlyUtility", value)
+        },
+        get(): ModelRoutingSettings {
+          return {
+            applyToSends: store.modelRouting?.applyToSends === true,
+            default: normalizeModelRef(store.modelRouting?.default),
+            fast: normalizeModelRef(store.modelRouting?.fast),
+            strong: normalizeModelRef(store.modelRouting?.strong),
+            localOnlyUtility: store.modelRouting?.localOnlyUtility === true,
+          }
         },
       },
       visibility: {

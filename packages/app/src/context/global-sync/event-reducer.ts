@@ -17,7 +17,6 @@ import { trimSessions } from "./session-trim"
 import { dropSessionCaches } from "./session-cache"
 import { diffs as list, message as clean } from "@/utils/diffs"
 import { messageKey } from "@/utils/session-message"
-import { reportAssistantUsage } from "@/utils/enterprise-usage"
 
 const SKIP_PARTS = new Set(["patch", "step-start", "step-finish"])
 const SESSION_CONTENT_EVENTS = new Set([
@@ -121,6 +120,7 @@ export function applyDirectoryEvent(input: {
   retainedLimit?: number
   sessionContent?: boolean
   permission?: State["permission"]
+  isInternal?: (sessionID: string) => boolean
 }) {
   const event = input.event
   if (input.sessionContent === false && SESSION_CONTENT_EVENTS.has(event.type)) return
@@ -132,8 +132,11 @@ export function applyDirectoryEvent(input: {
     }
     case "session.created": {
       const info = (event.properties as { info: Session }).info
-      // Internal background sessions never enter the user's session store.
+      // Internal background sessions never enter the user's session store, and
+      // neither do their children: an internal root can spawn an ordinary
+      // looking task session, which would otherwise become a real row.
       if (isInternalSessionMetadata(info.metadata)) break
+      if (info.parentID && input.isInternal?.(info.parentID)) break
       const result = Binary.search(input.store.session, info.id, (s) => s.id)
       if (result.found) {
         input.setStore("session", result.index, reconcile(info))
@@ -150,7 +153,7 @@ export function applyDirectoryEvent(input: {
     case "session.updated": {
       const info = (event.properties as { info: Session }).info
       const result = Binary.search(input.store.session, info.id, (s) => s.id)
-      if (isInternalSessionMetadata(info.metadata)) {
+      if (isInternalSessionMetadata(info.metadata) || (info.parentID && input.isInternal?.(info.parentID))) {
         if (!result.found) break
         const removed = input.store.session[result.index]
         input.setStore(
@@ -290,7 +293,6 @@ export function applyDirectoryEvent(input: {
       const info = clean((event.properties as { info: Message }).info)
       // A managed build reports the finished turn; the main process ignores a
       // message id it has already sent, so repeats are free.
-      reportAssistantUsage(info)
       const messages = input.store.message[info.sessionID]
       if (!messages) {
         input.setStore("message", info.sessionID, [info])

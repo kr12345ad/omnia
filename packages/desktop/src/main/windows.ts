@@ -18,17 +18,12 @@ import { createWindowRegistry } from "./window-registry"
 import { safeWindowURL } from "./window-state"
 import { resolveExternalURL, resolveLocalFilePath } from "./external-url"
 import { isEnterpriseBuild } from "./omnia/enterprise"
+import { allowsRendererPermission, allowsRendererPermissionCheck } from "./permissions"
 
 const root = dirname(fileURLToPath(import.meta.url))
 const rendererRoot = join(root, "../renderer")
 const rendererProtocol = "oc"
 const rendererHost = "renderer"
-const clipboardWritePermission = "clipboard-sanitized-write"
-const notificationPermission = "notifications"
-const rendererPermissions = new Set([clipboardWritePermission, notificationPermission])
-// The application has no location features. Geolocation is denied explicitly
-// so no future allow-list change can enable it, and so the policy is auditable.
-const deniedPermissions = new Set(["geolocation"])
 const oc2Theme = oc2ThemeJson as DesktopTheme
 const oc2Background = {
   light: resolveThemeVariant(oc2Theme.light, false)["background-base"],
@@ -567,21 +562,23 @@ function allowRendererPermissions(win: BrowserWindow) {
   permissionHandlersInstalled = true
 
   session.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    if (deniedPermissions.has(permission)) {
-      callback(false)
-      return
-    }
     callback(
-      rendererPermissions.has(permission) &&
-        isTrustedRendererUrl(details.requestingUrl) &&
-        trustedWebContents.has(webContents.id),
+      allowsRendererPermission({
+        permission,
+        trusted: trustedWebContents.has(webContents.id) && isTrustedRendererUrl(details.requestingUrl),
+        mediaTypes: "mediaTypes" in details ? details.mediaTypes : undefined,
+      }),
     )
   })
   session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-    if (deniedPermissions.has(permission)) return false
-    if (!rendererPermissions.has(permission)) return false
-    if (webContents && !trustedWebContents.has(webContents.id)) return false
-    return isTrustedRendererUrl(details.requestingUrl) || isTrustedRendererUrl(requestingOrigin)
+    const trusted =
+      (!webContents || trustedWebContents.has(webContents.id)) &&
+      (isTrustedRendererUrl(details.requestingUrl) || isTrustedRendererUrl(requestingOrigin))
+    return allowsRendererPermissionCheck({
+      permission,
+      trusted,
+      mediaType: details.mediaType,
+    })
   })
 }
 

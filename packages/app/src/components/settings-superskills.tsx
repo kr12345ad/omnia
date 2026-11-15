@@ -1,9 +1,8 @@
 import { For, Show, createMemo, createSignal, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
-import { Button } from "@opencode-ai/ui/button"
 import { Icon } from "@opencode-ai/ui/icon"
-import { IconButton } from "@opencode-ai/ui/icon-button"
-import { Switch } from "@opencode-ai/ui/switch"
+import { Switch } from "@opencode-ai/ui/v2/switch-v2"
+import { ButtonV2 } from "@opencode-ai/ui/v2/button-v2"
 import { TextField } from "@opencode-ai/ui/text-field"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { useLanguage } from "@/context/language"
@@ -13,6 +12,10 @@ import { useServer } from "@/context/server"
 import { useTabs } from "@/context/tabs"
 import { SelectField } from "./select-field"
 import { emptySuperskill, type Superskill, type SuperskillSummary } from "@/superskills"
+import { buildSuperskillPack } from "./superskill-marketplace"
+import { copyPackJSON, downloadPackJSON, packFilename } from "./marketplace-share"
+import { byteLength, PACK_MAX_BYTES, PACK_MAX_ITEMS } from "./marketplace-pack"
+import { CommunitySuperskillPacks, TeamSuperskillLibrary } from "./marketplace-superskill-packs"
 
 export const SettingsSuperskills = () => {
   const language = useLanguage()
@@ -129,6 +132,98 @@ export const SettingsSuperskills = () => {
     }
   }
 
+  const packMeta = (scope: "one" | "library") => ({
+    id: `user.${Date.now().toString(36)}`,
+    name:
+      scope === "one" && store.draft
+        ? store.draft.name
+        : language.t("ops.marketplace.export.superskillsName"),
+    description:
+      scope === "one"
+        ? language.t("ops.marketplace.export.singleSuperskillDescription")
+        : language.t("ops.marketplace.export.superskillsDescription"),
+    author: language.t("ops.marketplace.export.author"),
+  })
+
+  const collect = async (scope: "one" | "library"): Promise<Superskill[]> => {
+    if (!api) return []
+    if (scope === "one") return store.draft && store.draft.name.trim() ? [store.draft] : []
+    return (
+      await Promise.all(store.skills.map((summary) => api.get(summary.id).catch(() => undefined)))
+    ).flatMap((skill) => (skill ? [skill] : []))
+  }
+
+  const exportPack = async (scope: "one" | "library") => {
+    const skills = await collect(scope)
+    if (skills.length === 0) {
+      setStore("status", language.t("ops.marketplace.export.empty"))
+      return
+    }
+    const pack = buildSuperskillPack(skills, packMeta(scope))
+    const limited = skills.length > PACK_MAX_ITEMS
+    const value = JSON.stringify(pack, null, 2)
+    if (byteLength(value) > PACK_MAX_BYTES) {
+      setStore("status", language.t("ops.marketplace.export.tooLarge"))
+      return
+    }
+    downloadPackJSON(packFilename(pack.name, "superskill", scope === "library"), value)
+    setStore(
+      "status",
+      language.t(limited ? "ops.marketplace.export.downloadedLimited" : "ops.marketplace.export.downloaded", {
+        name: pack.name,
+        limit: String(PACK_MAX_ITEMS),
+      }),
+    )
+  }
+
+  const sharePack = async (scope: "one" | "library") => {
+    const skills = await collect(scope)
+    if (skills.length === 0) {
+      setStore("status", language.t("ops.marketplace.export.empty"))
+      return
+    }
+    const pack = buildSuperskillPack(skills, packMeta(scope))
+    const limited = skills.length > PACK_MAX_ITEMS
+    const value = JSON.stringify(pack)
+    if (byteLength(value) > PACK_MAX_BYTES) {
+      setStore("status", language.t("ops.marketplace.export.tooLarge"))
+      return
+    }
+    const copied = await copyPackJSON(value)
+    setStore(
+      "status",
+      language.t(
+        copied
+          ? limited
+            ? "ops.marketplace.export.copiedLimited"
+            : "ops.marketplace.export.copied"
+          : "ops.marketplace.export.copyFailed",
+        { name: pack.name, limit: String(PACK_MAX_ITEMS) },
+      ),
+    )
+  }
+
+  const installSkills = async (skills: Superskill[]) => {
+    if (!api) return 0
+    const ids = new Set(store.skills.map((skill) => skill.id))
+    const names = new Set(store.skills.map((skill) => skill.name.trim().toLowerCase()))
+    const safe = skills.filter((skill) => {
+      const name = skill.name.trim().toLowerCase()
+      if (ids.has(skill.id) || names.has(name)) return false
+      ids.add(skill.id)
+      names.add(name)
+      return true
+    })
+    let added = 0
+    for (const skill of safe) {
+      await api.save(skill)
+      added += 1
+    }
+    await refresh()
+    setStore("status", language.t("ops.marketplace.pack.addedToLibrary", { count: String(added) }))
+    return added
+  }
+
   const test = async () => {
     if (!api || !store.draft) return
     const method = store.draft.methods[0]?.name
@@ -167,9 +262,27 @@ export const SettingsSuperskills = () => {
           <h2 class="settings-v2-tab-title">{language.t("settings.superskills.title")}</h2>
           <p class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("settings.superskills.description")}</p>
         </div>
-        <Button variant="secondary" size="small" icon="plus-small" onClick={startNew} disabled={!api}>
-          {language.t("settings.superskills.new")}
-        </Button>
+        <div class="flex flex-wrap items-center justify-end gap-1">
+          <ButtonV2
+            variant="ghost-muted"
+            size="small"
+            onClick={() => void exportPack("library")}
+            disabled={store.skills.length === 0}
+          >
+            {language.t("ops.marketplace.export.exportLibrary")}
+          </ButtonV2>
+          <ButtonV2
+            variant="ghost-muted"
+            size="small"
+            onClick={() => void sharePack("library")}
+            disabled={store.skills.length === 0}
+          >
+            {language.t("ops.marketplace.export.shareLibrary")}
+          </ButtonV2>
+          <ButtonV2 variant="neutral" size="small" onClick={startNew} disabled={!api}>
+            {language.t("settings.superskills.new")}
+          </ButtonV2>
+        </div>
       </div>
       </div>
       <div class="settings-v2-tab-body">
@@ -189,17 +302,36 @@ export const SettingsSuperskills = () => {
             onInput={(event) => setStore("aiPrompt", event.currentTarget.value)}
           />
           <div class="flex items-center gap-2">
-            <Button
-              variant="primary"
+            <ButtonV2
+              variant="contrast"
               size="small"
-              icon="subagent"
               onClick={createWithAI}
               disabled={store.aiPrompt.trim().length === 0}
             >
+              <Icon name="subagent" size="small" />
               {language.t("settings.superskills.aiCreate")}
-            </Button>
+            </ButtonV2>
           </div>
         </div>
+
+        <Show when={!draft()}>
+          <Show when={store.status}>
+            <div
+              role="status"
+              class="rounded-md bg-v2-background-bg-layer-01 p-2 text-[11px] font-[440] text-v2-text-text-muted"
+            >
+              {store.status}
+            </div>
+          </Show>
+          <Show when={store.error}>
+            <div
+              role="alert"
+              class="rounded-md bg-v2-background-bg-layer-01 p-2 text-[11px] font-[440] text-v2-state-fg-danger"
+            >
+              {store.error}
+            </div>
+          </Show>
+        </Show>
 
         <div class="flex gap-6">
           <div class="flex w-64 shrink-0 flex-col gap-1">
@@ -216,9 +348,15 @@ export const SettingsSuperskills = () => {
                   <Icon name="dot-grid" size="small" class="shrink-0 text-v2-icon-icon-muted" />
                   <div class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-[13px] font-[530] text-v2-text-text-base">{skill.name}</span>
-                    <span class="truncate text-[11px] font-[440] text-v2-text-text-muted">{skill.methods.length} methods</span>
+                    <span class="truncate text-[11px] font-[440] text-v2-text-text-muted">
+                      {language.t("settings.superskills.methodCount", { count: String(skill.methods.length) })}
+                    </span>
                   </div>
-                  <span onClick={(event) => event.stopPropagation()}><Switch checked={skill.enabled} onChange={(value) => void toggle(skill, value)} /></span>
+                  <span onClick={(event) => event.stopPropagation()}><Switch
+                    checked={skill.enabled}
+                    aria-label={skill.name}
+                    onChange={(value) => void toggle(skill, value)}
+                  /></span>
                 </div>
               )}
             </For>
@@ -295,31 +433,48 @@ export const SettingsSuperskills = () => {
                 <div class="flex items-center gap-3">
                   <Switch
                     checked={skill().enabled}
+                    aria-label={language.t("settings.superskills.enabled")}
                     onChange={(value) => setStore("draft", "enabled", value)}
                   />
                   <span class="text-[13px] font-[440] text-v2-text-text-base">{language.t("settings.superskills.enabled")}</span>
                 </div>
-                <div class="flex items-center gap-2">
-                  <Button variant="primary" size="small" onClick={() => void save()} disabled={store.saving}>
+                <div class="flex flex-wrap items-center gap-2">
+                  <ButtonV2 variant="contrast" size="small" onClick={() => void save()} disabled={store.saving}>
                     {language.t("settings.superskills.save")}
-                  </Button>
-                  <Button variant="secondary" size="small" onClick={() => void test()}>
+                  </ButtonV2>
+                  <ButtonV2 variant="neutral" size="small" onClick={() => void test()}>
                     {language.t("settings.superskills.test")}
-                  </Button>
+                  </ButtonV2>
+                  <ButtonV2 variant="ghost-muted" size="small" onClick={() => void exportPack("one")}>
+                    {language.t("ops.marketplace.export.export")}
+                  </ButtonV2>
+                  <ButtonV2 variant="ghost-muted" size="small" onClick={() => void sharePack("one")}>
+                    {language.t("ops.marketplace.export.share")}
+                  </ButtonV2>
                   <Show when={selected() !== undefined}>
-                    <IconButton
-                      icon="close-small"
-                      variant="ghost"
+                    <ButtonV2
+                      variant="ghost-muted"
+                      size="small"
                       aria-label={language.t("settings.superskills.delete")}
                       onClick={() => void remove()}
-                    />
+                    >
+                      {language.t("settings.superskills.delete")}
+                    </ButtonV2>
                   </Show>
                 </div>
                 <Show when={store.status}>
-                  <div class="rounded-md bg-v2-background-bg-layer-01 p-2 text-[11px] font-[440] text-v2-text-text-muted">{store.status}</div>
+                  <div
+                    role="status"
+                    class="rounded-md bg-v2-background-bg-layer-01 p-2 text-[11px] font-[440] text-v2-text-text-muted"
+                  >
+                    {store.status}
+                  </div>
                 </Show>
                 <Show when={store.error}>
-                  <div class="rounded-md bg-v2-background-bg-layer-01 p-2 text-[11px] font-[440] text-v2-state-fg-danger">
+                  <div
+                    role="alert"
+                    class="rounded-md bg-v2-background-bg-layer-01 p-2 text-[11px] font-[440] text-v2-state-fg-danger"
+                  >
                     {store.error}
                   </div>
                 </Show>
@@ -327,6 +482,9 @@ export const SettingsSuperskills = () => {
             )}
           </Show>
         </div>
+
+        <CommunitySuperskillPacks existing={store.skills} onInstall={installSkills} />
+        <TeamSuperskillLibrary existing={store.skills} onInstall={installSkills} />
       </Show>
       </div>
     </>

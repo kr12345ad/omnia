@@ -16,6 +16,7 @@ import { TodoWriteTool } from "./todo"
 import { WebFetchTool } from "./webfetch"
 import { VisualizeTool } from "./visualize"
 import { WriteTool } from "./write"
+import { PdfFormTool } from "./pdf"
 import { InvalidTool } from "./invalid"
 import { SkillTool } from "./skill"
 import { ComputerObserveTool } from "./computer/observe"
@@ -132,6 +133,7 @@ const layer = Layer.effect(
     const globtool = yield* GlobTool
     const writetool = yield* WriteTool
     const edit = yield* EditTool
+    const pdfform = yield* PdfFormTool
     const greptool = yield* GrepTool
     const patchtool = yield* ApplyPatchTool
     const skilltool = yield* SkillTool
@@ -252,6 +254,7 @@ const layer = Layer.effect(
           grep: Tool.init(greptool),
           edit: Tool.init(edit),
           write: Tool.init(writetool),
+          pdf: Tool.init(pdfform),
           task: Tool.init(task),
           discussion: Tool.init(discussion),
           fetch: Tool.init(webfetch),
@@ -293,6 +296,7 @@ const layer = Layer.effect(
             tool.grep,
             tool.edit,
             tool.write,
+            tool.pdf,
             tool.task,
             tool.discussion,
             tool.fetch,

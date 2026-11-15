@@ -1,16 +1,15 @@
 import { createMemo, createResource, createSignal, For, Show, type JSX } from "solid-js"
+import type { PermissionRule } from "@opencode-ai/sdk/v2"
 import { ButtonV2 } from "@opencode-ai/ui/v2/button-v2"
 import { Icon as IconV2 } from "@opencode-ai/ui/v2/icon"
 import { useLanguage } from "@/context/language"
 import { useNotification } from "@/context/notification"
 import { useOpsClient } from "@/context/ops"
 import { useSync } from "@/context/sync"
+import type { OpsLease } from "@/utils/ops-client"
 import { showToast } from "@/utils/toast"
-import {
-  buildSessionReceipt,
-  type ReceiptToolKind,
-  type SessionReceiptData,
-} from "./session-receipt-data"
+import { buildSessionReceipt, type ReceiptToolKind, type SessionReceiptData } from "./session-receipt-data"
+import { matchingPermissionRules, writeAuditClipboard } from "./session-receipt-export"
 import { bumpReceiptVerification, receiptVerificationRevision } from "./session-receipt-verification"
 
 const TOOL_KINDS: ReceiptToolKind[] = ["shell", "edit", "browser", "computer", "other"]
@@ -24,10 +23,16 @@ const TOOL_KINDS: ReceiptToolKind[] = ["shell", "edit", "browser", "computer", "
  *
  * A turn without verification metadata says "unverified" instead of borrowing
  * a green check from the turn simply completing.
+ *
+ * Permission rows can explain themselves from a lease the decision carried or
+ * a matching session permission rule. When neither is present the row says so
+ * instead of inventing a reason.
  */
 export function SessionReceipt(props: {
   sessionID: string
   messageID: string
+  leases?: readonly OpsLease[]
+  rules?: readonly PermissionRule[]
   onUndo?: (input: { sessionID: string; messageID: string }) => Promise<void> | void
   class?: string
   defaultExpanded?: boolean
@@ -38,6 +43,7 @@ export function SessionReceipt(props: {
   const language = useLanguage()
   const [expanded, setExpanded] = createSignal(props.defaultExpanded === true)
   const [copying, setCopying] = createSignal(false)
+  const [whyRequestID, setWhyRequestID] = createSignal<string>()
 
   const exists = createMemo(() =>
     (sync().data.message[props.sessionID] ?? []).some(
@@ -116,7 +122,7 @@ export function SessionReceipt(props: {
   const copy = async () => {
     if (copying()) return
     setCopying(true)
-    const ok = await writeClipboard(JSON.stringify(receipt(), null, 2))
+    const ok = await writeAuditClipboard(JSON.stringify(receipt(), null, 2))
     setCopying(false)
     showToast({
       variant: ok ? "success" : "error",
@@ -214,14 +220,110 @@ export function SessionReceipt(props: {
                 >
                   <div class="flex flex-col gap-1">
                     <For each={receipt().decisions}>
-                      {(decision) => (
-                        <span class="flex min-w-0 items-baseline gap-2 text-[11px] leading-4">
-                          <span class="shrink-0 text-v2-text-text-muted">{decisionLabel(decision.reply, language)}</span>
-                          <span class="min-w-0 truncate text-v2-text-text-faint" title={decision.detail}>
-                            {decision.detail}
-                          </span>
-                        </span>
-                      )}
+                      {(decision) => {
+                        const lease = () =>
+                          decision.leaseId
+                            ? props.leases?.find((entry) => entry.id === decision.leaseId)
+                            : undefined
+                        const rules = () => matchingPermissionRules(props.rules ?? [], decision.detail)
+                        return (
+                          <div class="flex flex-col gap-1">
+                            <div class="flex min-w-0 items-baseline gap-2 text-[11px] leading-4">
+                              <span class="shrink-0 text-v2-text-text-muted">
+                                {decisionLabel(decision.reply, language)}
+                              </span>
+                              <span class="min-w-0 flex-1 truncate text-v2-text-text-faint" title={decision.detail}>
+                                {decision.detail}
+                              </span>
+                              <button
+                                type="button"
+                                class="shrink-0 text-[11px] leading-4 text-v2-text-text-faint transition-colors hover:text-v2-text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus motion-reduce:transition-none"
+                                aria-expanded={whyRequestID() === decision.requestID}
+                                aria-label={language.t(
+                                  whyRequestID() === decision.requestID
+                                    ? "ops.attention.receipt.whyHide"
+                                    : "ops.attention.receipt.why",
+                                )}
+                                onClick={() =>
+                                  setWhyRequestID((current) =>
+                                    current === decision.requestID ? undefined : decision.requestID,
+                                  )
+                                }
+                              >
+                                {language.t("ops.attention.receipt.why")}
+                              </button>
+                            </div>
+                            <Show when={whyRequestID() === decision.requestID}>
+                              <div class="flex flex-col gap-2 rounded-sm bg-v2-background-bg-layer-02 px-2 py-2">
+                                <Show when={lease()}>
+                                  {(record) => (
+                                    <div class="flex flex-col gap-1">
+                                      <WhyField label={language.t("ops.attention.receipt.lease")}>
+                                        <span class="font-mono">{record().id}</span>
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.scope")}>
+                                        {record().scopes.join(", ")}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.source")}>
+                                        {record().createdBy}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.expires")}>
+                                        {new Date(record().expiresAt).toLocaleString()}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.ttl")}>
+                                        {`${record().ttlSeconds}s`}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.usesRemaining")}>
+                                        {record().usesRemaining === undefined
+                                          ? language.t("ops.attention.receipt.unlimited")
+                                          : String(record().usesRemaining)}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.revoked")}>
+                                        {record().revokedAt
+                                          ? language.t("ops.attention.receipt.yes")
+                                          : language.t("ops.attention.receipt.no")}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.status")}>
+                                        {language.t(leaseStatusKey(record()))}
+                                      </WhyField>
+                                    </div>
+                                  )}
+                                </Show>
+                                <For each={rules()}>
+                                  {(rule) => (
+                                    <div class="flex flex-col gap-1">
+                                      <WhyField label={language.t("ops.attention.receipt.rule")}>
+                                        {language.t("ops.attention.receipt.ruleValue", {
+                                          permission: rule.permission,
+                                          pattern: rule.pattern,
+                                          action: ruleActionLabel(rule.action, language),
+                                        })}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.source")}>
+                                        {language.t("ops.attention.receipt.sessionRules")}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.expires")}>
+                                        {language.t("ops.attention.receipt.forThisSession")}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.usesRemaining")}>
+                                        {language.t("ops.attention.receipt.unlimited")}
+                                      </WhyField>
+                                      <WhyField label={language.t("ops.attention.receipt.revoked")}>
+                                        {language.t("ops.attention.receipt.no")}
+                                      </WhyField>
+                                    </div>
+                                  )}
+                                </For>
+                                <Show when={(decision.leaseId && !lease()) || (!decision.leaseId && rules().length === 0)}>
+                                  <span class="text-[11px] leading-4 text-v2-text-text-faint">
+                                    {language.t("ops.attention.receipt.noLeaseRecord")}
+                                  </span>
+                                </Show>
+                              </div>
+                            </Show>
+                          </div>
+                        )
+                      }}
                     </For>
                   </div>
                 </Show>
@@ -353,6 +455,30 @@ function ReceiptField(props: { label: string; children: JSX.Element }) {
   )
 }
 
+function WhyField(props: { label: string; children: JSX.Element }) {
+  return (
+    <div class="grid grid-cols-[88px_minmax(0,1fr)] gap-2 text-[11px] leading-4">
+      <span class="text-v2-text-text-faint">{props.label}</span>
+      <span class="min-w-0 break-words text-v2-text-text-muted">{props.children}</span>
+    </div>
+  )
+}
+
+function ruleActionLabel(action: PermissionRule["action"], language: ReturnType<typeof useLanguage>) {
+  if (action === "allow") return language.t("settings.permissions.action.allow")
+  if (action === "deny") return language.t("settings.permissions.action.deny")
+  return language.t("settings.permissions.action.ask")
+}
+
+function leaseStatusKey(lease: OpsLease) {
+  if (lease.revokedAt !== undefined) return "ops.attention.receipt.leaseRevoked" as const
+  if (lease.expiresAt <= Date.now()) return "ops.attention.receipt.leaseExpired" as const
+  if (lease.usesRemaining !== undefined && lease.usesRemaining <= 0) {
+    return "ops.attention.receipt.leaseConsumed" as const
+  }
+  return "ops.attention.receipt.leaseActive" as const
+}
+
 function toolKindKey(kind: ReceiptToolKind) {
   if (kind === "shell") return "ops.attention.receipt.shell" as const
   if (kind === "edit") return "ops.attention.receipt.edits" as const
@@ -396,26 +522,4 @@ function formatNumber(value: number) {
 function formatCost(value: number) {
   if (!Number.isFinite(value) || value <= 0) return "$0"
   return `$${value.toFixed(value < 0.01 ? 4 : 2)}`
-}
-
-async function writeClipboard(value: string) {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    const ok = await navigator.clipboard.writeText(value).then(
-      () => true,
-      () => false,
-    )
-    if (ok) return true
-  }
-  if (typeof document === "undefined") return false
-  const textarea = document.createElement("textarea")
-  textarea.value = value
-  textarea.setAttribute("readonly", "")
-  textarea.style.position = "fixed"
-  textarea.style.opacity = "0"
-  textarea.style.pointerEvents = "none"
-  document.body.appendChild(textarea)
-  textarea.select()
-  const copied = document.execCommand("copy")
-  document.body.removeChild(textarea)
-  return copied
 }

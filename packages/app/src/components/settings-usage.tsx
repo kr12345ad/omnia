@@ -2,6 +2,7 @@ import { For, Show, createMemo, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/context/language"
 import { COMPUTERS, usageLimits, type UsageLimit } from "./usage-limits"
+import { CostDashboard } from "./cost-dashboard"
 
 // What the account is allowed, before a limit stops it.
 //
@@ -115,6 +116,8 @@ export const SettingsUsage = () => {
         <Show when={!store.loading && store.limits === undefined}>
           <div class="text-[13px] font-[440] text-v2-text-text-muted">{t("settings.usage.unavailable")}</div>
         </Show>
+
+        <CostDashboard />
       </div>
     </>
   )

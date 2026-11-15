@@ -1,0 +1,9 @@
+Inspect and fill PDF AcroForm fields.
+
+Usage:
+- Run action "inspect" first to list field names, types, current values, required/read-only flags, and available options for choice fields.
+- Action "fill" applies values by field name: text fields take strings, checkboxes booleans, and radio/dropdown/option-list fields an option string or array of option strings.
+- Unknown field names and type mismatches are rejected with the list of valid field names and types. Nothing is silently skipped; read-only fields are reported in the skipped list.
+- By default, fill writes a copy named <input>-filled.pdf next to the input. Set outputPath to override the destination. The input is only overwritten when outputPath points at it.
+- Set flatten to true to bake the values into the page and remove the form fields.
+- pdf-lib limitations: XFA forms, encrypted PDFs, and digital signatures are not supported. Text outside the WinAnsi character set may fail during appearance updates. Convert, decrypt, flatten, or use Latin-1 text first.

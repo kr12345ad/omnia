@@ -50,11 +50,14 @@ export function createPromptModelSelection(input: { agent: () => { model?: Model
       .filter((item): item is NonNullable<typeof item> => !!item),
   )
 
+  let explicit = false
+
   const selection = {
     ready: models.ready,
     current,
     recent: recentModels,
     list: models.list,
+    explicit: () => explicit || prompt.model.current() !== undefined,
     cycle(direction: 1 | -1) {
       const items = recentModels()
       const item = current()
@@ -65,6 +68,7 @@ export function createPromptModelSelection(input: { agent: () => { model?: Model
       if (next) selection.set({ providerID: next.provider.id, modelID: next.id })
     },
     set(item: ModelKey | undefined, options?: { recent?: boolean }) {
+      explicit = !!item
       startTransition(() =>
         batch(() => {
           prompt.model.set(item ? { ...item, variant: prompt.model.current()?.variant } : undefined)

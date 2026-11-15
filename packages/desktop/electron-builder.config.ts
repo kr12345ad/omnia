@@ -242,6 +242,7 @@ const getBase = (appId: string): Configuration => ({
       NSDownloadsFolderUsageDescription: "Omnia may save files and images to your Downloads folder when you ask it to.",
       NSDesktopFolderUsageDescription:
         "Omnia may read and write files on your Desktop when a task you ask for needs them.",
+      NSMicrophoneUsageDescription: "Omnia uses the microphone only while you dictate a prompt.",
       NSSystemAdministrationUsageDescription:
         "Omnia asks for administrator approval only when a task you requested requires elevated access.",
     },

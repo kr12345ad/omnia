@@ -16,4 +16,9 @@ describe("automatic recipe capture wiring", () => {
     expect(file).not.toContain('"ops.recipes.auto.name", { project')
     expect(file).toContain('nameSource: "auto"')
   })
+
+  test("refinement sessions cannot raise a user permission or question", async () => {
+    const file = await Bun.file(new URL("./session-recipes-auto.tsx", import.meta.url)).text()
+    expect(file).toContain('permission: [{ permission: "*", pattern: "*", action: "deny" }]')
+  })
 })

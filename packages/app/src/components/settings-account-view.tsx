@@ -5,6 +5,7 @@ import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 import { checkoutPlan, openBillingPortal, useEntitlement } from "@/context/entitlement"
 import { COMPUTERS, usageLimits, type UsageLimit } from "./usage-limits"
+import { CostDashboard } from "./cost-dashboard"
 import { SettingsRuns } from "./settings-runs"
 
 // The Account tab: plan, purchase actions, and every finite allowance as a bar.
@@ -211,6 +212,8 @@ export const SettingsAccount = () => {
             </dl>
           </div>
         </Show>
+
+        <CostDashboard />
       </div>
     </>
   )

@@ -14,6 +14,7 @@ import { normalizePromptHistoryEntry, promptLength, type PromptHistoryComment } 
 import { createPersistedPromptInputHistory } from "@/components/prompt-input/history-store"
 import { promptDesignPlaceholder, promptPlaceholder } from "@/components/prompt-input/placeholder"
 import { createPromptSubmit } from "@/components/prompt-input/submit"
+import { createPromptVoiceInput, PromptInputVoiceButton } from "@/components/prompt-input/voice-input"
 import { useEnterprise } from "@/context/enterprise"
 import { useEntitlement, useEntitlementDecision } from "@/context/entitlement"
 import { selectionFromLines, type SelectedLineRange, useFile } from "@/context/file"
@@ -65,6 +66,22 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
   const shellMode = () => props.controller.state.mode === "shell"
   let shell: HTMLDivElement | undefined
 
+  const voice = createPromptVoiceInput({
+    parts: () => props.controller.parts(),
+    setPrompt: (prompt, cursor) => {
+      const value = prompt.map((part) => ("content" in part ? part.content : "")).join("")
+      props.controller.onInput(value, prompt, cursor)
+    },
+    restoreFocus: () => props.controller.restoreFocus(),
+    submit: () => props.controller.submit(),
+    enabled: () => props.controller.state.mode === "normal",
+  })
+  const voiceStatus = () => {
+    if (voice.state.status === "listening") return language.t("prompt.voice.listening")
+    if (voice.state.status === "transcribing") return language.t("prompt.voice.transcribing")
+    return undefined
+  }
+
   // The composer handles plain Enter itself. Mod+Enter and Alt+Enter are
   // captured before that handler so an explicit steer or a branch never turns
   // into an ordinary queued submission.
@@ -110,6 +127,9 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
         variantControlVisible={!props.controller.model.loading}
         attachKeybind={command.keybindParts("file.attach")}
         attachShortcut={command.keybind("file.attach")}
+        voiceControl={voice.supported() && !shellMode() ? <PromptInputVoiceButton voice={voice} /> : undefined}
+        voiceStatus={voiceStatus()}
+        voiceStatusActive={voice.state.status === "listening"}
         modelControl={
           <PromptInputV2ModelControl
             loading={props.controller.model.loading}

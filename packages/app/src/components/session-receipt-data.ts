@@ -11,6 +11,9 @@ export type ReceiptPermissionDecision = {
   reply: "once" | "always" | "reject" | "pending"
   detail: string
   time: number
+  /** Present when the decision came from a server receipt that recorded a lease. */
+  leaseId?: string
+  origin?: string
 }
 
 export type SessionReceiptTool = {
@@ -39,6 +42,8 @@ export type SessionReceiptData = {
     cacheWrite: number
   }
   cost: number
+  startedAt?: number
+  endedAt?: number
   durationMs?: number
   verification: "verified" | "failed" | "unverified"
   verificationNote?: string
@@ -152,6 +157,8 @@ export function buildSessionReceipt(input: {
     { total: 0, input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
   )
   const cost = assistants.reduce((total, item) => total + (Number.isFinite(item.cost) ? item.cost : 0), 0)
+  const startedAt = message?.time.created
+  const endedAt = latestCompletion(assistants)
   const verification = verificationOf(toolParts)
   const decisions = [
     ...(input.decisions ?? []).filter(
@@ -181,7 +188,10 @@ export function buildSessionReceipt(input: {
     models,
     tokens,
     cost,
-    durationMs: durationOf(message, assistants),
+    startedAt,
+    endedAt,
+    durationMs:
+      startedAt !== undefined && endedAt !== undefined && endedAt >= startedAt ? endedAt - startedAt : undefined,
     verification: verification.status,
     verificationNote: verification.note,
   }
@@ -309,18 +319,11 @@ function userText(message: Extract<Message, { role: "user" }> | undefined, parts
     .trim()
 }
 
-function durationOf(
-  message: Extract<Message, { role: "user" }> | undefined,
-  assistants: readonly Extract<Message, { role: "assistant" }>[],
-) {
-  const start = message?.time.created
-  if (typeof start !== "number") return
-  const end = assistants.reduce<number | undefined>((max, item) => {
+function latestCompletion(assistants: readonly Extract<Message, { role: "assistant" }>[]) {
+  return assistants.reduce<number | undefined>((max, item) => {
     if (typeof item.time.completed !== "number") return max
     return max === undefined ? item.time.completed : Math.max(max, item.time.completed)
   }, undefined)
-  if (end === undefined || end < start) return
-  return end - start
 }
 
 function verificationOf(parts: readonly ToolPart[]): {

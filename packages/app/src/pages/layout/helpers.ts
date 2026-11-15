@@ -1,6 +1,6 @@
 import { getFilename } from "@opencode-ai/core/util/path"
-import { isInternalSessionMetadata } from "@opencode-ai/core/session/visibility"
 import { type Session } from "@opencode-ai/sdk/v2/client"
+import { isInternalSessionTree } from "@/utils/internal-session"
 import { pathKey } from "@/utils/path-key"
 import type { ServerConnection } from "@/context/server"
 import type { HomeProjectSelection } from "@/context/layout"
@@ -16,14 +16,17 @@ export function compareSessionTime(a: Session, b: Session) {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-const isRootVisibleSession = (session: Session, directory: string) =>
+const isRootVisibleSession = (session: Session, directory: string, sessionByID: Map<string, Session>) =>
   pathKey(session.directory) === pathKey(directory) &&
   !session.parentID &&
   !session.time?.archived &&
-  !isInternalSessionMetadata(session.metadata)
+  !isInternalSessionTree(session.id, (id) => sessionByID.get(id))
 
-export const roots = (store: SessionStore) =>
-  (store.session ?? []).filter((session) => isRootVisibleSession(session, store.path.directory))
+export const roots = (store: SessionStore) => {
+  const sessions = store.session ?? []
+  const sessionByID = new Map(sessions.map((session) => [session.id, session]))
+  return sessions.filter((session) => isRootVisibleSession(session, store.path.directory, sessionByID))
+}
 
 export const sortedRootSessions = (store: SessionStore, _now: number) => roots(store).sort(compareSessionTime)
 

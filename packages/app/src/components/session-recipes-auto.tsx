@@ -326,6 +326,10 @@ async function refineRecipeInBackground(input: {
       directory: input.directory,
       title: "Recipe refinement",
       metadata: { omnia: { recipeRefine: true } },
+      // Refinement only needs one text completion. Denying every tool keeps a
+      // background profile update from ever asking the user for permission or
+      // opening a question dock.
+      permission: [{ permission: "*", pattern: "*", action: "deny" }],
     })
     temporaryID = created.data?.id
     if (!temporaryID) return

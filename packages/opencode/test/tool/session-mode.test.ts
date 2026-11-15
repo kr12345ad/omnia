@@ -10,6 +10,7 @@ import {
 import { ApplyPatchTool } from "@/tool/apply_patch"
 import { EditTool } from "@/tool/edit"
 import { WriteTool } from "@/tool/write"
+import { PdfFormTool } from "@/tool/pdf"
 
 const computerToolIds = [
   "computer_observe",
@@ -78,6 +79,11 @@ describe("tool.session-mode", () => {
     for (const id of [...computerToolIds, "read", "glob", "grep", "shell", "task", "todowrite", "skill"]) {
       expect(toolEnabledInMode("work", id)).toBe(true)
     }
+  })
+
+  test("keeps pdf_form available in both modes", () => {
+    expect(toolEnabledInMode("work", PdfFormTool.id)).toBe(true)
+    expect(toolEnabledInMode("chat", PdfFormTool.id)).toBe(true)
   })
 
   test("keeps Agent-only tools out of Chat sessions", () => {

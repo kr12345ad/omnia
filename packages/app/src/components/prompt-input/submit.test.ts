@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test"
 import { createStore } from "solid-js/store"
 import type { Prompt, PromptStore } from "@/context/prompt"
 import type { ModelSelection } from "@/context/local"
+import type { ModelRoutingSettings } from "@/utils/model-routing"
 
 let createPromptSubmit: typeof import("./submit").createPromptSubmit
 
@@ -43,6 +44,16 @@ let selected = "/repo/worktree-a"
 let variant: string | undefined
 let permissionServer = "server-a"
 let createSessionGate: Promise<void> | undefined
+let routing: ModelRoutingSettings = { applyToSends: false, localOnlyUtility: false }
+let localModelExplicit = false
+let promptModel: { providerID: string; modelID: string; variant?: string | null } | undefined
+type TestModel = {
+  id: string
+  name: string
+  provider: { id: string; name: string; options?: Record<string, unknown>; source?: string }
+}
+let localModel: TestModel = { id: "model", name: "Model", provider: { id: "provider", name: "Provider" } }
+let localModelList: TestModel[] = [localModel]
 
 let promptValue: Prompt = [{ type: "text", content: "ls", start: 0, end: 2 }]
 let replyValue: { messageID: string; text: string } | undefined
@@ -58,7 +69,7 @@ const prompt = {
   cursor: () => 0,
   dirty: () => true,
   model: {
-    current: () => undefined,
+    current: () => promptModel,
     set: () => undefined,
   },
   reply: {
@@ -158,8 +169,11 @@ beforeAll(async () => {
   mock.module("@/context/local", () => ({
     useLocal: () => ({
       model: {
-        current: () => ({ id: "model", provider: { id: "provider" } }),
+        current: () => localModel,
         variant: { current: () => variant },
+        list: () => localModelList,
+        visible: () => true,
+        explicit: () => localModelExplicit,
       },
       agent: {
         current: () => ({ name: "agent" }),
@@ -205,6 +219,9 @@ beforeAll(async () => {
             rememberedSessionModes.push({ sessionID, mode })
           },
         },
+      },
+      modelRouting: {
+        get: () => routing,
       },
     }),
   }))
@@ -332,6 +349,11 @@ beforeEach(() => {
   variant = undefined
   permissionServer = "server-a"
   createSessionGate = undefined
+  routing = { applyToSends: false, localOnlyUtility: false }
+  localModelExplicit = false
+  promptModel = undefined
+  localModel = { id: "model", name: "Model", provider: { id: "provider", name: "Provider" } }
+  localModelList = [localModel]
   serverSessionSyncs = 0
   for (const key of Object.keys(storedSessions)) delete storedSessions[key]
 })
@@ -697,5 +719,102 @@ describe("prompt submit worktree selection", () => {
     expect(storedSessions["/repo/worktree-a"]).toHaveLength(1)
     expect(storedSessions["/repo/worktree-a"]?.[0]).toMatchObject({ id: "session-1", title: "New session 1" })
     expect(optimisticSeeded).toEqual([true])
+  })
+})
+
+describe("prompt submit model routing", () => {
+  const makeSubmit = () =>
+    createPromptSubmit({
+      prompt,
+      info: () => ({ id: "session-1" }),
+      imageAttachments: () => [],
+      commentCount: () => 0,
+      autoAccept: () => false,
+      mode: () => "normal",
+      working: () => false,
+      editor: () => undefined,
+      queueScroll: () => undefined,
+      promptLength: (value) => value.reduce((sum, part) => sum + ("content" in part ? part.content.length : 0), 0),
+      addToHistory: () => undefined,
+      resetHistoryNavigation: () => undefined,
+      setMode: () => undefined,
+      setPopover: () => undefined,
+      onSubmit: () => undefined,
+    })
+
+  const strongModel: TestModel = { id: "strong", name: "Strong", provider: { id: "cloud", name: "Cloud" } }
+  const event = { preventDefault: () => undefined } as unknown as Event
+  const submit = async () => {
+    await makeSubmit().handleSubmit(event)
+    await Bun.sleep(0)
+  }
+
+  test("routes work sends to the strong model", async () => {
+    params = { id: "session-1" }
+    routing = { applyToSends: true, localOnlyUtility: false, strong: { providerID: "cloud", modelID: "strong" } }
+    localModelList = [localModel, strongModel]
+
+    await submit()
+
+    expect(promptInputs[0]).toMatchObject({ model: { providerID: "cloud", modelID: "strong" } })
+    expect(optimistic[0]).toMatchObject({
+      message: { model: { providerID: "cloud", modelID: "strong" } },
+    })
+  })
+
+  test("keeps the composer model when routing is off", async () => {
+    params = { id: "session-1" }
+    routing = { applyToSends: false, localOnlyUtility: false, strong: { providerID: "cloud", modelID: "strong" } }
+    localModelList = [localModel, strongModel]
+
+    await submit()
+
+    expect(promptInputs[0]).toMatchObject({ model: { providerID: "provider", modelID: "model" } })
+  })
+
+  test("keeps the composer model after an explicit choice", async () => {
+    params = { id: "session-1" }
+    routing = { applyToSends: true, localOnlyUtility: false, strong: { providerID: "cloud", modelID: "strong" } }
+    localModelList = [localModel, strongModel]
+    localModelExplicit = true
+
+    await submit()
+
+    expect(promptInputs[0]).toMatchObject({ model: { providerID: "provider", modelID: "model" } })
+  })
+
+  test("keeps the composer model when a prompt model was set directly", async () => {
+    params = { id: "session-1" }
+    routing = { applyToSends: true, localOnlyUtility: false, strong: { providerID: "cloud", modelID: "strong" } }
+    localModelList = [localModel, strongModel]
+    promptModel = { providerID: "other", modelID: "explicit" }
+
+    await submit()
+
+    expect(promptInputs[0]).toMatchObject({ model: { providerID: "provider", modelID: "model" } })
+  })
+
+  test("falls back to the composer model when the routing slot is missing", async () => {
+    params = { id: "session-1" }
+    routing = {
+      applyToSends: true,
+      localOnlyUtility: false,
+      strong: { providerID: "missing", modelID: "gone" },
+    }
+    localModelList = [localModel]
+
+    await submit()
+
+    expect(promptInputs[0]).toMatchObject({ model: { providerID: "provider", modelID: "model" } })
+  })
+
+  test("falls back to the composer model when local-only blocks the slot", async () => {
+    params = { id: "session-1" }
+    routing = { applyToSends: true, localOnlyUtility: true, strong: { providerID: "cloud", modelID: "strong" } }
+    localModelList = [localModel, strongModel]
+
+    await submit()
+
+    expect(promptInputs[0]).toMatchObject({ model: { providerID: "provider", modelID: "model" } })
   })
 })

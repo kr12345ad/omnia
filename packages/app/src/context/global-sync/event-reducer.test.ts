@@ -208,6 +208,26 @@ describe("applyDirectoryEvent", () => {
     expect(store.sessionTotal).toBe(2)
   })
 
+  test("rejects a child of an internal session at the store boundary", () => {
+    const [store, setStore] = createStore(baseState())
+
+    applyDirectoryEvent({
+      event: {
+        type: "session.created",
+        properties: { info: rootSession({ id: "ses_child", parentID: "ses_refine" }) },
+      },
+      store,
+      setStore,
+      push() {},
+      directory: "/tmp",
+      loadLsp() {},
+      isInternal: (sessionID) => sessionID === "ses_refine",
+    })
+
+    expect(store.session).toHaveLength(0)
+    expect(store.sessionTotal).toBe(0)
+  })
+
   test("cleans session caches when archived", () => {
     const message = userMessage("msg_1", "ses_1")
     const [store, setStore] = createStore(

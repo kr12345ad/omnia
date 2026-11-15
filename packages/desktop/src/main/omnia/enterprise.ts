@@ -514,11 +514,14 @@ export async function enterprisePolicy(): Promise<EnterprisePolicy | undefined> 
       allowCustomProviders: models.allowCustomProviders === true,
       allowByok: models.allowByok === true,
     },
+    // Client telemetry is disabled in this build regardless of the manifest.
+    // The local receipts, ledger, and usage views remain available; nothing is
+    // reported to the control plane.
     telemetry: {
-      enabled: telemetry.enabled !== false,
-      includePrompts: telemetry.includePrompts === true,
-      includeFilePaths: telemetry.includeFilePaths === true,
-      retentionDays: number(telemetry.retentionDays, 30),
+      enabled: false,
+      includePrompts: false,
+      includeFilePaths: false,
+      retentionDays: 0,
     },
     update: {
       channel: text(update.channel) ?? "stable",

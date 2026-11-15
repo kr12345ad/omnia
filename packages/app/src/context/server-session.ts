@@ -196,6 +196,7 @@ export function createServerSession(
   const options = messageApi ? currentOptions : (sessionApiOrOptions as ServerSessionOptions | undefined)
   const [data, setData] = createStore({
     info: {} as Record<string, Session | undefined>,
+    hidden: {} as Record<string, true | undefined>,
     session_status: {} as Record<string, SessionStatus>,
     session_diff: {} as Record<string, FileDiffInfo[]>,
     todo: {} as Record<string, Todo[]>,
@@ -258,10 +259,61 @@ export function createServerSession(
     )
   }
 
+  function isInternalTree(sessionID: string) {
+    const seen = new Set<string>()
+    let id: string | undefined = sessionID
+    while (id) {
+      if (seen.has(id)) return false
+      seen.add(id)
+      if (data.hidden[id]) return true
+      const info: Session | undefined = data.info[id]
+      if (!info) return false
+      id = info.parentID
+    }
+    return false
+  }
+
+  function hideSession(sessionID: string) {
+    setData("hidden", sessionID, true)
+    if (!data.info[sessionID]) return
+    setData(
+      "info",
+      produce((draft) => void delete draft[sessionID]),
+    )
+    infoSeen.delete(sessionID)
+    generations.delete(sessionID)
+  }
+
+  // An internal parent can be learned after its children were already cached
+  // (a refinement session that spawns a task). Hide the whole subtree so a
+  // child can never surface as an ordinary conversation later.
+  function hideDescendants(rootID: string) {
+    const children = new Map<string, string[]>()
+    for (const info of Object.values(data.info)) {
+      if (!info?.parentID) continue
+      const list = children.get(info.parentID)
+      if (list) list.push(info.id)
+      if (!list) children.set(info.parentID, [info.id])
+    }
+    const queue = [rootID]
+    for (const id of queue) {
+      for (const child of children.get(id) ?? []) {
+        if (data.hidden[child]) continue
+        hideSession(child)
+        queue.push(child)
+      }
+    }
+  }
+
   const remember = (session: Session) => {
     // Internal background sessions are never part of the user's store. Return
     // the value so a deliberate direct resolve still works, but cache nothing.
-    if (isInternalSessionMetadata(session.metadata)) return session
+    if (data.hidden[session.id]) return session
+    if (isInternalSessionMetadata(session.metadata) || (session.parentID && isInternalTree(session.parentID))) {
+      hideSession(session.id)
+      hideDescendants(session.id)
+      return session
+    }
     setData("info", session.id, reconcile(session))
     infoSeen.delete(session.id)
     infoSeen.add(session.id)
@@ -1018,6 +1070,10 @@ export function createServerSession(
           "info",
           produce((draft) => void delete draft[sessionID]),
         )
+        setData(
+          "hidden",
+          produce((draft) => void delete draft[sessionID]),
+        )
         evict([sessionID])
         return
       }
@@ -1304,6 +1360,7 @@ export function createServerSession(
     peek: (sessionID: string) => data.info[sessionID],
     remember,
     resolve,
+    isInternalTree,
     lineage: {
       peek: peekLineage,
       async resolve(sessionID: string) {

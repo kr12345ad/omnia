@@ -25,8 +25,9 @@ import { createPromptSubmissionState } from "./submission-state"
 import { normalizeSessionInfo } from "@/utils/session"
 import { Event } from "@opencode-ai/schema/event"
 import { blobDataUrl } from "@/utils/draft-store"
-import { sendGate, useOpsSettings } from "@/components/ops-settings"
+import { isLocalProvider, sendGate, useOpsSettings } from "@/components/ops-settings"
 import { sessionRecipeSystem } from "@/components/session-recipes"
+import { modelKey, resolveSendModel } from "@/utils/model-routing"
 
 type PendingPrompt = {
   abort: AbortController
@@ -350,6 +351,14 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       return
     }
 
+    const draftID = search.draftId
+    const draftTab = draftID
+      ? tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === draftID)
+      : undefined
+    // Fixed at creation: a draft keeps the mode it was created with, and a new
+    // session without a draft uses the toggle's current selection.
+    const sessionMode = draftTab?.mode ?? settings.general.mode()
+
     const modelSelection = input.model ?? local.model
     const currentModel = modelSelection.current()
     const currentAgent = local.agent.current()
@@ -361,6 +370,44 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       })
       return
     }
+
+    const composerModel = { providerID: currentModel.provider.id, modelID: currentModel.id }
+    const promptModel = prompt.model.current()
+    // A model set directly on the prompt (a picker or a recipe) is explicit even
+    // when the model selection does not track it.
+    const explicitOverride =
+      modelSelection.explicit?.() === true ||
+      (promptModel !== undefined && modelKey(promptModel) !== modelKey(composerModel))
+    const routing = settings.modelRouting.get()
+    const availableItems = routing.applyToSends
+      ? (modelSelection.list?.() ?? []).filter(
+          (item) => modelSelection.visible?.({ providerID: item.provider.id, modelID: item.id }) ?? true,
+        )
+      : []
+    const sendDecision =
+      mode === "normal"
+        ? resolveSendModel({
+            routing,
+            task: sessionMode === "chat" ? "chat" : "code",
+            composerModel,
+            explicitOverride,
+            available: availableItems.map((item) => ({
+              providerID: item.provider.id,
+              modelID: item.id,
+              local: isLocalProvider(item.provider),
+            })),
+          })
+        : { model: composerModel, routed: false, reason: "disabled" as const }
+    const decidedModel = sendDecision.model
+    const sendItem = availableItems.find(
+      (item) => item.provider.id === decidedModel.providerID && item.id === decidedModel.modelID,
+    )
+    const sendModel = sendDecision.routed && !sendItem ? composerModel : decidedModel
+    const sendProvider = sendItem?.provider ?? currentModel.provider
+    const sendVariant =
+      sendModel.providerID === composerModel.providerID && sendModel.modelID === composerModel.modelID
+        ? variant
+        : undefined
 
     // Sender-side guards run before anything is admitted or any draft is
     // cleared. A blocked send leaves the prompt, comments and attachments in
@@ -375,7 +422,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       mode === "normal"
         ? sendGate({
             localOnly: ops.state.localOnly,
-            provider: currentModel.provider,
+            provider: sendProvider,
             cost,
             budget: ops.budgetFor(sessionID),
           })
@@ -384,7 +431,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       showToast({
         variant: "error",
         title: language.t("ops.settings.localOnly.blockedTitle"),
-        description: language.t("ops.settings.localOnly.blockedDescription", { provider: currentModel.provider.name }),
+        description: language.t("ops.settings.localOnly.blockedDescription", { provider: sendProvider.name }),
       })
       return
     }
@@ -416,13 +463,6 @@ export function createPromptSubmit(input: PromptSubmitInput) {
     const isNewSession = !params.id
     const shouldAutoAccept = isNewSession && input.autoAccept()
     const worktreeSelection = input.newSessionWorktree?.() || "main"
-    const draftID = search.draftId
-    const draftTab = draftID
-      ? tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === draftID)
-      : undefined
-    // Fixed at creation: a draft keeps the mode it was created with, and a new
-    // session without a draft uses the toggle's current selection.
-    const sessionMode = draftTab?.mode ?? settings.general.mode()
 
     let sessionDirectory = projectDirectory
     let client = sdk().client
@@ -471,7 +511,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       const created = await sdk()
         .api.session.create({
           agent: currentAgent.name,
-          model: { id: currentModel.id, providerID: currentModel.provider.id, variant },
+          model: { id: sendModel.modelID, providerID: sendModel.providerID, variant: sendVariant },
           location: { directory: sessionDirectory },
           mode: sessionMode,
         })
@@ -492,8 +532,9 @@ export function createPromptSubmit(input: PromptSubmitInput) {
           if (shouldAutoAccept) permissionState.enableAutoAccept(session.id, sessionDirectory)
           local.session.promote(sessionDirectory, session.id, {
             agent: currentAgent.name,
-            model: { providerID: currentModel.provider.id, modelID: currentModel.id },
-            variant: variant ?? null,
+            model: { providerID: sendModel.providerID, modelID: sendModel.modelID },
+            variant: sendVariant ?? null,
+            modelExplicit: explicitOverride,
           })
           layout.handoff.setTabs(base64Encode(sessionDirectory), session.id)
           if (draftID) tabs.promoteDraft(draftID, { server: tabs.draft(draftID).server, sessionId: session.id })
@@ -538,8 +579,8 @@ export function createPromptSubmit(input: PromptSubmitInput) {
     }
 
     const model = {
-      modelID: currentModel.id,
-      providerID: currentModel.provider.id,
+      modelID: sendModel.modelID,
+      providerID: sendModel.providerID,
     }
     const agent = currentAgent.name
     const draft: FollowupDraft = {
@@ -549,7 +590,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       context,
       agent,
       model,
-      variant,
+      variant: sendVariant,
       reply: reply?.text,
     }
 
@@ -622,7 +663,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
             command: commandName,
             arguments: args.join(" "),
             agent,
-            model: { id: model.modelID, providerID: model.providerID, variant },
+            model: { id: model.modelID, providerID: model.providerID, variant: sendVariant },
             files: await Promise.all(
               images.map(async (attachment) => ({
                 uri: await blobDataUrl(attachment.blob, attachment.mime),

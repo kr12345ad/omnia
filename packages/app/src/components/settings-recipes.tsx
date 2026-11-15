@@ -4,9 +4,10 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@op
 import { DividerV2 } from "@opencode-ai/ui/v2/divider-v2"
 import { TextareaV2 } from "@opencode-ai/ui/v2/textarea-v2"
 import { TextInputV2 } from "@opencode-ai/ui/v2/text-input-v2"
-import { Icon as IconV2 } from "@opencode-ai/ui/v2/icon"
+import { Icon } from "@opencode-ai/ui/v2/icon"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { useLanguage } from "@/context/language"
+import { useLayout } from "@/context/layout"
 import { useLocalOptional } from "@/context/local"
 import { useModels } from "@/context/models"
 import { usePermission } from "@/context/permission"
@@ -32,6 +33,10 @@ import {
 } from "./recipes"
 import { isLocalProvider, useOpsSettings } from "./ops-settings"
 import { MAX_SESSION_RECIPES, useSessionRecipes } from "./session-recipes"
+import { buildRecipePack } from "./recipe-marketplace"
+import { copyPackJSON, downloadPackJSON, packFilename } from "./marketplace-share"
+import { byteLength, PACK_MAX_BYTES, PACK_MAX_ITEMS } from "./marketplace-pack"
+import { CommunityRecipePacks, TeamRecipeLibrary } from "./marketplace-recipe-packs"
 
 const layoutLabels = {
   showFileTree: "ops.recipes.layout.fileTree",
@@ -110,6 +115,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
   const tabs = useTabs()
   const ops = useOpsSettings()
   const sessionRecipes = useSessionRecipes()
+  const layout = useLayout()
 
   const [editing, setEditing] = createSignal<string | undefined>(undefined)
   const [name, setName] = createSignal("")
@@ -123,6 +129,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
 
   const session = createMemo(() => (props.sessionID ? serverSync().session.get(props.sessionID) : undefined))
   const directory = createMemo(() => session()?.directory)
+  const projectDirectory = createMemo(() => directory() ?? layout.projects.list()[0]?.worktree)
   const mode = createMemo<"work" | "chat">(() => {
     const id = props.sessionID
     if (!id) return "work"
@@ -178,6 +185,74 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
     recipes.remove(id)
     setArmed(undefined)
     setStatus(language.t("ops.recipes.deleted"))
+  }
+
+  const packMeta = (scope: "one" | "library", recipe?: Recipe) => ({
+    id: `user.${Date.now().toString(36)}`,
+    name: scope === "one" && recipe ? recipe.name : language.t("ops.marketplace.export.recipesName"),
+    description:
+      scope === "one"
+        ? language.t("ops.marketplace.export.singleRecipeDescription")
+        : language.t("ops.marketplace.export.recipesDescription"),
+    author: language.t("ops.marketplace.export.author"),
+  })
+
+  const exportPack = (scope: "one" | "library", recipe?: Recipe) => {
+    const list = scope === "one" && recipe ? [recipe] : recipes.list()
+    if (list.length === 0) {
+      setStatus(language.t("ops.marketplace.export.empty"))
+      return
+    }
+    const pack = buildRecipePack(list, packMeta(scope, recipe))
+    const limited = list.length > PACK_MAX_ITEMS
+    const value = JSON.stringify(pack, null, 2)
+    if (byteLength(value) > PACK_MAX_BYTES) {
+      setStatus(language.t("ops.marketplace.export.tooLarge"))
+      return
+    }
+    downloadPackJSON(packFilename(pack.name, "recipe", scope === "library"), value)
+    setStatus(
+      language.t(limited ? "ops.marketplace.export.downloadedLimited" : "ops.marketplace.export.downloaded", {
+        name: pack.name,
+        limit: String(PACK_MAX_ITEMS),
+      }),
+    )
+  }
+
+  const sharePack = async (scope: "one" | "library", recipe?: Recipe) => {
+    const list = scope === "one" && recipe ? [recipe] : recipes.list()
+    if (list.length === 0) {
+      setStatus(language.t("ops.marketplace.export.empty"))
+      return
+    }
+    const pack = buildRecipePack(list, packMeta(scope, recipe))
+    const limited = list.length > PACK_MAX_ITEMS
+    const value = JSON.stringify(pack)
+    if (byteLength(value) > PACK_MAX_BYTES) {
+      setStatus(language.t("ops.marketplace.export.tooLarge"))
+      return
+    }
+    const copied = await copyPackJSON(value)
+    setStatus(
+      language.t(
+        copied
+          ? limited
+            ? "ops.marketplace.export.copiedLimited"
+            : "ops.marketplace.export.copied"
+          : "ops.marketplace.export.copyFailed",
+        { name: pack.name, limit: String(PACK_MAX_ITEMS) },
+      ),
+    )
+  }
+
+  const installRecipes = (items: Recipe[]) => {
+    const added = recipes.addMany(items)
+    setStatus(
+      added.length > 0
+        ? language.t("ops.marketplace.pack.addedToLibrary", { count: String(added.length) })
+        : language.t("ops.marketplace.pack.noNewItems"),
+    )
+    return added.length
   }
 
   const launch = async (recipe: Recipe) => {
@@ -323,21 +398,43 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
 
   return (
     <div class="settings-v2-section pt-10">
-      <div class="flex flex-col gap-1">
-        <h3 class="settings-v2-section-title flex items-center gap-1.5">
-          <IconV2 name="fork-knife" size="small" />
-          {language.t("ops.recipes.title")}
-        </h3>
-        <p class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("ops.recipes.description")}</p>
-        <p class="text-[11px] font-[440] text-v2-text-text-faint">{language.t("ops.recipes.autoOnly")}</p>
-        <Show when={props.sessionID && bound().length > 0}>
-          <p class="text-[11px] font-[440] text-v2-text-text-muted">
-            {language.t("ops.recipes.active", {
-              count: String(bound().length),
-              max: String(MAX_SESSION_RECIPES),
-            })}
-          </p>
-        </Show>
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="flex min-w-0 flex-col gap-1">
+          <h3 class="settings-v2-section-title flex items-center gap-2">
+            <Icon name="fork-knife" size="small" class="text-v2-icon-icon-muted" />
+            {language.t("ops.recipes.title")}
+          </h3>
+          <p class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("ops.recipes.description")}</p>
+          <p class="text-[11px] font-[440] text-v2-text-text-faint">{language.t("ops.recipes.autoOnly")}</p>
+          <Show when={props.sessionID && bound().length > 0}>
+            <p class="text-[11px] font-[440] text-v2-text-text-muted">
+              {language.t("ops.recipes.active", {
+                count: String(bound().length),
+                max: String(MAX_SESSION_RECIPES),
+              })}
+            </p>
+          </Show>
+        </div>
+        <div class="flex shrink-0 items-center gap-1">
+          <ButtonV2
+            size="small"
+            variant="ghost-muted"
+            icon="outline-square-arrow"
+            disabled={recipes.list().length === 0}
+            onClick={() => exportPack("library")}
+          >
+            {language.t("ops.marketplace.export.exportLibrary")}
+          </ButtonV2>
+          <ButtonV2
+            size="small"
+            variant="ghost-muted"
+            icon="outline-share"
+            disabled={recipes.list().length === 0}
+            onClick={() => void sharePack("library")}
+          >
+            {language.t("ops.marketplace.export.shareLibrary")}
+          </ButtonV2>
+        </div>
       </div>
 
       <div class="flex flex-col gap-2 pt-3">
@@ -355,7 +452,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                 <div class="flex items-start gap-3">
                   <div
                     aria-hidden="true"
-                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-v2-background-bg-layer-02 text-[11px] font-[600] uppercase tracking-[0.04em] text-v2-text-text-muted"
+                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-v2-background-bg-layer-02 text-[11px] font-[600] text-v2-text-text-muted"
                   >
                     {monogram(recipe)}
                   </div>
@@ -366,7 +463,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                           <span class="min-w-0 truncate text-[14px] font-[600] text-v2-text-text-base">{recipe.name}</span>
                           <Show when={isBound(recipe.id)}>
-                            <span class="shrink-0 rounded-full bg-v2-background-bg-accent px-1.5 py-0.5 text-[9px] font-[600] uppercase tracking-[0.04em] text-v2-text-text-contrast">
+                            <span class="shrink-0 rounded-full bg-v2-background-bg-layer-02 px-1.5 py-0.5 text-[10px] font-[500] text-v2-text-text-muted">
                               {language.t("ops.recipes.inSession")}
                             </span>
                           </Show>
@@ -397,7 +494,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                       </span>
                       <Show when={recipe.attachment?.refinedAt}>
                         <span
-                          class="shrink-0 rounded-full bg-v2-background-bg-layer-02 px-1.5 py-0.5 text-[9px] font-[600] uppercase tracking-[0.04em] text-v2-text-text-faint"
+                          class="shrink-0 rounded-full bg-v2-background-bg-layer-02 px-1.5 py-0.5 text-[10px] font-[500] text-v2-text-text-faint"
                           title={language.t("ops.recipes.attachment.aiTunedHint", {
                             model: recipe.attachment?.refinedBy ?? "",
                           })}
@@ -406,7 +503,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                         </span>
                       </Show>
                       <Show when={recipe.frozen}>
-                        <span class="shrink-0 rounded-full bg-v2-background-bg-layer-02 px-1.5 py-0.5 text-[9px] font-[600] uppercase tracking-[0.04em] text-v2-text-text-faint">
+                        <span class="shrink-0 rounded-full bg-v2-background-bg-layer-02 px-1.5 py-0.5 text-[10px] font-[500] text-v2-text-text-faint">
                           {language.t("ops.recipes.evolve.frozen")}
                         </span>
                       </Show>
@@ -465,6 +562,12 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                         {language.t("ops.recipes.saveName")}
                       </ButtonV2>
                     </Show>
+                    <ButtonV2 size="small" variant="ghost-muted" onClick={() => exportPack("one", recipe)}>
+                      {language.t("ops.marketplace.export.export")}
+                    </ButtonV2>
+                    <ButtonV2 size="small" variant="ghost-muted" onClick={() => void sharePack("one", recipe)}>
+                      {language.t("ops.marketplace.export.share")}
+                    </ButtonV2>
                     <ButtonV2 size="small" variant="ghost-muted" onClick={() => remove(recipe.id)}>
                       {armed() === recipe.id ? language.t("ops.recipes.confirmDelete") : language.t("ops.recipes.delete")}
                     </ButtonV2>
@@ -495,7 +598,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                     </Show>
                     <Show when={traits().length > 0}>
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-[10px] font-[600] uppercase tracking-[0.06em] text-v2-text-text-faint">
+                        <span class="text-[11px] font-[500] text-v2-text-text-faint">
                           {language.t("ops.recipes.traits")}
                         </span>
                         <For each={traits()}>
@@ -509,7 +612,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                     </Show>
                     <Show when={habits().length > 0}>
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-[10px] font-[600] uppercase tracking-[0.06em] text-v2-text-text-faint">
+                        <span class="text-[11px] font-[500] text-v2-text-text-faint">
                           {language.t("ops.recipes.habits")}
                         </span>
                         <For each={habits()}>
@@ -523,7 +626,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                     </Show>
                     <Show when={recipe.conventions?.length}>
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-[10px] font-[600] uppercase tracking-[0.06em] text-v2-text-text-faint">
+                        <span class="text-[11px] font-[500] text-v2-text-text-faint">
                           {language.t("ops.recipes.conventions")}
                         </span>
                         <For each={recipe.conventions}>
@@ -553,7 +656,7 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
                 >
                   <div data-slot="recipe-note" class="flex flex-col gap-2 border-t border-v2-border-border-muted pt-3">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-[10px] font-[600] uppercase tracking-[0.06em] text-v2-text-text-faint">
+                      <span class="text-[11px] font-[500] text-v2-text-text-faint">
                         {language.t("ops.recipes.note.title")}
                       </span>
                       <Show when={note()?.id !== recipe.id}>
@@ -636,8 +739,28 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
             )
           }}
         </For>
-        <Show when={status()}>{(line) => <div class="text-[11px] font-[440] text-v2-text-text-muted">{line()}</div>}</Show>
+        <Show when={status()}>
+          {(line) => (
+            <div role="status" class="text-[11px] font-[440] text-v2-text-text-muted">
+              {line()}
+            </div>
+          )}
+        </Show>
       </div>
+
+      <CommunityRecipePacks
+        existing={recipes.list()}
+        directory={projectDirectory()}
+        currentScopes={props.sessionID ? observedScopes() : undefined}
+        onInstall={installRecipes}
+      />
+
+      <TeamRecipeLibrary
+        existing={recipes.list()}
+        directory={projectDirectory()}
+        currentScopes={props.sessionID ? observedScopes() : undefined}
+        onInstall={installRecipes}
+      />
     </div>
   )
 }
@@ -672,7 +795,7 @@ const RecipePersonality = (props: { recipe: Recipe }) => {
         </Show>
         <Show when={traits().length > 0}>
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[10px] font-[600] uppercase tracking-[0.06em] text-v2-text-text-faint">
+            <span class="text-[11px] font-[500] text-v2-text-text-faint">
               {language.t("ops.recipes.traits")}
             </span>
             <For each={traits()}>
@@ -686,7 +809,7 @@ const RecipePersonality = (props: { recipe: Recipe }) => {
         </Show>
         <Show when={habits().length > 0}>
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[10px] font-[600] uppercase tracking-[0.06em] text-v2-text-text-faint">
+            <span class="text-[11px] font-[500] text-v2-text-text-faint">
               {language.t("ops.recipes.habits")}
             </span>
             <For each={habits()}>
@@ -700,7 +823,7 @@ const RecipePersonality = (props: { recipe: Recipe }) => {
         </Show>
         <Show when={conventions().length > 0}>
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[10px] font-[600] uppercase tracking-[0.06em] text-v2-text-text-faint">
+            <span class="text-[11px] font-[500] text-v2-text-text-faint">
               {language.t("ops.recipes.conventions")}
             </span>
             <For each={conventions()}>
@@ -715,7 +838,7 @@ const RecipePersonality = (props: { recipe: Recipe }) => {
         <Show when={props.recipe.notes}>
           {(notes) => (
             <div class="flex flex-col gap-1 border-t border-v2-border-border-muted pt-3">
-              <span class="text-[10px] font-[600] uppercase tracking-[0.06em] text-v2-text-text-faint">
+              <span class="text-[11px] font-[500] text-v2-text-text-faint">
                 {language.t("ops.recipes.note.title")}
               </span>
               <p class="whitespace-pre-wrap text-[12px] font-[440] leading-[1.55] text-v2-text-text-muted">

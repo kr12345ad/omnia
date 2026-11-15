@@ -54,6 +54,12 @@ export type PromptInputV2Props = {
   attachHidden?: boolean
   /** A fleet without the shell tool offers no shell mode at all. */
   shellHidden?: boolean
+  /** Host-provided voice control, drawn beside send when the host supports it. */
+  voiceControl?: JSX.Element
+  /** Recording or transcription status, shown inside the composer. */
+  voiceStatus?: string
+  /** Marks the status as live recording, which is the only accent state. */
+  voiceStatusActive?: boolean
   /**
    * Entitlement answers for the capabilities this composer can surface.
    * Omitted means this composer has no billing context and draws no notice.
@@ -236,6 +242,25 @@ export function PromptInputV2(props: PromptInputV2Props) {
           </Show>
         </div>
 
+        <Show when={props.voiceStatus?.trim()}>
+          <div
+            data-component="prompt-input-v2-voice"
+            role="status"
+            aria-live="polite"
+            class="flex items-center gap-2 px-4 pb-2 text-[13px] font-[440] leading-5"
+          >
+            <span
+              class="size-1 shrink-0 rounded-full"
+              classList={{
+                "bg-v2-icon-icon-accent": props.voiceStatusActive,
+                "bg-v2-icon-icon-muted": !props.voiceStatusActive,
+              }}
+              aria-hidden="true"
+            />
+            <span class="min-w-0 flex-1 break-words text-v2-text-text-muted">{props.voiceStatus}</span>
+          </div>
+        </Show>
+
         <div class="flex h-11 items-center px-2">
           <div
             class="flex min-w-0 flex-1 items-center gap-1"
@@ -302,15 +327,18 @@ export function PromptInputV2(props: PromptInputV2Props) {
             </Show>
             {props.footerControls}
           </div>
-          <PromptInputV2SubmitButton
-            mode={state.mode}
-            stopping={view.submit.stopping()}
-            disabled={!props.controller.canSubmit()}
-            sendLabel={i18n.t("ui.promptInput.send")}
-            stopLabel={i18n.t("ui.promptInput.stop")}
-            onSubmit={props.controller.submit}
-            onStop={props.controller.stop}
-          />
+          <div class="flex shrink-0 items-center gap-1">
+            <Show when={props.voiceControl}>{props.voiceControl}</Show>
+            <PromptInputV2SubmitButton
+              mode={state.mode}
+              stopping={view.submit.stopping()}
+              disabled={!props.controller.canSubmit()}
+              sendLabel={i18n.t("ui.promptInput.send")}
+              stopLabel={i18n.t("ui.promptInput.stop")}
+              onSubmit={props.controller.submit}
+              onStop={props.controller.stop}
+            />
+          </div>
         </div>
       </form>
     </div>
