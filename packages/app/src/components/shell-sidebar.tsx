@@ -267,7 +267,7 @@ export function ShellSidebar() {
       data-component="shell-sidebar"
       data-collapsed={collapsed() ? "" : undefined}
       aria-label={language.t("sidebar.nav.projectsAndSessions")}
-      style={{ "--shell-sidebar-width": `${layout.sidebar.width()}px` }}
+      style={{ "--shell-sidebar-width": `${layout.sidebar.shellWidth()}px` }}
     >
       {/* The reveal control lives in the titlebar's left corner, so it stays in
           one place whether the column is open or a rail — except on macOS, where

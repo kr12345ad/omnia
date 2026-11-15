@@ -77,15 +77,15 @@ export default function NewLayout(props: ParentProps) {
         <Show when={!layout.sidebar.collapsed()}>
           <div
             class="absolute inset-y-0 z-30 w-0 overflow-visible"
-            style={{ "inset-inline-start": `${layout.sidebar.width()}px` }}
+            style={{ "inset-inline-start": `${layout.sidebar.shellWidth()}px` }}
             onPointerDown={startSidebarResize}
           >
             <ResizeHandle
               direction="horizontal"
-              size={layout.sidebar.width()}
+              size={layout.sidebar.shellWidth()}
               min={SIDEBAR_MIN_WIDTH}
               max={sidebarMax()}
-              onResize={(width) => layout.sidebar.resize(width)}
+              onResize={(width) => layout.sidebar.resizeShell(width)}
             />
           </div>
         </Show>

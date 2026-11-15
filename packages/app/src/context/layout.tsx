@@ -28,6 +28,9 @@ export type { ProjectAvatarVariant }
 
 const AVATAR_COLOR_KEYS = ["pink", "mint", "orange", "purple", "cyan", "lime"] as const
 const DEFAULT_SIDEBAR_WIDTH = 344
+// The v2 shell was designed at 272px; the legacy column keeps its own 344px
+// preference so switching layouts never drags the other one wider.
+const DEFAULT_SIDEBAR_SHELL_WIDTH = 272
 const DEFAULT_FILE_TREE_WIDTH = 200
 const DEFAULT_SESSION_WIDTH = 600
 const DEFAULT_TERMINAL_HEIGHT = 280
@@ -276,6 +279,7 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           // legacy layout has no collapsed state, so the two never share a toggle.
           collapsed: false,
           width: DEFAULT_SIDEBAR_WIDTH,
+          shellWidth: DEFAULT_SIDEBAR_SHELL_WIDTH,
           workspaces: {} as Record<string, boolean>,
           workspacesDefault: false,
         },
@@ -676,6 +680,12 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         width: createMemo(() => store.sidebar.width),
         resize(width: number) {
           setStore("sidebar", "width", width)
+        },
+        // The v2 shell owns a separate width so the legacy column's persisted
+        // 344px does not make the new layout open too wide.
+        shellWidth: createMemo(() => store.sidebar.shellWidth ?? DEFAULT_SIDEBAR_SHELL_WIDTH),
+        resizeShell(width: number) {
+          setStore("sidebar", "shellWidth", width)
         },
         workspaces(directory: string) {
           return () => store.sidebar.workspaces[directory] ?? store.sidebar.workspacesDefault ?? false
