@@ -156,10 +156,12 @@ export function PromptInputV2(props: PromptInputV2Props) {
       <form
         data-component="prompt-input-v2"
         data-dock-border-underlay={props.borderUnderlay ? "v2" : undefined}
-        class="group/prompt-input relative w-full overflow-clip rounded-xl bg-v2-background-bg-base transition-[min-height] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        class="group/prompt-input relative mx-auto w-full overflow-clip rounded-xl bg-v2-background-bg-base transition-[max-width,min-height] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
         classList={{
-          "min-h-[96px]": !voiceVisible(),
-          "min-h-[56px]": voiceVisible(),
+          "max-w-[1200px]": !props.voiceActive,
+          "max-w-[240px]": props.voiceActive,
+          "min-h-[96px]": !props.voiceActive,
+          "min-h-[56px]": props.voiceActive,
           "shadow-[var(--v2-elevation-raised)]": !props.borderUnderlay,
           "border border-v2-icon-icon-info border-dashed": state.drag === "active",
         }}
