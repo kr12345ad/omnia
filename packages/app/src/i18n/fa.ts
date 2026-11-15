@@ -1175,4 +1175,6 @@ export const dict = {
   "workspace.reset.archived.many": "جلسات {{count}} بایگانی خواهد شد.",
   "workspace.reset.note": "این کار فضای کاری را برای مطابقت با شاخه پیش فرض بازنشانی می کند.",
   "dialog.usageExceeded.dontShowAgain": "دیگر نشان نده",
+  "desktop.tray.show": "باز کردن Omnia ...",
+  "desktop.tray.quit": "ترک کنید",
 }

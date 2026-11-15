@@ -36,6 +36,7 @@ export const dict: Record<string, string> = {
   "ui.sessionReview.selection.lines": "řádky {{start}}-{{end}}",
   "ui.fileMedia.kind.image": "obrázek",
   "ui.fileMedia.kind.audio": "audio",
+  "ui.fileMedia.kind.pdf": "PDF",
   "ui.fileMedia.state.removed": "Byl odstraněn soubor {{kind}}.",
   "ui.fileMedia.state.loading": "Načítání {{kind}}...",
   "ui.fileMedia.state.error": "Nelze načíst {{kind}}.",

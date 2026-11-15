@@ -103,7 +103,10 @@ export const fileHandlers = HttpApiBuilder.group(InstanceHttpApi, "file", (handl
       ).pipe(
         Effect.flatMap((item) =>
           Effect.gen(function* () {
-            const text = item.content.includes(0)
+            // A PDF can be entirely ASCII (generated documents often are), so
+            // the NUL-byte heuristic is not enough: decoding it as text would
+            // hand the viewer a string with no PDF mime and no base64 payload.
+            const text = item.mime === "application/pdf" || item.content.includes(0)
               ? Option.none<string>()
               : yield* Effect.sync(() => new TextDecoder("utf-8", { fatal: true }).decode(item.content)).pipe(
                   Effect.option,

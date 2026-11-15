@@ -1273,4 +1273,6 @@ export const dict = {
 
   "titlebar.update": "Mettre à jour",
   "titlebar.updateVersion": "Mettre à jour {{version}}",
+  "desktop.tray.show": "Ouvrir Omnia...",
+  "desktop.tray.quit": "Quitter",
 }

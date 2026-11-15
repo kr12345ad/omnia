@@ -1189,4 +1189,6 @@ export const dict = {
   "desktop.billing.notConfigured": "이 서버에서는 결제가 구성되어 있지 않습니다.",
   "desktop.billing.signedOut": "요금제를 확인하고 업그레이드하려면 Omnia에 로그인하세요.",
   "desktop.billing.unreachable": "Omnia가 서버에 연결하지 못해 요금제를 확인할 수 없습니다.",
+  "desktop.tray.show": "Omnia 열기...",
+  "desktop.tray.quit": "종료",
 }

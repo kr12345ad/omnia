@@ -1190,4 +1190,6 @@ export const dict = {
   "workspace.reset.archived.many": "{{count}} сесии ще бъдат архивирани.",
   "workspace.reset.note": "Това ще нулира работното пространство, за да съответства на клона по подразбиране.",
   "dialog.usageExceeded.dontShowAgain": "Не показвай отново",
+  "desktop.tray.show": "Отворете Omnia...",
+  "desktop.tray.quit": "Откажете се",
 }

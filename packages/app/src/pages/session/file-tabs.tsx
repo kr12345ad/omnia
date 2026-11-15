@@ -479,7 +479,7 @@ function SessionFileViewV1(props: { tab: string }) {
           path: path(),
           current: state()?.content,
           onLoad: scrollSync.queueRestore,
-          onError: (args: { kind: "image" | "audio" | "svg" }) => {
+          onError: (args: { kind: "image" | "audio" | "svg" | "pdf" }) => {
             if (args.kind !== "svg") return
             showToast({
               variant: "error",
@@ -770,7 +770,7 @@ function SessionFileViewV2(props: { tab: string }) {
           path: path(),
           current: state()?.content,
           onLoad: scrollSync.queueRestore,
-          onError: (args: { kind: "image" | "audio" | "svg" }) => {
+          onError: (args: { kind: "image" | "audio" | "svg" | "pdf" }) => {
             if (args.kind !== "svg") return
             showToast({
               variant: "error",

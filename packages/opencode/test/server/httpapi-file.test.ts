@@ -52,6 +52,18 @@ describe("file HttpApi", () => {
     expect(await status.json()).toEqual([])
   })
 
+  test("returns PDFs as base64 even when their bytes decode as UTF-8", async () => {
+    await using tmp = await tmpdir({ git: true })
+    const pdf = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
+    await Bun.write(path.join(tmp.path, "sample.pdf"), pdf)
+
+    const content = await request(FilePaths.content, tmp.path, { path: "sample.pdf" })
+    const body = await content.json()
+
+    expect(body).toMatchObject({ type: "binary", encoding: "base64", mimeType: "application/pdf" })
+    expect(Buffer.from(body.content, "base64").toString()).toBe(pdf)
+  })
+
   test("serves search endpoints", async () => {
     await using tmp = await tmpdir({ git: true })
     await Bun.write(path.join(tmp.path, "hello.txt"), "needle")

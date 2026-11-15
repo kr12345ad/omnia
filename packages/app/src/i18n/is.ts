@@ -100,6 +100,8 @@ const desktop = [
   "Billing is not configured on this server.", // TODO(i18n): needs a native review
   "Skráðu þig inn á Omnia til að sjá áskrift þína og uppfæra.",
   "Omnia náði ekki í netþjóninn til að athuga áskrift þína.",
+  "Opna Omnia...",
+  "Hætta",
 ]
 
 import { dict as en } from "./en"

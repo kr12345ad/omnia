@@ -1238,4 +1238,6 @@ export const dict = {
 
   "titlebar.update": "アップデート",
   "titlebar.updateVersion": "アップデート {{version}}",
+  "desktop.tray.show": "Omnia を開く...",
+  "desktop.tray.quit": "終了",
 }

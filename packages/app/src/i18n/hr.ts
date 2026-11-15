@@ -100,6 +100,8 @@ const desktop = [
   "Naplata nije konfigurirana na ovom poslužitelju.",
   "Prijavite se u Omnia kako biste vidjeli svoj plan i mogli se nadograditi.",
   "Omnia nije mogla doći do poslužitelja da provjeri vaš plan.",
+  "Otvori Omnia...",
+  "Izađi",
 ]
 
 import { dict as en } from "./en"

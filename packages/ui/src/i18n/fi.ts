@@ -36,6 +36,7 @@ export const dict: Record<string, string> = {
   "ui.sessionReview.selection.lines": "rivit {{start}}-{{end}}",
   "ui.fileMedia.kind.image": "Kuva",
   "ui.fileMedia.kind.audio": "Ääni",
+  "ui.fileMedia.kind.pdf": "PDF",
   "ui.fileMedia.state.removed": "{{kind}}: tiedosto poistettu.",
   "ui.fileMedia.state.loading": "{{kind}}: ladataan...",
   "ui.fileMedia.state.error": "{{kind}}: lataaminen epäonnistui.",

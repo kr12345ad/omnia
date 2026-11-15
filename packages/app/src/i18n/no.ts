@@ -1287,4 +1287,6 @@ export const dict = {
   "settings.general.row.pinchZoom.description": "Tillat knipebevegelser på styreflaten og Ctrl-rulling for å zoome",
   "settings.updates.action.downloading": "Laster ned...",
   "settings.updates.action.installing": "Installerer...",
+  "desktop.tray.show": "Åpne Omnia...",
+  "desktop.tray.quit": "Avslutt",
 } satisfies Partial<Record<Keys, string>>

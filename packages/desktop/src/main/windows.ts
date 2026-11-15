@@ -97,7 +97,7 @@ function iconsDir() {
   return app.isPackaged ? join(process.resourcesPath, "icons") : join(root, "../../resources/icons")
 }
 
-function iconPath() {
+export function appIconPath() {
   const ext = process.platform === "win32" ? "ico" : "png"
   return join(iconsDir(), `icon.${ext}`)
 }
@@ -227,7 +227,7 @@ export function createMainWindow(id: string = randomUUID()) {
     show: false,
     autoHideMenuBar: true,
     title: "Omnia",
-    icon: brandIcon ?? iconPath(),
+    icon: brandIcon ?? appIconPath(),
     backgroundColor: backgroundColor ?? defaultBackgroundColor(),
     ...(process.platform === "darwin"
       ? {

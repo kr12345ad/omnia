@@ -1203,4 +1203,6 @@ export const dict = {
   "desktop.billing.notConfigured": "La fatturazione non è configurata su questo server.",
   "desktop.billing.signedOut": "Accedi a Omnia per vedere il tuo piano e effettuare l'upgrade.",
   "desktop.billing.unreachable": "Omnia non è riuscito a raggiungere il server per controllare il tuo piano.",
+  "desktop.tray.show": "Apri Omnia...",
+  "desktop.tray.quit": "Esci",
 }

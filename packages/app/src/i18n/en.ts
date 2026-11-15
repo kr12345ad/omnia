@@ -2,7 +2,6 @@ import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 import { OPS_ATTENTION } from "./ops-attention"
 import { OPS_SETTINGS } from "./ops-settings"
 import { OPS_RUNS } from "./ops-runs"
-import { OPS_POINT } from "./ops-point"
 import { OPS_CONTROL } from "./ops-control"
 
 export const dict = {
@@ -10,7 +9,6 @@ export const dict = {
   ...OPS_ATTENTION,
   ...OPS_SETTINGS,
   ...OPS_RUNS,
-  ...OPS_POINT,
   ...OPS_CONTROL,
   "command.category.suggested": "Suggested",
   "command.category.view": "View",

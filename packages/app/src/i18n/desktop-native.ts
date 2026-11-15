@@ -330,6 +330,9 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.billing.notConfigured": "Billing is not configured on this server.",
   "desktop.billing.signedOut": "Sign in to Omnia to see your plan and upgrade.",
   "desktop.billing.unreachable": "Omnia could not reach the server to check your plan.",
+
+  "desktop.tray.show": "Show Omnia",
+  "desktop.tray.quit": "Quit Omnia",
 } as const
 
 export type DesktopNativeKey = keyof typeof DESKTOP_NATIVE_ENGLISH

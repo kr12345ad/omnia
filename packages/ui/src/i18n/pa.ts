@@ -37,6 +37,7 @@ export const dict: Record<string, string> = {
   "ui.sessionReview.selection.lines": "لائناں {{start}}-{{end}}",
   "ui.fileMedia.kind.image": "تصویر",
   "ui.fileMedia.kind.audio": "آڈیو",
+  "ui.fileMedia.kind.pdf": "PDF",
   "ui.fileMedia.state.removed": "{{kind}} فائل ہٹا دتی گئی۔",
   "ui.fileMedia.state.loading": "لوڈ ہو رہیا اے {{kind}}...",
   "ui.fileMedia.state.error": "{{kind}} لوڈ کرن توں قاصر۔",

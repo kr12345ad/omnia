@@ -1,6 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron"
 import type { ElectronAPI, OmniaEvent, OmniaFailure, Superskill, WslServersEvent } from "./types"
-import { exposePointAndAsk } from "./point-and-ask"
 import type { BrowserPanelCommand } from "@opencode-ai/app/context/platform"
 import type { UpdaterState } from "@opencode-ai/app/updater"
 
@@ -397,4 +396,3 @@ function isBrowserPanelCommand(value: unknown): value is BrowserPanelCommand {
 }
 
 contextBridge.exposeInMainWorld("api", api)
-exposePointAndAsk()

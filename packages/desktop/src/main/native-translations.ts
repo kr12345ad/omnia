@@ -20,5 +20,8 @@ export function setNativeTranslations(next: DesktopNativeBundle) {
 }
 
 export function nativeT(key: DesktopNativeKey, params?: Record<string, string | number>) {
-  return formatDesktopNativeMessage(bundle.messages[key], params)
+  // A renderer bundle can predate a key (or carry a locale dictionary that
+  // missed one), so resolve against the shipped English copy instead of
+  // handing `undefined` to the template formatter.
+  return formatDesktopNativeMessage(bundle.messages[key] ?? DESKTOP_NATIVE_ENGLISH[key], params)
 }

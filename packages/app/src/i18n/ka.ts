@@ -1176,4 +1176,6 @@ export const dict = {
   "workspace.reset.archived.many": "{{count}} სესია დაარქივდება.",
   "workspace.reset.note": "ეს აღადგენს სამუშაო სივრცეს ნაგულისხმევი ფილიალის შესატყვისად.",
   "dialog.usageExceeded.dontShowAgain": "აღარ მაჩვენო",
+  "desktop.tray.show": "Omnia-ის გახსნა...",
+  "desktop.tray.quit": "გამოსვლა",
 }

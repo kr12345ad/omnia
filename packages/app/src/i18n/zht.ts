@@ -1242,4 +1242,6 @@ export const dict = {
   "error.childStore.persistedProjectIconCreateFailed": "建立持續性專案圖示失敗",
   "error.childStore.storeCreateFailed": "建立儲存區失敗",
   "terminal.connectionLost.abnormalClose": "WebSocket 異常關閉：{{code}}",
+  "desktop.tray.show": "開啟 Omnia...",
+  "desktop.tray.quit": "結束",
 } satisfies Partial<Record<Keys, string>>

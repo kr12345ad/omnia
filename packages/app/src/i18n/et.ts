@@ -1171,4 +1171,6 @@ export const dict = {
   "workspace.reset.archived.many": "{{count}} seanssi arhiivitakse.",
   "workspace.reset.note": "See lähtestab tööruumi, et see vastaks vaikeharule.",
   "dialog.usageExceeded.dontShowAgain": "Ära kuva enam",
+  "desktop.tray.show": "Ava Omnia...",
+  "desktop.tray.quit": "Lõpeta",
 }

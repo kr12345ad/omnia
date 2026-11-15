@@ -34,6 +34,8 @@ import {
 } from "./server"
 import { setupAutoUpdater, showUpdaterDialog } from "./updater"
 import { safeWebContentsURL } from "./window-state"
+import { shouldQuitOnWindowAllClosed } from "./lifecycle"
+import { createTray } from "./tray"
 import {
   getLastFocusedWindow,
   registerRendererProtocol,
@@ -70,7 +72,6 @@ import { migrate } from "./migrate"
 import { cleanupStoreFiles } from "./store-cleanup"
 import { startBackgroundCli } from "./background-cli"
 import { setNativeTranslations } from "./native-translations"
-import { createPointAndAskController, registerPointAndAskIpc } from "./point-and-ask"
 
 const APP_NAMES: Record<string, string> = {
   dev: "Omnia Dev",
@@ -446,6 +447,15 @@ const main = Effect.gen(function* () {
     checkForUpdates: () => void showUpdaterDialog(updater, true),
     relaunch,
   }
+  // The tray keeps the process (and therefore the sidecar's scheduled runs)
+  // alive after the last window closes. Without it, window-all-closed still
+  // quits so a failed tray can never leave an unreachable process behind.
+  const tray = createTray({
+    newSession: (win) => sendMenuCommand(win, "session.new"),
+    quit: () => app.quit(),
+  })
+  logger.log("tray created", { available: tray !== undefined })
+  app.once("will-quit", () => tray?.destroy())
   registerIpcHandlers({
     killSidecar: () => killSidecar(),
     relaunch,
@@ -475,16 +485,13 @@ const main = Effect.gen(function* () {
     exportDebugLogs: () => exportDebugLogs(),
     recordFatalRendererError: (error) => writeLog("renderer", "fatal renderer error", { ...error }, "error"),
     setNativeTranslations: (bundle) => {
-      if (setNativeTranslations(bundle)) createMenu(menuDeps)
+      if (!setNativeTranslations(bundle)) return
+      createMenu(menuDeps)
+      tray?.refresh()
     },
     legal,
     quit: () => app.quit(),
   })
-  const pointAndAsk = createPointAndAskController({
-    onError: (error) => logger.warn("point and ask failed", error),
-  })
-  registerPointAndAskIpc(pointAndAsk)
-  app.once("will-quit", () => pointAndAsk.dispose())
   registerWslIpcHandlers(wslServers)
   registerBrowserViewIpc()
   if (UPDATER_ENABLED) {
@@ -606,7 +613,7 @@ const main = Effect.gen(function* () {
   }).pipe(forwardInitializationFailure(serverReady), Effect.forkChild)
 
   app.on("window-all-closed", () => {
-    if (process.platform === "darwin") return
+    if (!shouldQuitOnWindowAllClosed({ platform: process.platform, trayAvailable: tray !== undefined })) return
     app.quit()
   })
   app.on("activate", () => {

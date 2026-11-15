@@ -13,10 +13,18 @@
   /* The same surface as the titlebar above it: the column and the header read as
      one shape, and the answer area separates them by tone rather than by a rule. */
   background: var(--v2-background-bg-deep);
-  /* Width is layout, not an animation: every intermediate width reflows the
-     chat beside it and remeasures every timeline row. Toggling between the rail
-     and the expanded column switches in one layout pass. */
+  /* The rail and the expanded column are the same element, so a toggle slides
+     between widths instead of swapping layouts. The chat beside it reflows
+     during the slide; the timeline classifies those width changes as layout,
+     so they preserve the anchor instead of being mistaken for a user scroll. */
+  transition: width 180ms cubic-bezier(0.215, 0.61, 0.355, 1);
+  /* The rows below read their layout from this element's width. */
   container-type: inline-size;
+}
+
+/* A drag follows the pointer frame by frame; only the collapse toggle eases. */
+[data-sidebar-resizing] [data-component="shell-sidebar"] {
+  transition: none;
 }
 
 [data-component="shell-sidebar"][data-collapsed] {

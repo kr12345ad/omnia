@@ -1269,4 +1269,6 @@ export const dict = {
   "settings.mcpMarketplace.category.communication": "Communication", // TODO(i18n): needs a native review
   "settings.mcpMarketplace.category.finance": "Finance", // TODO(i18n): needs a native review
   "settings.mcpMarketplace.category.data": "Data & analytics", // TODO(i18n): needs a native review
+  "desktop.tray.show": "Hap Omnia...",
+  "desktop.tray.quit": "Hiq dorë",
 }

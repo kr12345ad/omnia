@@ -37,6 +37,7 @@ export const dict: Record<string, string> = {
   "ui.sessionReview.selection.lines": "linije {{start}}-{{end}}",
   "ui.fileMedia.kind.image": "slika",
   "ui.fileMedia.kind.audio": "audio",
+  "ui.fileMedia.kind.pdf": "PDF",
   "ui.fileMedia.state.removed": "Uklonjena {{kind}} datoteka.",
   "ui.fileMedia.state.loading": "Učitavanje {{kind}}...",
   "ui.fileMedia.state.error": "Nije moguće učitati {{kind}}.",

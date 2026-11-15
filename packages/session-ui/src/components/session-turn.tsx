@@ -388,7 +388,7 @@ export function SessionTurn(
     <div data-component="session-turn" class={props.classes?.root}>
       <div
         ref={autoScroll.scrollRef}
-        onScroll={autoScroll.handleScroll}
+        onScroll={() => autoScroll.handleScroll("user")}
         data-slot="session-turn-content"
         class={props.classes?.content}
       >

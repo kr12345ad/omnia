@@ -100,6 +100,8 @@ const desktop = [
   "Sąskaitos nėra nustatytos šiame serveryje.",
   "Prisijunkite prie „Omnia“, kad pamatytumėte savo planą ir galėtumėte atnaujinti.",
   "„Omnia“ nepavyko pasiekti serverio, kad patikrintų jūsų planą.",
+  "Atverti Omnia...",
+  "Baigti darbą",
 ]
 
 import { dict as en } from "./en"

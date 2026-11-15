@@ -49,7 +49,6 @@ import { useLanguage } from "@/context/language"
 import { useLayout } from "@/context/layout"
 import { ModelsProvider } from "@/context/models"
 import { useNotification } from "@/context/notification"
-import { PointAndAskHost } from "@/components/point-and-ask-host"
 import { SessionRecipesAuto } from "@/components/session-recipes-auto"
 import { PromptProvider, usePrompt } from "@/context/prompt"
 import { usePlatform } from "@/context/platform"
@@ -2499,7 +2498,6 @@ export default function Page() {
           onDismissShell={() => entitlement.dismiss("remote_shell")}
         />
       </Show>
-      <PointAndAskHost />
       <SessionRecipesAuto />
     </SessionRouteFrame>
   )

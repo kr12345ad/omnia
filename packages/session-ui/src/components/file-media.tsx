@@ -20,7 +20,7 @@ export type FileMediaOptions = {
   deleted?: boolean
   readFile?: (path: string) => Promise<FileContent | undefined>
   onLoad?: () => void
-  onError?: (ctx: { kind: "image" | "audio" | "svg" }) => void
+  onError?: (ctx: { kind: "image" | "audio" | "svg" | "pdf" }) => void
 }
 
 function mediaValue(cfg: FileMediaOptions, mode: "image" | "audio") {
@@ -67,14 +67,15 @@ export function FileMedia(props: { media?: FileMediaOptions; fallback: () => JSX
   const direct = createMemo(() => {
     const media = cfg()
     const k = kind()
-    if (!media || (k !== "image" && k !== "audio")) return
+    if (!media || (k !== "image" && k !== "audio" && k !== "pdf")) return
+    if (k === "pdf") return dataUrlFromMediaValue(media.current, "pdf")
     return dataUrlFromMediaValue(mediaValue(media, k), k)
   })
 
   const request = createMemo(() => {
     const media = cfg()
     const k = kind()
-    if (!media || (k !== "image" && k !== "audio")) return
+    if (!media || (k !== "image" && k !== "audio" && k !== "pdf")) return
     if (media.current !== undefined) return
     if (deleted()) return
     if (direct()) return
@@ -180,18 +181,24 @@ export function FileMedia(props: { media?: FileMediaOptions; fallback: () => JSX
     ),
   )
 
-  const kindLabel = (value: "image" | "audio") =>
-    i18n.t(value === "image" ? "ui.fileMedia.kind.image" : "ui.fileMedia.kind.audio")
+  const kindLabel = (value: "image" | "audio" | "pdf") =>
+    i18n.t(
+      value === "image"
+        ? "ui.fileMedia.kind.image"
+        : value === "audio"
+          ? "ui.fileMedia.kind.audio"
+          : "ui.fileMedia.kind.pdf",
+    )
 
   return (
     <Switch>
-      <Match when={kind() === "image" || kind() === "audio"}>
+      <Match when={kind() === "image" || kind() === "audio" || kind() === "pdf"}>
         <Show
           when={src()}
           fallback={(() => {
             const media = cfg()
             const k = kind()
-            if (!media || (k !== "image" && k !== "audio")) return props.fallback()
+            if (!media || (k !== "image" && k !== "audio" && k !== "pdf")) return props.fallback()
             const label = kindLabel(k)
 
             if (deleted()) {
@@ -224,7 +231,7 @@ export function FileMedia(props: { media?: FileMediaOptions; fallback: () => JSX
         >
           {(value) => {
             const k = kind()
-            if (k !== "image" && k !== "audio") return props.fallback()
+            if (k !== "image" && k !== "audio" && k !== "pdf") return props.fallback()
             if (k === "image") {
               return (
                 <div class="flex justify-center bg-background-stronger px-6 py-4">
@@ -232,6 +239,20 @@ export function FileMedia(props: { media?: FileMediaOptions; fallback: () => JSX
                     src={value()}
                     alt={cfg()?.path}
                     class="max-h-[60vh] max-w-full rounded border border-border-weak-base bg-background-base object-contain"
+                    onLoad={onLoad}
+                  />
+                </div>
+              )
+            }
+
+            if (k === "pdf") {
+              return (
+                <div class="flex justify-center bg-background-stronger px-6 py-4">
+                  {/* Keep the data URL unsandboxed so Electron's built-in PDF viewer can render it. */}
+                  <iframe
+                    src={value()}
+                    title={cfg()?.path ?? i18n.t("ui.fileMedia.kind.pdf")}
+                    class="h-[72vh] w-full max-w-5xl rounded border border-border-weak-base bg-background-base"
                     onLoad={onLoad}
                   />
                 </div>

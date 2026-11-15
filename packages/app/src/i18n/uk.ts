@@ -1298,4 +1298,6 @@ export const dict = {
   "workspace.reset.archived.one": "1 сесію буде заархівовано.",
   "workspace.reset.archived.many": "{{count}} сесій буде заархівовано.",
   "workspace.reset.note": "Це скине робочу область, щоб вона відповідала гілці за замовчуванням.",
+  "desktop.tray.show": "Відкрити Omnia...",
+  "desktop.tray.quit": "Завершити роботу",
 }

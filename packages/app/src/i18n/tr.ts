@@ -1279,4 +1279,6 @@ export const dict = {
   "error.childStore.persistedProjectIconCreateFailed": "Kalıcı proje simgesi oluşturulamadı",
   "error.childStore.storeCreateFailed": "Depo oluşturulamadı",
   "terminal.connectionLost.abnormalClose": "WebSocket anormal şekilde kapandı: {{code}}",
+  "desktop.tray.show": "Omnia aç...",
+  "desktop.tray.quit": "Çık",
 } satisfies Partial<Record<Keys, string>>

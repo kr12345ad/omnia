@@ -73,9 +73,6 @@
   window focus/enumeration, virtual desktops, accessibility) and portal-based
   screenshot capture. Wayland input uses the RemoteDesktop portal, ydotool, or
   wtype, and never silently falls back to X11 injection.
-- Added **Point & Ask** (`Alt+Shift+P` or the palette): click any point on
-  screen, review the screenshot and accessible metadata, ask a question, and
-  insert the result into the prompt. Capture never clicks the app underneath.
 - Added failed-turn recovery: Retry, switch model and retry, copy details, and
   open logs. Retry preserves the draft and reverts to the failed prompt.
 - Added a system-wide session import scanner. It finds OpenCode SQLite

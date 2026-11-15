@@ -1337,4 +1337,6 @@ export const dict = {
   "error.childStore.persistedProjectIconCreateFailed": "Error al crear icono de proyecto persistente",
   "error.childStore.storeCreateFailed": "Error al crear almacén",
   "terminal.connectionLost.abnormalClose": "WebSocket cerrado anormalmente: {{code}}",
+  "desktop.tray.show": "Abrir Omnia...",
+  "desktop.tray.quit": "Salir",
 }

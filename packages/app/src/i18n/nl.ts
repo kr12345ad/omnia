@@ -1193,4 +1193,6 @@ export const dict = {
   "workspace.reset.archived.many": "{{count}} sessies worden gearchiveerd.",
   "workspace.reset.note":
     "Hierdoor wordt de werkruimte opnieuw ingesteld zodat deze overeenkomt met de standaardbranch.",
+  "desktop.tray.show": "Omnia openen...",
+  "desktop.tray.quit": "Stoppen",
 }

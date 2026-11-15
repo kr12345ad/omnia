@@ -1263,4 +1263,6 @@ export const dict: Record<string, string> = {
   "settings.mcpMarketplace.category.communication": "Communication", // TODO(i18n): needs a native review
   "settings.mcpMarketplace.category.finance": "Finance", // TODO(i18n): needs a native review
   "settings.mcpMarketplace.category.data": "Data & analytics", // TODO(i18n): needs a native review
+  "desktop.tray.show": "Omnia खोल्नुहोस्...",
+  "desktop.tray.quit": "छोड्नुहोस्",
 }

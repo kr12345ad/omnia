@@ -100,6 +100,8 @@ const desktop = [
   "A számlázás nincs beállítva ezen a kiszolgálón.",
   "Jelentkezzen be az Omnia alkalmazásba, hogy lássa a csomagját és frissíthessen.",
   "Az Omnia nem tudta elérni a kiszolgálót a csomag ellenőrzéséhez.",
+  "Omnia megnyitása...",
+  "Kilépés",
 ]
 
 import { dict as en } from "./en"

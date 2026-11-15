@@ -1187,4 +1187,6 @@ export const dict = {
   "workspace.reset.archived.many": "Tiks arhivētas {{count}} sesijas.",
   "workspace.reset.note": "Darbvieta tiks atiestatīta uz noklusējuma zara stāvokli.",
   "dialog.usageExceeded.dontShowAgain": "Vairs nerādīt",
+  "desktop.tray.show": "Atvērt Omnia...",
+  "desktop.tray.quit": "Iziet",
 }
