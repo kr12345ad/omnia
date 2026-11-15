@@ -65,8 +65,15 @@ export function createPromptVoiceInput(input: {
   let analyserSource: MediaStreamAudioSourceNode | undefined
   let analyserGain: GainNode | undefined
   let progressAudio: HTMLAudioElement | undefined
+  let submitTimer: ReturnType<typeof setTimeout> | undefined
   let session = 0
   let disposed = false
+
+  const clearSubmit = () => {
+    if (submitTimer === undefined) return
+    clearTimeout(submitTimer)
+    submitTimer = undefined
+  }
 
   const dispatch = (event: VoiceEvent) => {
     const next = transitionVoice(state, event)
@@ -136,6 +143,7 @@ export function createPromptVoiceInput(input: {
 
   const teardown = () => {
     session++
+    clearSubmit()
     stopSilenceMonitor(true)
     stopProgress()
     const active = recorder
@@ -214,6 +222,7 @@ export function createPromptVoiceInput(input: {
     }
     if (state.status === "transcribing") return
 
+    clearSubmit()
     const id = ++session
     dispatch({ type: "start" })
     try {
@@ -308,8 +317,16 @@ export function createPromptVoiceInput(input: {
       dispatch({ type: "result" })
       input.restoreFocus()
       // A sentence ended by the silence detector is meant to be sent, not left
-      // in the composer for another edit. Manual stop still lands as text.
-      if (auto) queueMicrotask(() => input.submit?.())
+      // in the composer for another edit. Wait for the voice surface to morph
+      // back before submitting, or the send would remount the composer and cut
+      // the animation off. Manual stop still lands as text.
+      if (auto) {
+        clearSubmit()
+        submitTimer = setTimeout(() => {
+          submitTimer = undefined
+          input.submit?.()
+        }, 220)
+      }
     } catch (error) {
       if (id !== session || disposed) return
       fail(transcriptionError(error))
@@ -357,6 +374,7 @@ export function createPromptVoiceInput(input: {
 
   onCleanup(() => {
     disposed = true
+    clearSubmit()
     teardown()
     void audioContext?.close().catch(() => {})
     audioContext = undefined

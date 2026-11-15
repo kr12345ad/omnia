@@ -89,10 +89,14 @@ export function PromptInputV2(props: PromptInputV2Props) {
   // so it can fade/scale back into the composer instead of vanishing.
   const [voiceVisible, setVoiceVisible] = createSignal(props.voiceActive === true)
   const [voiceLeaving, setVoiceLeaving] = createSignal(false)
+  const [voiceEntered, setVoiceEntered] = createSignal(false)
   createEffect(() => {
     if (props.voiceActive) {
       setVoiceVisible(true)
       setVoiceLeaving(false)
+      setVoiceEntered(false)
+      const frame = requestAnimationFrame(() => setVoiceEntered(true))
+      onCleanup(() => cancelAnimationFrame(frame))
       return
     }
     if (!voiceVisible()) return
@@ -378,7 +382,7 @@ export function PromptInputV2(props: PromptInputV2Props) {
           <div
             data-component="prompt-input-v2-voice-mode"
             class="absolute inset-0 z-10 flex h-full w-full items-center gap-3 rounded-xl bg-v2-background-bg-base px-3 transition-[opacity,transform] duration-180 ease-out motion-reduce:transition-none"
-            classList={{ "pointer-events-none scale-[0.98] opacity-0": voiceLeaving() }}
+            classList={{ "pointer-events-none scale-[0.98] opacity-0": voiceLeaving() || !voiceEntered() }}
           >
             <Show when={props.voiceControl}>{props.voiceControl}</Show>
             <div class="flex min-w-0 flex-1 justify-center">
