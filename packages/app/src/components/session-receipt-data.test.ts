@@ -172,6 +172,88 @@ describe("buildSessionReceipt", () => {
     expect(receipt.decisions.map((entry) => entry.reply)).toEqual(["always", "pending"])
   })
 
+  test("counts files changed by shell commands and dedupes them against edit tools", () => {
+    const messages: Message[] = [
+      user({
+        summary: {
+          diffs: [{ file: "src/a.ts", additions: 1, deletions: 0 }],
+        },
+      }),
+      assistant(),
+    ]
+    const parts: Record<string, Part[]> = {
+      msg_user: [text("prt_user", "msg_user", "Update the login flow")],
+      msg_assistant: [
+        tool({
+          id: "call_shell_edit",
+          tool: "bash",
+          state: {
+            status: "completed",
+            input: { command: "cat > src/c.ts" },
+            output: "",
+            title: "cat > src/c.ts",
+            metadata: { files: ["/repo/src/a.ts", "/repo/src/c.ts"] },
+            time: { start: 1_200, end: 1_300 },
+          },
+        }),
+        tool({
+          id: "call_shell_read",
+          tool: "bash",
+          state: {
+            status: "completed",
+            input: { command: "git status" },
+            output: "",
+            title: "git status",
+            metadata: {},
+            time: { start: 1_300, end: 1_400 },
+          },
+        }),
+        tool({
+          id: "call_edit",
+          tool: "edit",
+          state: {
+            status: "completed",
+            input: { filePath: "/repo/src/c.ts" },
+            output: "",
+            title: "src/c.ts",
+            metadata: { filediff: { file: "/repo/src/c.ts", additions: 1, deletions: 0 } },
+            time: { start: 1_400, end: 1_500 },
+          },
+        }),
+        tool({
+          id: "call_patch",
+          tool: "apply_patch",
+          state: {
+            status: "completed",
+            input: {},
+            output: "",
+            title: "patch",
+            metadata: { files: [{ filePath: "/repo/src/d.ts", type: "update" }] },
+            time: { start: 1_500, end: 1_600 },
+          },
+        }),
+        {
+          id: "prt_patch",
+          sessionID: "ses_1",
+          messageID: "msg_assistant",
+          type: "patch",
+          hash: "tree",
+          files: ["/repo/src/e.ts"],
+        },
+      ],
+    }
+
+    const receipt = buildSessionReceipt({
+      sessionID: "ses_1",
+      messageID: "msg_user",
+      messages,
+      parts,
+    })
+
+    expect(receipt.files).toEqual(["src/a.ts", "src/c.ts", "src/d.ts", "src/e.ts"])
+    expect(receipt.counts).toEqual({ shell: 2, edit: 3, browser: 0, computer: 0, other: 0 })
+  })
+
   test("reports unverified and failed honestly instead of trusting completion", () => {
     const messages: Message[] = [user(), assistant()]
     const unverified = buildSessionReceipt({

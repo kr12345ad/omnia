@@ -194,6 +194,19 @@ describe("tool.shell", () => {
     ),
   )
 
+  each("reports files written by shell commands", () =>
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      yield* runIn(
+        tmp,
+        Effect.gen(function* () {
+          const result = yield* run({ command: "echo hello > out.txt" })
+          expect(result.metadata.files).toContain(path.join(tmp, "out.txt"))
+        }),
+      )
+    }),
+  )
+
   it.live("falls back from terminal-only configured shell", () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped({ config: { shell: "fish" } })

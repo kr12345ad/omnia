@@ -64,6 +64,28 @@ const CMD_FILES = new Set([
 ])
 const FLAGS = new Set(["-destination", "-literalpath", "-path"])
 const SWITCHES = new Set(["-confirm", "-debug", "-force", "-nonewline", "-recurse", "-verbose", "-whatif"])
+// Shell commands that write or remove files. Metadata from these commands lets
+// receipts count shell-driven edits as file changes without watching the disk
+// or running git again after every command.
+const WRITE_ALL = new Set([
+  "rm",
+  "unlink",
+  "shred",
+  "truncate",
+  "touch",
+  "tee",
+  "chmod",
+  "chown",
+  "chgrp",
+  "setfacl",
+  "del",
+  "erase",
+  "remove-item",
+])
+const WRITE_FIRST = new Set(["set-content", "add-content", "clear-content", "out-file", "new-item"])
+const WRITE_LAST = new Set(["cp", "copy", "install", "ln", "rsync", "copy-item"])
+const WRITE_BOTH = new Set(["mv", "move", "ren", "rename", "move-item", "rename-item"])
+const OUTPUT_REDIRECTS = new Set(["&>", "&>>", ">", ">>", ">|"])
 
 // The child inherits only what a build tool legitimately needs. Everything else
 // in process.env — OPENCODE_SERVER_PASSWORD, OMNIA_SERVER_TOKEN, and every
@@ -536,6 +558,80 @@ export const ShellTool = Tool.define(
       return scan
     })
 
+    // Best-effort static scan of explicit write targets. It intentionally does
+    // not execute anything (or ask git) to discover side effects: it only reads
+    // the parsed command tree for output redirections and file-writing commands.
+    // Commands that mutate files indirectly (formatters, scripts, package
+    // managers) cannot be detected here.
+    const mutated = Effect.fn("ShellTool.mutated")(function* (root: Node, cwd: string, ps: boolean, shell: string) {
+      const files = new Set<string>()
+      const add = (file: string | undefined) => {
+        if (!file) return
+        const value = FSUtil.normalizePath(file).replaceAll("\\", "/")
+        if (value === "/dev/null" || value === "/dev/stdout" || value === "/dev/stderr" || value === "/dev/stdin")
+          return
+        files.add(value)
+      }
+
+      for (const redirect of root.descendantsOfType("file_redirect")) {
+        if (!redirect) continue
+        const operator = redirect.children.find((child) => !!child && !child.isNamed)?.text
+        if (!operator || !OUTPUT_REDIRECTS.has(operator)) continue
+        for (const destination of redirect.childrenForFieldName("destination")) {
+          if (!destination || destination.type === "number" || destination.type === "file_descriptor") continue
+          add(yield* argPath(destination.text, cwd, ps, shell))
+        }
+      }
+
+      const shellKind = ShellID.toKind(Shell.name(shell))
+      const cmdShell = ps || shellKind === "cmd"
+      for (const node of commands(root)) {
+        const tokens = parts(node)
+        const first = tokens[0]?.text
+        if (!first) continue
+        const name = path.basename(cmdShell ? first.toLowerCase() : first).replace(/\.(exe|cmd|bat)$/i, "")
+        const list = tokens.map((item) => item.text)
+
+        if (name === "dd") {
+          for (const token of list.slice(1)) {
+            if (!token.startsWith("of=")) continue
+            add(yield* argPath(token.slice(3), cwd, ps, shell))
+          }
+          continue
+        }
+
+        if (name === "sed") {
+          const inPlace = list.some(
+            (token) => token === "--in-place" || token.startsWith("--in-place=") || /^-[a-z]*i/i.test(token),
+          )
+          if (!inPlace || list.some((token) => token === "-e" || token === "--expression")) continue
+          // The first non-empty argument is the script; the rest are files.
+          const args = pathArgs(tokens, ps, shellKind === "cmd").filter((arg) => arg.replace(/^['"]|['"]$/g, "").trim())
+          for (const arg of args.slice(1)) add(yield* argPath(arg, cwd, ps, shell))
+          continue
+        }
+
+        const args = pathArgs(tokens, ps, shellKind === "cmd")
+        if (WRITE_ALL.has(name)) {
+          for (const arg of args) add(yield* argPath(arg, cwd, ps, shell))
+          continue
+        }
+        if (WRITE_FIRST.has(name)) {
+          add(yield* argPath(args[0] ?? "", cwd, ps, shell))
+          continue
+        }
+        if (WRITE_LAST.has(name)) {
+          add(yield* argPath(args.at(-1) ?? "", cwd, ps, shell))
+          continue
+        }
+        if (WRITE_BOTH.has(name)) {
+          for (const arg of args) add(yield* argPath(arg, cwd, ps, shell))
+        }
+      }
+
+      return [...files]
+    })
+
     const shellEnv = Effect.fn("ShellTool.shellEnv")(function* (ctx: Tool.Context, cwd: string) {
       const extra = yield* plugin.trigger(
         "shell.env",
@@ -562,6 +658,7 @@ export const ShellTool = Tool.define(
         cwd: string
         env: NodeJS.ProcessEnv
         timeout: number
+        files: readonly string[]
       },
       ctx: Tool.Context,
     ) {
@@ -719,6 +816,7 @@ export const ShellTool = Tool.define(
           exit: code,
           truncated: cut,
           ...(cut && file ? { outputPath: file } : {}),
+          ...(input.files.length ? { files: input.files } : {}),
         },
         output,
       }
@@ -747,7 +845,7 @@ export const ShellTool = Tool.define(
               }
               const timeout = params.timeout ?? defaultTimeoutMs
               const ps = Shell.ps(shell)
-              yield* Effect.scoped(
+              const files = yield* Effect.scoped(
                 Effect.gen(function* () {
                   const tree = yield* Effect.acquireRelease(parse(params.command, ps), (tree) =>
                     Effect.sync(() => tree.delete()),
@@ -755,6 +853,7 @@ export const ShellTool = Tool.define(
                   const scan = yield* collect(tree.rootNode, cwd, ps, shell, instanceCtx)
                   if (!containsPath(cwd, instanceCtx)) scan.dirs.add(cwd)
                   yield* ask(ctx, scan, params)
+                  return yield* mutated(tree.rootNode, cwd, ps, shell)
                 }),
               )
 
@@ -765,6 +864,7 @@ export const ShellTool = Tool.define(
                   cwd,
                   env: yield* shellEnv(ctx, cwd),
                   timeout,
+                  files,
                 },
                 ctx,
               )

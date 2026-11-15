@@ -206,6 +206,8 @@ export const OPS_SETTINGS = {
   "ops.recipes.use.modelNote": "The recipe's model and agent apply when you launch a new draft, not to this running session.",
   "ops.recipes.use.confirm": "Use in session",
   "ops.recipes.auto.name": "How I work in {{project}}",
+  "ops.recipes.auto.started": "Recipe creation started",
+  "ops.recipes.auto.startedDescription": "Omnia is learning your working style from this session.",
   "ops.recipes.auto.created":
     "This session got long, so Omnia saved a recipe from how you worked. Find it in Settings → Recipes.",
   "ops.settings.autoRecipes.title": "Learn recipes from long sessions",

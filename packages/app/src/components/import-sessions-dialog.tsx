@@ -6,6 +6,7 @@ import { useNavigate } from "@solidjs/router"
 import { useQueryClient } from "@tanstack/solid-query"
 import { base64Encode } from "@opencode-ai/core/util/encode"
 import { useLanguage } from "@/context/language"
+import { useLayout } from "@/context/layout"
 import { usePlatform } from "@/context/platform"
 import {
   allSessionKeys,
@@ -48,6 +49,7 @@ export function ImportSessionsDialog(props: { onImported?: (reports: ImportRepor
   const platform = usePlatform()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const layout = useLayout()
   const [scan, setScan] = createSignal<ImportScan | undefined>(undefined)
   const [loading, setLoading] = createSignal(true)
   const [running, setRunning] = createSignal(false)
@@ -137,6 +139,16 @@ export function ImportSessionsDialog(props: { onImported?: (reports: ImportRepor
     const changed = done.some((report) => report.importedSessions > 0 || report.importedMessages > 0)
     if (!changed && first === undefined) return
     if (changed) void queryClient.invalidateQueries()
+    // Opening the imported project is what keeps it in the sidebar across
+    // restarts: the open-project list is persisted, while merely navigating to
+    // a session does not register its project.
+    for (const directory of new Set(
+      done.flatMap((report) => report.sessions ?? []).flatMap((session) =>
+        session.directory.length > 0 ? [session.directory] : [],
+      ),
+    )) {
+      layout.projects.open(directory)
+    }
     if (first !== undefined && first.directory.length > 0) {
       navigate(`/${base64Encode(first.directory)}/session/${first.id}`)
     }

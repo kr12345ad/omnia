@@ -228,6 +228,13 @@ const getBase = (appId: string): Configuration => ({
     entitlements: "resources/entitlements.plist",
     entitlementsInherit: "resources/entitlements.plist",
     notarize: true,
+    // The AX helper lives in Resources (not a framework), so electron-builder
+    // would otherwise leave it unsigned inside an otherwise signed app. Only
+    // list it when the prebuild produced it; a mac host without swiftc falls
+    // back to compiling it at runtime.
+    binaries: existsSync(path.join(packageDir, "resources/mac/ax-helper"))
+      ? ["Resources/mac/ax-helper"]
+      : undefined,
     extendInfo: {
       NSAppleEventsUsageDescription:
         "Omnia uses Apple events to drive the accessibility fallbacks that control applications on your behalf.",

@@ -10,7 +10,6 @@ import { app, BrowserWindow } from "electron"
 
 import { Deferred, Effect, Fiber } from "effect"
 import contextMenu from "electron-context-menu"
-import { Browser } from "@opencode-ai/omnia"
 
 import type { ServerReadyData } from "../preload/types"
 import { checkAppExists, resolveAppPath } from "./apps"
@@ -218,6 +217,13 @@ const main = Effect.gen(function* () {
   initializeOldLayoutEligibility(app.getPath("userData"))
   logger = initLogging()
   initCrashReporter()
+  // Sourcing the login shell is a full shell startup and routinely takes a
+  // second. Only the sidecar needs the resulting environment, so start the
+  // probe now and join it after the window is already loading. Keep a handler
+  // attached while it runs: the failure is surfaced at the join below, not as
+  // an unhandled rejection if the probe rejects first.
+  const shellEnvPromise = preferAppEnv(app.getPath("userData"))
+  void shellEnvPromise.catch(() => undefined)
 
   const wslServers = createWslServersController(
     app.getVersion(),
@@ -313,8 +319,6 @@ const main = Effect.gen(function* () {
     return
   }
 
-  const shellEnv = yield* Effect.promise(() => preferAppEnv(app.getPath("userData")))
-
   app.on("second-instance", (_event: Event, argv: string[]) => {
     const urls = argv.filter((arg: string) => arg.startsWith("omnia://") || arg.startsWith("opencode://"))
     if (urls.length) {
@@ -367,22 +371,21 @@ const main = Effect.gen(function* () {
 
   yield* Effect.promise(() => app.whenReady())
 
-  // A missing embedded-browser bridge must not stop the app: browser actions
-  // then fail closed at the control plane. When it starts, every remote-agent
-  // registration serves them through the local webview runtime.
-  const browserBridge = yield* Effect.promise(async () => {
+  // The embedded-browser bridge is only needed once remote-agent browser work
+  // starts. Loading the full runtime before the first window made every launch
+  // pay for a capability most never use; until it is ready, browser actions
+  // fail closed at the control plane.
+  const startBrowserBridge = async () => {
     try {
-      return await startBrowserViewBridge()
+      const { Browser } = await import("@opencode-ai/omnia")
+      const browserBridge = await startBrowserViewBridge()
+      setRemoteBrowserHandler(createRemoteBrowserHandler(new Browser.BrowserRuntime({ embedded: browserBridge })))
+      app.once("will-quit", () =>
+        void destroyBrowserViewBridge().catch((error) => logger.error("failed to stop the embedded browser bridge", error)),
+      )
     } catch (error) {
       logger.warn("failed to start the embedded browser bridge", error)
-      return undefined
     }
-  })
-  if (browserBridge !== undefined) {
-    setRemoteBrowserHandler(createRemoteBrowserHandler(new Browser.BrowserRuntime({ embedded: browserBridge })))
-    app.once("will-quit", () =>
-      void destroyBrowserViewBridge().catch((error) => logger.error("failed to stop the embedded browser bridge", error)),
-    )
   }
 
   const agentWorking = createAgentWorking({ computerId: () => readRegisteredComputerId() })
@@ -490,13 +493,15 @@ const main = Effect.gen(function* () {
     updateTimer.unref()
     app.once("will-quit", () => clearInterval(updateTimer))
   }
-  yield* Effect.promise(() => startNetLog()).pipe(
-    Effect.catch((error) =>
-      Effect.sync(() => {
-        logger.warn("failed to start net log", error)
-      }),
-    ),
-  )
+  // Network logging captures every request the app makes. Start it only after
+  // the first window is on screen so launch traffic and the initial render do
+  // not pay for full capture.
+  const scheduleNetLog = () => {
+    const timer = setTimeout(() => {
+      void startNetLog().catch((error) => logger.warn("failed to start net log", error))
+    }, 2_000)
+    timer.unref()
+  }
 
   const loadingTask = legalStatus.banned
     ? undefined
@@ -600,8 +605,6 @@ const main = Effect.gen(function* () {
     logger.log("loading task finished")
   }).pipe(forwardInitializationFailure(serverReady), Effect.forkChild)
 
-  if (loadingTask !== undefined) yield* Fiber.await(loadingTask)
-
   app.on("window-all-closed", () => {
     if (process.platform === "darwin") return
     app.quit()
@@ -611,8 +614,20 @@ const main = Effect.gen(function* () {
     restoreMainWindows()
   })
 
+  // Create the window before joining the shell probe and the sidecar. The
+  // renderer paints the splash immediately and requests initialization when it
+  // is ready, so window creation no longer waits behind a shell startup and a
+  // server health check.
   const windows = restoreMainWindows()
   if (windows.length) createMenu(menuDeps)
+  logger.log("main windows restored", { count: windows.length })
+  void startBrowserBridge()
+  scheduleNetLog()
+
+  const shellEnv = yield* Effect.promise(() => shellEnvPromise)
+
+  if (loadingTask !== undefined) yield* Fiber.await(loadingTask)
+
   // A managed install draws the admin's mark in its window and dock. This runs
   // after the first window exists (so it can retitle that one) and never blocks
   // startup: an unreachable console keeps the shipped icon.

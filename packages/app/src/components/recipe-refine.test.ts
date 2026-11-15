@@ -54,6 +54,11 @@ const evidence: RecipeRefineEvidence = {
   commands: Array.from({ length: 30 }, (_, index) => `bun test ${index + 1}`),
   changedFiles: ["src/app.ts", "src/auth.ts"],
   conventions: ["TypeScript", "Vitest"],
+  profile: {
+    persona: { headline: "Direct work.", traits: ["direct"] },
+    habits: { verifyChanges: true },
+    conventions: ["TypeScript"],
+  },
   agent: "build",
   model: { providerID: "ollama", modelID: "qwen" },
   mode: "work",
@@ -65,27 +70,45 @@ const evidence: RecipeRefineEvidence = {
 }
 
 describe("recipe refine evidence", () => {
-  test("caps prompts and commands so the transcript is not sent", () => {
+  test("sends behavioural aggregates instead of raw session content", () => {
     const payload = buildRecipeRefineEvidence(evidence)
-    expect(payload.prompts).toHaveLength(8)
-    expect(payload.prompts[0]).toBe("prompt 13")
-    expect(payload.commands).toHaveLength(12)
-    expect(payload.commands[0]).toBe("bun test 19")
-    expect(payload.changedFiles).toEqual(["src/app.ts", "src/auth.ts"])
+    expect(payload.promptStyle).toEqual({
+      count: 20,
+      averageWords: 2,
+      shortShare: 1,
+      longShare: 0,
+      questionShare: 0,
+      politeShare: 0,
+    })
+    expect(payload.commandStyle).toEqual({ total: 30, test: 30, build: 0, git: 0, install: 0 })
+    expect(payload.changedFileTypes).toEqual(["ts"])
     expect(payload.conventions).toEqual(["TypeScript", "Vitest"])
+    expect(payload.existingProfile).toEqual(evidence.profile)
     expect(payload.agent).toBe("build")
     expect(payload.model).toBe("ollama/qwen")
     expect(payload.layout).toEqual(["showFileTree"])
     expect(payload.autoApprove).toBe(false)
     expect(payload.scopes).toEqual(["bash", "edit"])
-    expect(payload.sessionTitle).toBe("Fix login")
   })
 
-  test("formats the prompt as instructions plus compact JSON evidence", () => {
+  test("never includes the session title, project name, raw prompts, commands, or file paths", () => {
+    const serialized = JSON.stringify(buildRecipeRefineEvidence(evidence))
+    expect(serialized).not.toContain("Fix login")
+    expect(serialized).not.toContain("omnia")
+    expect(serialized).not.toContain("prompt 1")
+    expect(serialized).not.toContain("bun test")
+    expect(serialized).not.toContain("src/app.ts")
+  })
+
+  test("formats the prompt as broad refinement instructions plus aggregate evidence", () => {
     const prompt = buildRecipeRefinePrompt(evidence)
-    expect(prompt).toContain("Create the working-style profile from this evidence.")
+    expect(prompt).toContain("Refine the existing working-style profile")
+    expect(prompt).toContain("do not describe the task")
     const json = prompt.split("\n").at(-1) ?? ""
-    expect(JSON.parse(json)).toMatchObject({ project: "omnia", model: "ollama/qwen" })
+    expect(JSON.parse(json)).toMatchObject({
+      promptStyle: { count: 20 },
+      existingProfile: { persona: { headline: "Direct work." } },
+    })
   })
 })
 
@@ -112,7 +135,7 @@ describe("extractRecipeProfile", () => {
         headline: "Direct, test-first work.",
         about: "You keep prompts short and lean on tests.",
         communication: { tone: "warm", verbosity: "concise", directness: "direct" },
-        traits: ["direct", "test-first"],
+        traits: ["direct"],
       },
       habits: { verifyChanges: true, preferTests: true },
       conventions: ["TypeScript", "Vitest"],
@@ -181,7 +204,7 @@ describe("mergeRecipeRefinement", () => {
       persona: {
         headline: "Warm, test-first work.",
         about: recipe.persona?.about,
-        traits: ["warm"],
+        traits: ["direct", "warm"],
         communication: { directness: "direct", verbosity: "concise", tone: "warm" },
       },
       habits: { verifyChanges: true, explainBeforeActing: true, preferTests: true },

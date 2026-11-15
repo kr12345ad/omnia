@@ -65,6 +65,26 @@ export interface ComputerUseRuntimeStatus {
   reason?: string
 }
 
+export type ComputerUseAccessibilityState =
+  | "granted"
+  | "denied"
+  | "unsigned"
+  | "mismatch"
+  | "unknown"
+  | "unsupported"
+
+export interface ComputerUseAccessibilityStatus {
+  state: ComputerUseAccessibilityState
+  trusted: boolean
+  promptable: boolean
+  appPath?: string
+  helperPath?: string
+  identifier?: string
+  signed?: boolean
+  adhoc?: boolean
+  reason?: string
+}
+
 export interface ComputerUseCalibrationProfile {
   screen: { width: number; height: number }
   scaleX: number
@@ -376,6 +396,12 @@ export interface ComputerUsePlatform {
   runtimes(): Promise<ComputerUseRuntimeStatus[]>
   downloadRuntime(id: string): Promise<boolean>
   removeRuntime(id: string): Promise<boolean>
+  /** macOS Accessibility permission for the native AX helper. */
+  accessibility(): Promise<ComputerUseAccessibilityStatus>
+  /** Explicit user action: ask macOS for Accessibility access. */
+  requestAccessibility(): Promise<ComputerUseAccessibilityStatus>
+  /** Explicit user action: open System Settings > Privacy & Security > Accessibility. */
+  openAccessibilitySettings(): Promise<boolean>
   calibration(): Promise<ComputerUseCalibrationStatus>
   calibrationStart(): Promise<{ screen: { width: number; height: number }; points: ComputerUseCalibrationPoint[] }>
   calibrationMeasure(pointId: string): Promise<ComputerUseCalibrationMeasurement>

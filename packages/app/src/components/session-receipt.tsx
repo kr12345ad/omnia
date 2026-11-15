@@ -16,9 +16,10 @@ const TOOL_KINDS: ReceiptToolKind[] = ["shell", "edit", "browser", "computer", "
 
 /**
  * The end-of-turn receipt. It only reports values the client already holds:
- * the user's intent, the turn's diff summary, the tool parts that ran, the
- * permission replies this client observed, the assistant messages' model and
- * token accounting, and any verification metadata carried by action parts.
+ * the user's intent, the turn's diff summary plus files reported by tool parts,
+ * the tool calls that ran, the permission replies this client observed, the
+ * assistant messages' model and token accounting, and any verification metadata
+ * carried by action parts.
  *
  * A turn without verification metadata says "unverified" instead of borrowing
  * a green check from the turn simply completing.
@@ -60,7 +61,7 @@ export function SessionReceipt(props: {
     }),
   )
 
-  const actions = createMemo(() => TOOL_KINDS.reduce((total, kind) => total + receipt().counts[kind], 0))
+  const actions = createMemo(() => receipt().tools.length)
   const verificationLabel = createMemo(() => {
     const status = receipt().verification
     if (status === "verified") return language.t("ops.attention.receipt.verified")

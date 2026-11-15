@@ -23,6 +23,24 @@ function reducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
+/**
+ * A scroll is the user leaving the bottom when it moves the viewport back up.
+ * A single pixel is allowed for rounded layout values and scroll-event jitter.
+ */
+export function didScrollUp(previous: number | undefined, next: number) {
+  return previous !== undefined && next < previous - 1
+}
+
+/** Whether a nested scrollable can still consume a wheel gesture in this direction. */
+export function nestedConsumesWheel(
+  element: Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">,
+  deltaY: number,
+) {
+  if (deltaY < 0) return element.scrollTop > 0
+  if (deltaY > 0) return element.scrollTop + element.clientHeight < element.scrollHeight - 1
+  return false
+}
+
 export function createAutoScroll(options: AutoScrollOptions) {
   let settling = false
   let settleTimer: ReturnType<typeof setTimeout> | undefined
@@ -30,6 +48,7 @@ export function createAutoScroll(options: AutoScrollOptions) {
   let auto: { top: number; time: number } | undefined
   let followFrame: number | undefined
   let followLast = 0
+  let lastScrollTop: number | undefined
 
   const threshold = () => options.bottomThreshold ?? 10
 
@@ -99,6 +118,12 @@ export function createAutoScroll(options: AutoScrollOptions) {
       cancelFollow()
       return
     }
+    // A wheel, key, or scrollbar gesture may have stopped following between
+    // frames; never keep writing over the user's position.
+    if (store.userScrolled) {
+      cancelFollow()
+      return
+    }
     const dt = Math.min(64, Math.max(1, now - followLast))
     followLast = now
     const target = Math.max(0, el.scrollHeight - el.clientHeight)
@@ -123,6 +148,14 @@ export function createAutoScroll(options: AutoScrollOptions) {
   const scrollToBottomNow = (_behavior: ScrollBehavior) => {
     const el = store.scrollRef
     if (!el) return
+    // A virtualized list that anchors its own end (`follow: false`) must not
+    // start a second eased writer: an RAF loop chasing a moving bottom runs for
+    // the whole stream and swallows every user scroll event. Leave the jump to
+    // the virtualizer/smooth-scroll owner and only cancel stale follow work.
+    if (!following()) {
+      cancelFollow()
+      return
+    }
     if (reducedMotion()) {
       cancelFollow()
       el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight)
@@ -171,11 +204,13 @@ export function createAutoScroll(options: AutoScrollOptions) {
     if (e.deltaY >= 0) return
     // If the user is scrolling within a nested scrollable region (tool output,
     // code block, etc), don't treat it as leaving the "follow bottom" mode.
-    // Those regions opt in via `data-scrollable`.
+    // Those regions opt in via `data-scrollable`. Once the nested region has
+    // reached its top the wheel chains to the transcript, so it must stop
+    // following too.
     const el = store.scrollRef
     const target = e.target instanceof Element ? e.target : undefined
-    const nested = target?.closest("[data-scrollable]")
-    if (el && nested && nested !== el) return
+    const nested = target?.closest<HTMLElement>("[data-scrollable]")
+    if (el && nested && nested !== el && nestedConsumesWheel(nested, e.deltaY)) return
     stop()
   }
 
@@ -183,8 +218,14 @@ export function createAutoScroll(options: AutoScrollOptions) {
     const el = store.scrollRef
     if (!el) return
 
-    // Ignore scroll events produced by our own follow loop.
-    if (followFrame !== undefined) return
+    const previous = lastScrollTop
+    lastScrollTop = el.scrollTop
+    // Programmatic anchoring writes the viewport forward (towards the bottom)
+    // or keeps it in place. Only a backward move means the user left the
+    // bottom, whether that came from a wheel, a key, a scrollbar drag, or a
+    // touch gesture. `followFrame` used to make this function return early and
+    // swallow those gestures entirely.
+    const upward = didScrollUp(previous, el.scrollTop)
 
     if (!canScroll(el)) {
       if (store.userScrolled) setStore("userScrolled", false)
@@ -196,9 +237,10 @@ export function createAutoScroll(options: AutoScrollOptions) {
       return
     }
 
-    // Ignore scroll events triggered by our own scrollToBottom calls.
-    if (!store.userScrolled && isAuto(el)) {
-      scrollToBottom(false)
+    // A forward scroll while following is our own write or the virtualizer
+    // anchoring an appended row; never turn it into a user departure.
+    if (!upward) {
+      if (followFrame === undefined && !store.userScrolled && isAuto(el)) scrollToBottom(false)
       return
     }
 
@@ -206,7 +248,9 @@ export function createAutoScroll(options: AutoScrollOptions) {
   }
 
   const handleInteraction = () => {
-    if (!active()) return
+    // Content can still be anchored while `follow` is false (a virtualized
+    // list owns the bottom); selecting text must stop that too.
+    if (!options.working() && !settling) return
     const selection = window.getSelection()
     if (selection && selection.toString().length > 0) {
       stop()
@@ -283,7 +327,10 @@ export function createAutoScroll(options: AutoScrollOptions) {
   })
 
   return {
-    scrollRef: (el: HTMLElement | undefined) => setStore("scrollRef", el),
+    scrollRef: (el: HTMLElement | undefined) => {
+      if (el !== store.scrollRef) lastScrollTop = undefined
+      setStore("scrollRef", el)
+    },
     contentRef: (el: HTMLElement | undefined) => setStore("contentRef", el),
     handleScroll,
     handleInteraction,

@@ -63,7 +63,7 @@ describe("auth status", () => {
 
   test("falls back to the deployment control plane when none is configured", () => {
     delete process.env.OMNIA_CONTROL_PLANE_URL
-    expect(auth.authStatus().controlPlaneUrl).toBe("https://openfoodpantry.org/test1/omnia")
+    expect(auth.authStatus().controlPlaneUrl).toBe("https://omnia.openfoodpantry.org")
   })
 })
 

@@ -142,8 +142,21 @@ export function SessionRecipesAuto() {
     if (isRecipeRefineSession(session()?.metadata)) return
     if (!ops.state.autoRecipes) return
     if (userTurns() < AUTO_RECIPE_TURNS) return
-    if (wasCaptured(id) || inFlight.has(id)) return
+    if (inFlight.has(id)) return
     if (sessionRecipeBinding(id) !== undefined) return
+    // A captured session normally never captures again. If the user deleted the
+    // recipe, there is nothing left to preserve, so let this session produce one
+    // again instead of leaving them with no way to get it back.
+    if (
+      wasCaptured(id) &&
+      recipes
+        .list()
+        .some(
+          (recipe) =>
+            recipe.source === "auto" && recipe.project.directory === project && recipe.mode === mode(),
+        )
+    )
+      return
     const recent = recipes
       .list()
       .find(
@@ -176,6 +189,10 @@ export function SessionRecipesAuto() {
     const directorySDK = sdk()
 
     inFlight.add(id)
+    showToast({
+      title: language.t("ops.recipes.auto.started"),
+      description: language.t("ops.recipes.auto.startedDescription"),
+    })
     void (async () => {
       try {
         const enabled = (await platform.superskills?.list().catch(() => [])) ?? []
@@ -273,6 +290,8 @@ async function refineRecipeInBackground(input: {
   const model = input.recipe.model
   if (!model) return
   if (!shouldRefineRecipe({ localOnly: input.localOnly, model, isLocal: () => input.modelIsLocal })) return
+  const existing = input.current()
+  if (!existing) return
 
   let temporaryID: string | undefined
   try {
@@ -294,7 +313,7 @@ async function refineRecipeInBackground(input: {
         model: { providerID: model.providerID, modelID: model.modelID },
         variant: model.variant ?? undefined,
         system: RECIPE_REFINE_SYSTEM,
-        parts: [{ type: "text", text: buildRecipeRefinePrompt(input.evidence) }],
+        parts: [{ type: "text", text: buildRecipeRefinePrompt({ ...input.evidence, profile: existing }) }],
       })
       .catch(() => undefined)
     const result = await Promise.race([request, timeout]).finally(() => {

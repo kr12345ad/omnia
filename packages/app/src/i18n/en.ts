@@ -1204,6 +1204,16 @@ export const dict = {
   "settings.computerUse.driver.descriptionBackend": "Native accessibility and input driver · {{backend}}.",
   "settings.computerUse.driver.active": "Active",
   "settings.computerUse.driver.unavailable": "Unavailable",
+  "settings.computerUse.accessibility.title": "Accessibility permission",
+  "settings.computerUse.accessibility.description":
+    "macOS Accessibility lets Omnia read and control other applications. Grant it to this build in System Settings > Privacy & Security > Accessibility.",
+  "settings.computerUse.accessibility.granted": "Granted",
+  "settings.computerUse.accessibility.denied": "Not granted",
+  "settings.computerUse.accessibility.unsigned": "Build cannot be granted",
+  "settings.computerUse.accessibility.mismatch": "Grant mismatch",
+  "settings.computerUse.accessibility.unknown": "Not verified",
+  "settings.computerUse.accessibility.unsupported": "Not required",
+  "settings.computerUse.accessibility.fix": "Fix access",
   "settings.computerUse.localModels.title": "Local vision models",
   "settings.computerUse.localModels.description":
     "Optional. The CUA driver handles native control; local models add screen understanding and grounding when enabled.",

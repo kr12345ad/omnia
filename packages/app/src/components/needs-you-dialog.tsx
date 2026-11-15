@@ -12,6 +12,7 @@ import { useNotification, type Notification } from "@/context/notification"
 import { usePermission } from "@/context/permission"
 import { useServer } from "@/context/server"
 import { useOpsClient } from "@/context/ops"
+import { useServerSync } from "@/context/server-sync"
 import { sessionHref } from "@/utils/session-route"
 import { showToast } from "@/utils/toast"
 
@@ -33,6 +34,7 @@ export function DialogNeedsYou() {
   const permission = usePermission()
   const ops = useOpsClient()
   const server = useServer()
+  const sync = useServerSync()
   const navigate = useNavigate()
   const [filter, setFilter] = createSignal<Filter>("all")
   const [active, setActive] = createSignal(0)
@@ -76,7 +78,7 @@ export function DialogNeedsYou() {
     requestAnimationFrame(() => listRef?.focus())
   }
 
-  const open = (item: Notification | undefined) => {
+  const open = async (item: Notification | undefined) => {
     if (!item) return
     const kind = kindOf(item)
     if (item.session && item.session !== "global") notification.session.markViewed(item.session)
@@ -84,6 +86,21 @@ export function DialogNeedsYou() {
     dialog.close()
     if (!item.session || item.session === "global") {
       if (item.directory) navigate(`/${base64Encode(item.directory)}`)
+      return
+    }
+    try {
+      // A persisted attention row can outlive the session it points at. Verify
+      // the target before opening a tab that would only render "session cannot
+      // be found"; force the check because a stale cached session would
+      // otherwise pass without asking the server.
+      await sync().session.resolve(item.session, { force: true })
+    } catch {
+      notification.session.markViewed(item.session)
+      showToast({
+        variant: "error",
+        title: language.t("session.error.notFound"),
+        description: language.t("session.error.notFound.description"),
+      })
       return
     }
     navigate(sessionHref(server.key, item.session))

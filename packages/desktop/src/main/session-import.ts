@@ -2283,6 +2283,7 @@ export async function importOpencodeJson(
             time_created: session.created,
           })
         }
+        ensureProjectDirectory(dest, projectID, directory, session.created)
         dest.exec("BEGIN IMMEDIATE")
         try {
           if (insertRow("session", jsonSessionRow(session, projectID, sourcePath))) importedSessions += 1
@@ -2779,6 +2780,11 @@ export async function importOpencodeDb(
       }
       throw error
     }
+    for (const session of sessions) {
+      const projectId = typeof session.project_id === "string" ? session.project_id : undefined
+      const directory = typeof session.directory === "string" ? session.directory : undefined
+      if (projectId && directory) ensureProjectDirectory(dest, projectId, directory, session.time_created)
+    }
 
     // Databases created before the `session_v2` → `session` rename can keep a
     // foreign key from `session_message` to the old `session_v2` table. Mirror
@@ -3045,6 +3051,11 @@ export async function importOpencodeDbV2(
         throw error
       }
     }
+    for (const session of sessions) {
+      const projectId = typeof session.project_id === "string" ? session.project_id : undefined
+      const directory = typeof session.directory === "string" ? session.directory : undefined
+      if (projectId && directory) ensureProjectDirectory(dest, projectId, directory, session.time_created)
+    }
     const messageColumns = ["id", "session_id", "time_created", "time_updated", "data"].filter((name) =>
       columnNames(dest, "message").includes(name),
     )
@@ -3159,8 +3170,54 @@ export async function importOpencodeDbV2(
   }
 }
 
-// A project row built from the session that points at it, used when the source
-// database no longer holds the project record itself.
+// A session is only reachable after a restart when its project is discoverable
+// through project_directory. Source databases can carry a project row without
+// any directory row (or omit projects entirely), which left imported sessions
+// in `session` but absent from every project query. Always materialize both
+// rows for the directory the session actually ran in.
+function ensureProjectDirectory(
+  dest: DatabaseSync,
+  projectId: string,
+  directory: string,
+  at?: unknown,
+) {
+  const created = typeof at === "number" && Number.isFinite(at) ? at : Date.now()
+  const projectColumns = columnNames(dest, "project")
+  const project: Record<string, unknown> = {
+    id: projectId,
+    worktree: directory,
+    vcs: null,
+    name: null,
+    sandboxes: "[]",
+    time_created: created,
+    time_updated: created,
+  }
+  const projectNames = projectColumns.filter((name) => name !== "rowid" && name in project)
+  if (projectNames.length > 0) {
+    dest
+      .prepare(
+        `INSERT OR IGNORE INTO "project" (${projectNames.map((name) => `"${name}"`).join(", ")}) VALUES (${projectNames.map(() => "?").join(", ")})`,
+      )
+      .run(...projectNames.map((name) => toSql(project[name])))
+  }
+
+  const directoryColumns = columnNames(dest, "project_directory")
+  if (!directoryColumns.includes("project_id") || !directoryColumns.includes("directory")) return
+  const entry: Record<string, unknown> = {
+    project_id: projectId,
+    directory,
+    type: "root",
+    strategy: null,
+    time_created: created,
+  }
+  const directoryNames = directoryColumns.filter((name) => name !== "rowid" && name in entry)
+  dest
+    .prepare(
+      `INSERT OR IGNORE INTO "project_directory" (${directoryNames.map((name) => `"${name}"`).join(", ")}) VALUES (${directoryNames.map(() => "?").join(", ")})`,
+    )
+    .run(...directoryNames.map((name) => toSql(entry[name])))
+}
+
 function placeholderProject(id: string, sessions: (Record<string, unknown> & { id: string })[]) {
   const directory = sessions.find(
     (session) => session.project_id === id && typeof session.directory === "string",
@@ -3289,6 +3346,7 @@ async function importTranscript(
       }
     }
     const firstUser = input.parsed.messages.find((message) => message.role === "user" && message.text.length > 0)?.text
+    ensureProjectDirectory(dest, resolvedProject, cwd, now)
     const created = input.parsed.messages[0]?.time ?? now
     const updated = input.parsed.messages[input.parsed.messages.length - 1]?.time ?? created
     // `session.model` is a JSON column holding the selected model, not a plain

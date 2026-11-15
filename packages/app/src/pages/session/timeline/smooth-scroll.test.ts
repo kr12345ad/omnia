@@ -37,4 +37,13 @@ describe("smooth scroll", () => {
     expect(() => scroller.to(100)).not.toThrow()
     expect(scroller.animating()).toBe(false)
   })
+
+  test("cancel stops an in-flight animation", () => {
+    const el = element({ scrollTop: 0, scrollHeight: 1000, clientHeight: 400 })
+    const scroller = createSmoothScroll(() => el, { reducedMotion: () => false })
+    scroller.to(600)
+    expect(scroller.animating()).toBe(true)
+    scroller.cancel()
+    expect(scroller.animating()).toBe(false)
+  })
 })

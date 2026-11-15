@@ -96,6 +96,13 @@ export function scrollTopFromThumbPointer(input: {
   return (thumbTop / maxThumbTop) * Math.max(0, input.scrollHeight - (input.scrollClientHeight ?? input.clientHeight))
 }
 
+/** Convert a wheel delta into pixels for the viewport that would normally receive it. */
+export function wheelDeltaPixels(input: { delta: number; deltaMode: number; pageHeight: number }) {
+  if (input.deltaMode === 1) return input.delta * 16
+  if (input.deltaMode === 2) return input.delta * input.pageHeight
+  return input.delta
+}
+
 export function ScrollView(props: ScrollViewProps) {
   const i18n = useI18n()
   const merged = mergeProps({ orientation: "vertical", thumbVisibility: "hover" }, props)
@@ -279,12 +286,39 @@ export function ScrollView(props: ScrollViewProps) {
     }
   }
 
+  const onThumbWheel = (e: WheelEvent) => {
+    // Leave pinch-zoom and already-handled gestures alone.
+    if (e.ctrlKey || e.defaultPrevented) return
+    const deltaY = wheelDeltaPixels({
+      delta: e.deltaY,
+      deltaMode: e.deltaMode,
+      pageHeight: viewportRef.clientHeight,
+    })
+    const deltaX = wheelDeltaPixels({
+      delta: e.deltaX,
+      deltaMode: e.deltaMode,
+      pageHeight: viewportRef.clientWidth,
+    })
+    if (!deltaY && !deltaX) return
+    // The thumb is an overlay (or portaled into another track), not a child of
+    // the viewport, so a wheel over it would otherwise fall into a dead zone:
+    // no scrollable ancestor receives it. Move the viewport ourselves.
+    e.preventDefault()
+    if (deltaY) viewportRef.scrollTop += deltaY
+    if (deltaX) viewportRef.scrollLeft += deltaX
+    markScrolling()
+    const handler = events.onWheel
+    if (typeof handler === "function") handler(e as any)
+    if (Array.isArray(handler)) handler[0](handler[1], e as any)
+  }
+
   const renderThumb = () => (
     <div
       ref={(el) => {
         thumbRef = el
       }}
       onPointerDown={onThumbPointerDown}
+      onWheel={onThumbWheel}
       class="scroll-view__thumb"
       data-visible={thumbVisible()}
       data-dragging={isDragging()}

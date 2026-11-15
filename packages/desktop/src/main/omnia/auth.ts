@@ -14,7 +14,7 @@ import {
 
 // The hosted control plane this deployment signs in against when neither
 // remote-agent-control-plane.json nor OMNIA_CONTROL_PLANE_URL provides one.
-const DEFAULT_CONTROL_PLANE_URL = "https://openfoodpantry.org/test1/omnia"
+const DEFAULT_CONTROL_PLANE_URL = "https://omnia.openfoodpantry.org"
 const SIGN_IN_POLL_INTERVAL_MS = 1500
 const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000
 const REQUEST_TIMEOUT_MS = 30 * 1000

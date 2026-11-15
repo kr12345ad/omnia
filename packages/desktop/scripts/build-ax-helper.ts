@@ -26,4 +26,14 @@ if (!existsSync(binary)) {
   process.exit(1)
 }
 chmodSync(binary, 0o755)
-console.log("built the macOS accessibility helper")
+// An unsigned child executable has an invalid code identity. TCC attributes
+// the AX request to the responsible app bundle, but signing the helper keeps
+// the accessing process auditable and lets packaged builds notarize it.
+const signed = await $`codesign --force --sign - --identifier io.omnia.ax-helper ${binary}`
+  .quiet()
+  .nothrow()
+if (signed.exitCode !== 0) {
+  console.warn("could not ad-hoc sign the macOS accessibility helper; packaging must sign it")
+} else {
+  console.log("built and ad-hoc signed the macOS accessibility helper")
+}

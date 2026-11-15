@@ -90,7 +90,7 @@ export async function controlPlaneRequest(
   // silently replacing the ok-check and rejecting every successful response.
   const accept = init.accept ?? (() => ok)
   if (!accept(response.status, ok))
-    throw new ControlPlaneRequestError(errorMessage(json, text, response.status), response.status)
+    throw new ControlPlaneRequestError(errorMessage(json, text, response.status, path), response.status)
   return { status: response.status, json }
 }
 
@@ -102,7 +102,7 @@ export async function controlPlaneCall(
   return (await controlPlaneRequest(path, method, { body })).json
 }
 
-function errorMessage(json: Record<string, unknown>, text: string, status: number): string {
+function errorMessage(json: Record<string, unknown>, text: string, status: number, path: string): string {
   if (typeof json.error === "string") return json.error
   if (isRecord(json.error) && typeof json.error.message === "string") return json.error.message
   const result = isRecord(json.result) ? json.result : undefined
@@ -110,5 +110,10 @@ function errorMessage(json: Record<string, unknown>, text: string, status: numbe
   if (typeof resultError === "string") return resultError
   if (isRecord(resultError) && typeof resultError.message === "string") return resultError.message
   if (typeof result?.message === "string") return result.message
+  // A proxy or a server that does not host the API answers with its HTML error
+  // page. Returning that document as an exception message fills logs and toasts
+  // with thousands of characters and hides the actual HTTP failure.
+  if (/^\s*<(?:!doctype|html)/i.test(text))
+    return `The control plane does not serve ${path} (HTTP ${status} returned an HTML page instead of JSON).`
   return text.length > 0 ? text.slice(0, 300) : `Request failed with HTTP ${status}.`
 }

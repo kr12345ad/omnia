@@ -24,6 +24,11 @@ import {
 } from "./darwin"
 import { DARWIN_AX_HELPER } from "./darwin-ax"
 import {
+  darwinAccessibilityIssue,
+  darwinAccessibilityMessage,
+  parseDarwinAccessibilityStatus,
+} from "./darwin-permission"
+import {
   DARWIN_PERMISSION_WARNING,
   darwinClickScript,
   darwinKeyBody,
@@ -1030,6 +1035,80 @@ describe("cua darwin permission truthfulness", () => {
     expect(snapshot.warnings.length).toBeGreaterThan(0)
     expect(snapshot.accessibility).toBe("degraded")
   })
+
+  test("names an unsigned app instead of telling the user to re-grant forever", async () => {
+    const trust = {
+      ok: true,
+      trusted: false,
+      helperPath: "/Applications/Omnia Dev.app/Contents/Resources/mac/ax-helper",
+      helper: { path: "/Applications/Omnia Dev.app/Contents/Resources/mac/ax-helper", signed: true, valid: true },
+      app: { path: "/Applications/Omnia Dev.app", signed: false, valid: false },
+    }
+    const { bridge, calls } = createNativeBridge({ trust: () => trust })
+    const backend = createDarwinCuaBackend({ runner: createFakeRunner().runner, nativeBridge: bridge })
+
+    expect(await backend.available()).toBe(false)
+    const status = parseDarwinAccessibilityStatus(trust)
+    expect(status).toBeDefined()
+    expect(darwinAccessibilityIssue(status!)).toBe("unsigned_app")
+    expect(darwinAccessibilityMessage(status!)).toContain("not validly code signed")
+    // Trust alone settles the denial; the expensive apps probe never runs.
+    expect(calls.map((call) => call.command)).toEqual(["trust"])
+  })
+
+  test("treats a validly signed app with no grant as a missing permission", () => {
+    const status = parseDarwinAccessibilityStatus({
+      ok: true,
+      trusted: false,
+      app: { path: "/Applications/Omnia.app", signed: true, valid: true, identifier: "io.omnia.desktop" },
+    })
+    expect(status).toBeDefined()
+    expect(darwinAccessibilityIssue(status!)).toBe("grant_missing")
+    expect(darwinAccessibilityMessage(status!)).toContain("System Settings > Privacy & Security > Accessibility")
+    expect(darwinAccessibilityMessage(status!)).toContain("remove the stale Omnia entry")
+  })
+
+  test("treats an ad-hoc signature as unable to keep a grant across rebuilds", () => {
+    const status = parseDarwinAccessibilityStatus({
+      ok: true,
+      trusted: false,
+      app: { path: "/Applications/Omnia.app", signed: true, valid: true, identifier: "io.omnia.desktop", adhoc: true },
+    })
+    expect(status).toBeDefined()
+    expect(darwinAccessibilityIssue(status!)).toBe("adhoc_app")
+    expect(darwinAccessibilityMessage(status!)).toContain("ad-hoc signed")
+  })
+
+  test("parses the helper's trusted answer and its code identities", () => {
+    const status = parseDarwinAccessibilityStatus({
+      ok: true,
+      trusted: true,
+      helperPath: "/Applications/Omnia.app/Contents/Resources/mac/ax-helper",
+      helper: { signed: true, valid: true, identifier: "io.omnia.ax-helper", adhoc: true },
+      app: { path: "/Applications/Omnia.app", signed: true, valid: true, identifier: "io.omnia.desktop" },
+      bundle: "/Applications/Omnia.app",
+    })
+    expect(status).toEqual({
+      state: "granted",
+      trusted: true,
+      helper: "/Applications/Omnia.app/Contents/Resources/mac/ax-helper",
+      helperIdentity: {
+        path: "/Applications/Omnia.app/Contents/Resources/mac/ax-helper",
+        signed: true,
+        valid: true,
+        identifier: "io.omnia.ax-helper",
+        adhoc: true,
+      },
+      app: {
+        path: "/Applications/Omnia.app",
+        signed: true,
+        valid: true,
+        identifier: "io.omnia.desktop",
+      },
+      bundle: "/Applications/Omnia.app",
+    })
+    expect(darwinAccessibilityIssue(status!)).toBe("granted")
+  })
 })
 
 describe("cua darwin focused-app traversal", () => {
@@ -1051,6 +1130,8 @@ describe("cua darwin focused-app traversal", () => {
   test("the native helper trusts only the frontmost app, batch-fetches, and skips hidden leaves", () => {
     expect(DARWIN_AX_HELPER).toContain("AXIsProcessTrustedWithOptions")
     expect(DARWIN_AX_HELPER).toContain("kAXErrorAPIDisabled")
+    expect(DARWIN_AX_HELPER).toContain('case "trust"')
+    expect(DARWIN_AX_HELPER).toContain("SecCodeCopySigningInformation")
     expect(DARWIN_AX_HELPER).toContain("frontmostApplication")
     expect(DARWIN_AX_HELPER).toContain("AXUIElementCopyMultipleAttributeValues")
     expect(DARWIN_AX_HELPER).toContain("unavailableLeaf")

@@ -26,6 +26,7 @@ export type SessionReceiptData = {
   intent: string
   files: string[]
   tools: SessionReceiptTool[]
+  /** `edit` also counts shell calls that reported files they changed. */
   counts: Record<ReceiptToolKind, number>
   decisions: ReceiptPermissionDecision[]
   models: string[]
@@ -79,6 +80,17 @@ const COMPUTER_TOOLS = new Set([
   "visual",
   "wait",
 ])
+const RECEIPT_FILE_KEYS = [
+  "files",
+  "changedFiles",
+  "fileChanges",
+  "filediff",
+  "fileDiff",
+  "filePaths",
+  "file_paths",
+] as const
+const EDIT_METADATA_FILE_KEYS = ["filepath", "filePath", "file_path", "path"] as const
+const FILE_PATH_VALUE_KEYS = ["file", "filePath", "file_path", "path", "relativePath", "movePath"] as const
 
 export function classifyReceiptTool(tool: string): ReceiptToolKind {
   if (SHELL_TOOLS.has(tool)) return "shell"
@@ -98,20 +110,23 @@ export function buildSessionReceipt(input: {
   pendingPermissions?: readonly PermissionRequest[]
 }): SessionReceiptData {
   const message = input.messages.find(
-    (item): item is Extract<Message, { role: "user" }> =>
-      item.id === input.messageID && item.role === "user",
+    (item): item is Extract<Message, { role: "user" }> => item.id === input.messageID && item.role === "user",
   )
   const assistants = input.messages.filter(
     (item): item is Extract<Message, { role: "assistant" }> =>
       item.role === "assistant" && item.parentID === input.messageID,
   )
   const assistantIDs = new Set(assistants.map((item) => item.id))
-  const parts = assistants.flatMap((item) => (input.parts[item.id] ?? []).filter(isToolPart))
+  const toolParts = assistants.flatMap((item) => (input.parts[item.id] ?? []).filter(isToolPart))
 
   const counts: Record<ReceiptToolKind, number> = { shell: 0, edit: 0, browser: 0, computer: 0, other: 0 }
-  const tools = parts.map((part) => {
+  const tools = toolParts.map((part) => {
     const kind = classifyReceiptTool(part.tool)
     counts[kind] += 1
+    // A shell command that reports files it changed is a file edit even though
+    // the call itself remains a shell tool call. Action totals use the tool
+    // part count, so this does not double count the call.
+    if (kind === "shell" && toolPartFiles(part).length > 0) counts.edit += 1
     return {
       tool: part.tool,
       kind,
@@ -120,17 +135,10 @@ export function buildSessionReceipt(input: {
     } satisfies SessionReceiptTool
   })
 
-  const files = uniqueFiles(message?.summary?.diffs)
-  const intent =
-    userText(message, input.parts[message?.id ?? ""] ?? []) ||
-    message?.summary?.title ||
-    ""
+  const files = collectReceiptFiles({ message, assistants, parts: input.parts })
+  const intent = userText(message, input.parts[message?.id ?? ""] ?? []) || message?.summary?.title || ""
   const models = [
-    ...new Set(
-      assistants.flatMap((item) =>
-        item.modelID ? [`${item.providerID}/${item.modelID}`] : [],
-      ),
-    ),
+    ...new Set(assistants.flatMap((item) => (item.modelID ? [`${item.providerID}/${item.modelID}`] : []))),
   ]
   const tokens = assistants.reduce(
     (total, item) => ({
@@ -144,10 +152,11 @@ export function buildSessionReceipt(input: {
     { total: 0, input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
   )
   const cost = assistants.reduce((total, item) => total + (Number.isFinite(item.cost) ? item.cost : 0), 0)
-  const verification = verificationOf(parts)
+  const verification = verificationOf(toolParts)
   const decisions = [
     ...(input.decisions ?? []).filter(
-      (decision) => decision.sessionID === input.sessionID && !!decision.messageID && assistantIDs.has(decision.messageID),
+      (decision) =>
+        decision.sessionID === input.sessionID && !!decision.messageID && assistantIDs.has(decision.messageID),
     ),
     ...(input.pendingPermissions ?? [])
       .filter((request) => !!request.tool?.messageID && assistantIDs.has(request.tool.messageID))
@@ -197,7 +206,9 @@ export function toolDetail(part: ToolPart) {
     part.state.status === "completed" ? part.state.title : undefined,
     part.state.status === "error" ? part.state.error : undefined,
   ]
-  return values.find((value): value is string => typeof value === "string" && value.trim().length > 0)?.trim() ?? part.tool
+  return (
+    values.find((value): value is string => typeof value === "string" && value.trim().length > 0)?.trim() ?? part.tool
+  )
 }
 
 export function compact(value: string, max = 160) {
@@ -214,6 +225,80 @@ function inputValue(part: ToolPart, key: string) {
   return typeof value === "string" ? value : undefined
 }
 
+/**
+ * Collects every path this turn changed. The message diff summary is the
+ * primary source, but v2 sessions do not project it, so tool part metadata is
+ * used as well. Shell tools are included because a shell command is a file
+ * edit when it reports the files it changed.
+ */
+export function collectReceiptFiles(input: {
+  message: Extract<Message, { role: "user" }> | undefined
+  assistants: readonly Extract<Message, { role: "assistant" }>[]
+  parts: Record<string, readonly Part[] | undefined>
+}) {
+  const files: string[] = []
+  const seen = new Set<string>()
+  const root = input.assistants.find((assistant) => assistant.path?.root)?.path.root
+  const add = (file: string, base = root) => {
+    const value = receiptFilePath(file, base)
+    if (!value || seen.has(value)) return
+    seen.add(value)
+    files.push(value)
+  }
+
+  for (const diff of input.message?.summary?.diffs ?? []) {
+    if (typeof diff.file === "string") add(diff.file, root)
+  }
+
+  for (const assistant of input.assistants) {
+    for (const part of input.parts[assistant.id] ?? []) {
+      if (part.type === "patch") {
+        for (const file of part.files) add(file, assistant.path?.root)
+        continue
+      }
+      if (part.type !== "tool") continue
+      for (const file of toolPartFiles(part)) add(file, assistant.path?.root)
+    }
+  }
+
+  return files
+}
+
+function toolPartFiles(part: ToolPart) {
+  const kind = classifyReceiptTool(part.tool)
+  if (kind !== "shell" && kind !== "edit") return []
+  const metadata = part.state.status === "pending" ? part.metadata : (part.state.metadata ?? part.metadata)
+  if (!isRecord(metadata)) return []
+  const files = RECEIPT_FILE_KEYS.flatMap((key) => readFileValue(metadata[key]))
+  if (kind === "edit") files.push(...EDIT_METADATA_FILE_KEYS.flatMap((key) => readFileValue(metadata[key])))
+  return [...new Set(files)]
+}
+
+function readFileValue(value: unknown): string[] {
+  if (typeof value === "string") return value.trim() ? [value.trim()] : []
+  if (Array.isArray(value)) return value.flatMap(readFileValue)
+  if (!isRecord(value)) return []
+  return FILE_PATH_VALUE_KEYS.flatMap((key) => {
+    const file = value[key]
+    return typeof file === "string" && file.trim() ? [file.trim()] : []
+  })
+}
+
+function receiptFilePath(file: string, root: string | undefined): string | undefined {
+  const unquoted = file.startsWith('"') && file.endsWith('"') ? file.slice(1, -1) : file
+  const value = unquoted.replaceAll("\\", "/")
+  if (!value) return undefined
+  const base = root?.replaceAll("\\", "/").replace(/\/+$/, "")
+  if (!base) return value.startsWith("./") ? value.slice(2) : value
+  if (value === base) return undefined
+  if (value.startsWith(`${base}/`)) return value.slice(base.length + 1)
+  return value.startsWith("./") ? value.slice(2) : value
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+}
+
 function userText(message: Extract<Message, { role: "user" }> | undefined, parts: readonly Part[]) {
   if (!message) return ""
   return parts
@@ -222,11 +307,6 @@ function userText(message: Extract<Message, { role: "user" }> | undefined, parts
     .join("\n")
     .replace(/\s+/g, " ")
     .trim()
-}
-
-function uniqueFiles(diffs: readonly { file?: string }[] | undefined) {
-  if (!diffs?.length) return []
-  return [...new Set(diffs.flatMap((diff) => (typeof diff.file === "string" ? [diff.file] : [])))]
 }
 
 function durationOf(

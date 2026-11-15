@@ -6,7 +6,7 @@ export const DARWIN_MAX_DEPTH = 12
 // Shared across the native helper, the JXA fallback, and the backend so every
 // layer reports the same missing-permission guidance byte for byte.
 export const DARWIN_PERMISSION_WARNING =
-  "macOS Accessibility permission is not granted for this app; enable it in System Settings > Privacy & Security > Accessibility and relaunch Omnia."
+  "macOS Accessibility permission is not granted for this app; enable it in System Settings > Privacy & Security > Accessibility. If it is already enabled there, remove the stale Omnia entry and add this build again."
 
 // JSON.stringify output is valid JavaScript except for U+2028/U+2029, which
 // are line terminators in JS source and would break the generated script.

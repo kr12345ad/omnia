@@ -1,10 +1,19 @@
 import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { homedir } from "node:os"
-import { join } from "node:path"
+import { dirname } from "node:path"
 import { ROLES } from "../../protocol"
 import type { Bounds } from "../../protocol"
 import { DARWIN_AX_HELPER } from "./darwin-ax"
+import {
+  DARWIN_AX_HELPER_IDENTIFIER,
+  bundledDarwinAxHelperPath,
+  cachedDarwinAxHelperPath,
+  cachedDarwinAxHelperSourcePath,
+} from "./darwin-helper"
+import {
+  darwinAccessibilityMessage,
+  parseDarwinAccessibilityStatus,
+} from "./darwin-permission"
 import { limitSnapshot } from "./snapshot-limit"
 import type {
   CuaAccessibilityState,
@@ -66,7 +75,7 @@ export const DARWIN_NATIVE_SNAPSHOT_TIMEOUT_MS = DARWIN_NATIVE_SNAPSHOT_BUDGET_M
 export const DARWIN_NATIVE_GENERATION_TIMEOUT_MS = 3000
 const DARWIN_NATIVE_TIMEOUT_WARNING =
   "The macOS accessibility helper timed out while walking the app tree; the accessibility tree may be incomplete."
-const PROBE_TTL_MS = 30000
+const PROBE_TTL_MS = 5000
 const SECURE_INPUT_TTL_MS = 500
 const DEFAULT_MAX_ELEMENTS = 1000
 const DEFAULT_WAIT_TIMEOUT_MS = 5000
@@ -976,7 +985,17 @@ class DarwinCuaBackend implements CuaBackend {
   ): Promise<CuaSnapshot> {
     const tree = await this.loadNativeTree(options, maxElements)
     if (tree.permission !== undefined) {
-      return this.unavailableSnapshot(generation, takenAt, maxElements, tree.permission, options.app)
+      // The helper's denial carries a generic message; the probe adds the
+      // responsible app's code identity so an unsigned build is named as such
+      // instead of telling the user to re-grant forever.
+      const probe = await this.probe()
+      return this.unavailableSnapshot(
+        generation,
+        takenAt,
+        maxElements,
+        probe.error ?? tree.permission,
+        options.app,
+      )
     }
     // A helper that accepted the command and then blew its own deadline is a
     // structured failure; falling through to the much slower JXA walk would
@@ -1213,15 +1232,11 @@ class DarwinCuaBackend implements CuaBackend {
     if (process.platform !== "darwin") return Promise.resolve(undefined)
     if (this.nativeHelperPromise === undefined) {
       this.nativeHelperPromise = (async () => {
-        const bundled =
-          process.env.OMNIA_AX_HELPER ??
-          ((process as { resourcesPath?: string }).resourcesPath === undefined
-            ? undefined
-            : join((process as { resourcesPath?: string }).resourcesPath!, "mac", "ax-helper"))
+        const bundled = bundledDarwinAxHelperPath((process as { resourcesPath?: string }).resourcesPath)
         if (bundled !== undefined && existsSync(bundled)) return bundled
-        const dir = join(homedir(), ".omnia", "bin")
-        const binary = join(dir, "ax-helper")
-        const source = join(dir, "ax-helper.swift")
+        const binary = cachedDarwinAxHelperPath()
+        const source = cachedDarwinAxHelperSourcePath()
+        const dir = dirname(binary)
         const temporary = `${binary}.tmp-${process.pid}`
         try {
           mkdirSync(dir, { recursive: true })
@@ -1249,6 +1264,17 @@ class DarwinCuaBackend implements CuaBackend {
           // processes compiling at once must never execute a half-written
           // binary or race each other's output.
           chmodSync(temporary, 0o755)
+          // Sign the runtime-compiled helper so the accessing process has a
+          // valid code identity; a failure here is not fatal because TCC
+          // attributes the request to the responsible app bundle.
+          await new Promise<void>((resolve) => {
+            execFile(
+              "/usr/bin/codesign",
+              ["--force", "--sign", "-", "--identifier", DARWIN_AX_HELPER_IDENTIFIER, temporary],
+              { timeout: 30000, maxBuffer: 1024 * 1024 },
+              () => resolve(),
+            )
+          })
           renameSync(temporary, binary)
           return binary
         } catch {
@@ -1345,6 +1371,19 @@ class DarwinCuaBackend implements CuaBackend {
     }
     if (this.probePending === undefined) {
       this.probePending = (async () => {
+        // The helper's trust command is the authoritative check because the
+        // helper is the process that reads the AX tree. It also reports the
+        // responsible app's code identity, which distinguishes a missing grant
+        // from an unsigned build whose grant can never match.
+        const trust = await this.runNative(
+          "trust",
+          { appPath: process.execPath },
+          DARWIN_SCRIPT_TIMEOUT_MS,
+        )
+        const status = isRecord(trust) && trust.ok === true ? parseDarwinAccessibilityStatus(trust) : undefined
+        if (status !== undefined) {
+          return status.trusted ? { ok: true } : { ok: false, error: darwinAccessibilityMessage(status) }
+        }
         // Snapshots must not require Automation: the native AX helper needs
         // only Accessibility, while System Events scripting needs Automation
         // for every target app. Probe native first so an Automation denial

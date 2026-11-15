@@ -6,6 +6,28 @@ const HOME_SESSION_HEADER_STICKY_TOP = 12
 const HOME_SESSION_HEADER_TEXT_HEIGHT = 16
 const HOME_SESSION_HEADER_FADE_DISTANCE = 16
 
+/**
+ * Decide whether a wheel gesture over the home page must be contained instead
+ * of scrolling the page. A nested scrollable keeps the gesture while it can
+ * still move in that direction; once it hits a boundary the home viewport must
+ * not scroll either. The home viewport itself is never contained — otherwise
+ * scrolling over the sticky header or the projects column would freeze.
+ */
+export function shouldContainWheel(input: {
+  insideViewport: boolean
+  nested: boolean
+  isViewport: boolean
+  deltaY: number
+  scrollTop: number
+  scrollHeight: number
+  clientHeight: number
+}) {
+  if (!input.insideViewport) return true
+  if (!input.nested || input.isViewport) return false
+  if (input.deltaY < 0) return input.scrollTop <= 0
+  return input.scrollTop + input.clientHeight >= input.scrollHeight - 1
+}
+
 export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>) {
   const [thumbTrack, setThumbTrack] = createSignal<HTMLDivElement>()
   const [hoverTarget, setHoverTarget] = createSignal<HTMLElement>()
@@ -98,11 +120,15 @@ export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>)
     if (!(event.target instanceof Element)) return
     const scrollable = event.target.closest<HTMLElement>("[data-scrollable]")
     if (
-      scrollable !== viewport &&
-      scrollable &&
-      (event.deltaY < 0
-        ? scrollable.scrollTop > 0
-        : scrollable.scrollTop < scrollable.scrollHeight - scrollable.clientHeight)
+      !shouldContainWheel({
+        insideViewport: viewport.contains(event.target),
+        nested: !!scrollable,
+        isViewport: scrollable === viewport,
+        deltaY: event.deltaY,
+        scrollTop: scrollable?.scrollTop ?? 0,
+        scrollHeight: scrollable?.scrollHeight ?? 0,
+        clientHeight: scrollable?.clientHeight ?? 0,
+      })
     )
       return
     event.preventDefault()

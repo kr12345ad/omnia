@@ -464,6 +464,7 @@ export function MessageTimeline(props: {
   const virtualRowKeys = createMemo(() => virtualizer.getVirtualItems().map((item) => item.key as string))
   createEffect(() => {
     props.setRevealMessage?.((id) => {
+      smoothScroll.cancel()
       const index = messageRowIndex().get(id)
       if (index === undefined) return
       virtualizer.scrollToIndex(index, { align: "center" })
@@ -542,6 +543,9 @@ export function MessageTimeline(props: {
       rootHeight: root.clientHeight,
     })
     if (!delta) return
+    // A wheel back up is the user taking the viewport; stop any eased jump
+    // before it writes another frame over the gesture.
+    if (delta < 0) smoothScroll.cancel()
     markBoundaryGesture({ root, target: event.target, delta, onMarkScrollGesture: props.onMarkScrollGesture })
   }
 
@@ -557,6 +561,7 @@ export function MessageTimeline(props: {
 
     const delta = prev - next
     if (!delta) return
+    if (delta < 0) smoothScroll.cancel()
 
     markBoundaryGesture({
       root: event.currentTarget,
@@ -576,6 +581,9 @@ export function MessageTimeline(props: {
 
   const handleListPointerMove = (event: PointerEvent) => {
     if (event.buttons !== 1) return
+    // A drag (text selection or the custom scrollbar thumb) is user intent;
+    // an eased jump must not keep writing underneath it.
+    smoothScroll.cancel()
     props.onMarkScrollGesture(event.target)
   }
 
@@ -584,6 +592,7 @@ export function MessageTimeline(props: {
     if (!key) return
     if (!isScrollKeyTarget(event.target, key)) return
     if (scrollKeyOwner(event.currentTarget, event.target, key) !== event.currentTarget) return
+    if (key === "up" || key === "page-up" || key === "home") smoothScroll.cancel()
     props.onMarkScrollGesture(event.currentTarget)
   }
 

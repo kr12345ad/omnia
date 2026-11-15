@@ -45,7 +45,18 @@ export function SettingsLeases() {
     () => [client(), refresh()] as const,
     async ([ops]) => {
       if (!ops) return []
-      return (await ops.leases.list({ includeInactive: true })).leases
+      try {
+        return (await ops.leases.list({ includeInactive: true })).leases
+      } catch (error) {
+        // Lease listing is optional. Keep the settings page usable against a
+        // control plane that does not implement /v1/ops yet.
+        showToast({
+          variant: "error",
+          title: language.t("ops.leases.error"),
+          description: error instanceof Error ? error.message : String(error),
+        })
+        return []
+      }
     },
   )
 

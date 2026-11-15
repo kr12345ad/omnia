@@ -1,5 +1,12 @@
 import type { Message, Part, ToolPart } from "@opencode-ai/sdk/v2"
-import { classifyReceiptTool, compact, toolDetail, type ReceiptPermissionDecision, type ReceiptToolKind } from "./session-receipt-data"
+import {
+  classifyReceiptTool,
+  collectReceiptFiles,
+  compact,
+  toolDetail,
+  type ReceiptPermissionDecision,
+  type ReceiptToolKind,
+} from "./session-receipt-data"
 
 export type ActionIndexKind = "prompt" | "reply" | "tool" | "receipt"
 
@@ -157,13 +164,11 @@ function receiptEntry(input: {
   assistantIDs: readonly string[]
 }): ActionIndexEntry | undefined {
   const tools = input.assistantIDs.flatMap((id) => (input.parts[id] ?? []).filter(isToolPart))
-  const files = [
-    ...new Set(
-      (input.message.summary?.diffs ?? []).flatMap((diff) =>
-        typeof diff.file === "string" ? [diff.file] : [],
-      ),
-    ),
-  ]
+  const assistants = input.messages.filter(
+    (item): item is Extract<Message, { role: "assistant" }> =>
+      item.role === "assistant" && input.assistantIDs.includes(item.id),
+  )
+  const files = collectReceiptFiles({ message: input.message, assistants, parts: input.parts })
   if (tools.length === 0 && files.length === 0) return
   const models = [
     ...new Set(

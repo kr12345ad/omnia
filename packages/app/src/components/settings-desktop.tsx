@@ -13,7 +13,21 @@ export function SettingsDesktop() {
   const [busy, setBusy] = createSignal(false)
   const [state] = createResource(
     () => [client(), refresh()] as const,
-    async ([ops]) => (ops ? (await ops.desktops.get()).state : undefined),
+    async ([ops]) => {
+      if (!ops) return undefined
+      try {
+        return (await ops.desktops.get()).state
+      } catch (error) {
+        // Desktop management is an optional control-plane capability; an older
+        // server must degrade to the default state instead of crashing settings.
+        showToast({
+          variant: "error",
+          title: language.t("ops.desktop.failed"),
+          description: error instanceof Error ? error.message : String(error),
+        })
+        return undefined
+      }
+    },
   )
 
   const desktops = () => state()?.desktops ?? []

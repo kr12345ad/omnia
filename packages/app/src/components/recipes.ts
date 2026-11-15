@@ -147,6 +147,11 @@ export interface RecipeDiff {
 const STORAGE_KEY = "omnia.recipes.v1"
 const MAX_RECIPES = 100
 
+// AI refinement may only describe the durable style vocabulary the UI knows.
+// Free-form traits it invents ("prefers source over artifacts", "wants a
+// verified macOS build") describe one task, not how the user works.
+export const RECIPE_TRAITS = new Set(["concise", "detailed", "contextual", "direct", "exploratory", "warm"])
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
@@ -197,13 +202,30 @@ function layout(value: unknown): RecipeLayout {
   }
 }
 
+function broadText(value: unknown, max: number): string | undefined {
+  const trimmed = text(value, max)
+  if (!trimmed) return
+  const cleaned = trimmed
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/(?:^|\s)[\w./-]+\.(?:[a-z0-9]{1,8})\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim()
+  return cleaned || undefined
+}
+
 function normalizePersona(value: unknown): RecipePersona | undefined {
   if (!isRecord(value)) return
   const communication = isRecord(value.communication) ? value.communication : {}
   const persona: RecipePersona = {}
-  const headline = text(value.headline, 180)
-  const about = text(value.about, 600)
-  const traits = uniqueStrings(value.traits, 8)
+  const headline = broadText(value.headline, 180)
+  const about = broadText(value.about, 600)
+  const traits = [
+    ...new Set(
+      uniqueStrings(value.traits, 12)
+        .map((trait) => trait.toLowerCase())
+        .filter((trait) => RECIPE_TRAITS.has(trait)),
+    ),
+  ].slice(0, 8)
   const tone = text(communication.tone, 40)
   const verbosity = text(communication.verbosity, 40)
   const directness = text(communication.directness, 40)

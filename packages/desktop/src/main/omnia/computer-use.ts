@@ -4,6 +4,7 @@ import { controlPlaneCall } from "./control-plane"
 import { createAgentTargetHighlight, type AgentTargetHighlight, type AgentTargetHighlightInput } from "./overlay"
 import { getOmniaDriver } from "./registry"
 import { enterpriseGuard } from "./enterprise"
+import { openAccessibilitySettings, readAccessibilityPermission, requestAccessibilityPermission } from "./accessibility"
 
 function modelPath(id: string): string {
   return `/v1/computer-use/models/${encodeURIComponent(id)}`
@@ -133,6 +134,9 @@ export function registerComputerUseIpcHandlers(): void {
 
   guarded("computer-use-models", async () => (await controlPlaneCall("/v1/computer-use/models", "GET")).models ?? [])
   guarded("computer-use-status", async () => (await controlPlaneCall("/v1/computer-use/status", "GET")).status)
+  guarded("computer-use-accessibility", () => readAccessibilityPermission())
+  guarded("computer-use-accessibility-request", () => requestAccessibilityPermission())
+  guarded("computer-use-accessibility-settings", () => openAccessibilitySettings())
   guarded("computer-use-settings", async () => (await controlPlaneCall("/v1/computer-use/settings", "GET")).settings)
   guarded("computer-use-settings-update", async (_event, patch: unknown) => {
     const json = await controlPlaneCall("/v1/computer-use/settings", "POST", patch)

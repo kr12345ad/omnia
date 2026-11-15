@@ -24,7 +24,7 @@ import { useServer } from "@/context/server"
 import { useServerSDK } from "@/context/server-sdk"
 import { useServerSync } from "@/context/server-sync"
 import { tabKey, useTabs } from "@/context/tabs"
-import { errorMessage, sortedRootSessions } from "@/pages/layout/helpers"
+import { errorMessage, sortedRootSessions, compareSessionTime } from "@/pages/layout/helpers"
 import { sessionPermissionRequest } from "@/pages/session/composer/session-request-tree"
 import { decode64 } from "@/utils/base64"
 import { sessionHref } from "@/utils/session-route"
@@ -60,11 +60,13 @@ const ROW_LABEL = "min-w-0 flex-1 truncate"
  * The v2 shell's conversation sidebar: a permanent left column that collapses to
  * an icon rail.
  *
- * It is the session list for the project in the address bar, grouped by recency
- * the way a chat product groups conversations, with the primary actions at the
+ * It is one conversation list for every open project, grouped by recency the
+ * way a chat product groups conversations, with the primary actions at the
  * top (new session, search) and the utility rows at the bottom (settings,
- * help). The collapsed rail is the same rows as icons, so nothing in
- * the column ever disappears — it only gets smaller.
+ * help). Switching tabs no longer swaps the list: a project's sessions stay in
+ * place while another project's tab is active. The collapsed rail is the same
+ * rows as icons, so nothing in the column ever disappears — it only gets
+ * smaller.
  */
 export function ShellSidebar() {
   const language = useLanguage()
@@ -128,11 +130,36 @@ export function ShellSidebar() {
     if (selected) return selected
     return projects()[0]?.worktree
   })
-  const child = createMemo(() => (directory() ? sync().child(directory()!) : undefined))
+  // The sidebar is a window-wide list, not a per-tab one. Merge the sessions of
+  // every open project and every open tab (an imported session's directory can
+  // be open as a tab before its project is registered) and order them as one
+  // recency list. Without this, opening an imported session swapped the entire
+  // sidebar to its source project and hid every other conversation.
+  const directories = createMemo(() => {
+    const dirs = new Set(projects().map((project) => project.worktree))
+    const active = directory()
+    if (active) dirs.add(active)
+    for (const tab of tabs.store) {
+      if (tab.server !== server.key) continue
+      const remembered = tabs.info[tabKey(tab)]?.directory
+      if (remembered) dirs.add(remembered)
+    }
+    return [...dirs]
+  })
   const sessions = createMemo(() => {
-    const store = child()?.[0]
-    if (!store) return [] as Session[]
-    return sortedRootSessions({ session: store.session, path: { directory: directory()! } }, Date.now())
+    const now = Date.now()
+    const seen = new Set<string>()
+    const merged: Session[] = []
+    for (const dir of directories()) {
+      const store = sync().child(dir)?.[0]
+      if (!store) continue
+      for (const session of sortedRootSessions({ session: store.session, path: { directory: dir } }, now)) {
+        if (seen.has(session.id)) continue
+        seen.add(session.id)
+        merged.push(session)
+      }
+    }
+    return merged.sort(compareSessionTime)
   })
   const filtered = createMemo(() => {
     const needle = query().trim().toLowerCase()
@@ -143,7 +170,7 @@ export function ShellSidebar() {
       // lazily, so this covers sessions the user has opened (and the Home
       // prefetch); the server-side index can widen it later without changing
       // this surface.
-      const store = child()?.[0]
+      const store = sync().child(session.directory)?.[0]
       return (store?.message[session.id] ?? []).some((message) =>
         (store?.part[message.id] ?? []).some(
           (part) => part.type === "text" && part.text.toLowerCase().includes(needle),

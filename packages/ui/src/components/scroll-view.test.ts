@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { canScrollKey, scrollKey, scrollTopFromThumbPointer } from "./scroll-view"
+import { canScrollKey, scrollKey, scrollTopFromThumbPointer, wheelDeltaPixels } from "./scroll-view"
 
 describe("scrollKey", () => {
   test("maps plain navigation keys", () => {
@@ -36,6 +36,20 @@ describe("canScrollKey", () => {
     expect(canScrollKey(element(50), "page-down")).toBe(true)
     expect(canScrollKey(element(200), "page-down")).toBe(false)
     expect(canScrollKey(element(0, 100, 100), "page-down")).toBe(false)
+  })
+})
+
+describe("wheelDeltaPixels", () => {
+  test("passes pixel deltas through", () => {
+    expect(wheelDeltaPixels({ delta: -24, deltaMode: 0, pageHeight: 600 })).toBe(-24)
+  })
+
+  test("converts line deltas", () => {
+    expect(wheelDeltaPixels({ delta: 3, deltaMode: 1, pageHeight: 600 })).toBe(48)
+  })
+
+  test("converts page deltas", () => {
+    expect(wheelDeltaPixels({ delta: -1, deltaMode: 2, pageHeight: 600 })).toBe(-600)
   })
 })
 

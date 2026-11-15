@@ -124,8 +124,14 @@ export const createDirSyncContext = (
       fetch: async (count = 10) => {
         const [store, setStore] = current()
         setStore("limit", (value) => value + count)
-        const response = await serverSDK.api.session.list({ directory, limit: store.limit, order: "desc" })
+        const response = await serverSDK.api.session.list({
+          directory,
+          parentID: null,
+          limit: store.limit,
+          order: "desc",
+        })
         const sessions = response.data
+          .filter((session) => !session.parentID)
           .map(normalizeSessionInfo)
           .sort((a, b) => cmp(a.id, b.id))
           .slice(0, store.limit)

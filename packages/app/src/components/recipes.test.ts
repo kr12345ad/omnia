@@ -41,6 +41,22 @@ describe("normalizeRecipe", () => {
     expect(normalizeRecipe("nope")).toBeUndefined()
   })
 
+  test("strips task-specific traits, URLs, and file paths from AI-tuned personas", () => {
+    const normalized = normalizeRecipe({
+      ...recipe,
+      persona: {
+        headline: "Outcome-driven builder who wants a verified macOS build at https://example.com/job",
+        about: "Insists the build runs on https://omnia.openfoodpantry.org and reads /src/app.ts first.",
+        traits: ["outcome-focused", "prefers source over artifacts", "Direct", "warm", "very direct"],
+      },
+      attachment: { source: "auto", refinedAt: 1, refinedBy: "provider/model" },
+    })
+    expect(normalized?.persona?.traits).toEqual(["direct", "warm"])
+    expect(normalized?.persona?.headline).not.toContain("http")
+    expect(normalized?.persona?.about).not.toContain("http")
+    expect(normalized?.persona?.about).not.toContain("/src/app.ts")
+  })
+
   test("repairs missing optional fields", () => {
     const normalized = normalizeRecipe({
       id: "r",

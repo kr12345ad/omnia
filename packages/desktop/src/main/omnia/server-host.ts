@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process"
-import { systemPreferences } from "electron"
 import { Cua, Daemon } from "@opencode-ai/omnia"
 
 // The Cua engine owns observation and semantic actions on every platform; the
@@ -74,18 +73,13 @@ function platformFallbacks(driver: Daemon.HostDriver, platform: "darwin" | "win3
 // The desktop app no longer embeds the Omnia server. This driver backs the
 // local runtime that registers with the hosted control plane and serves
 // computer-control commands through the signed remote channel.
-let accessibilityPromptShown = false
 export function createPlatformHostDriver(platform: NodeJS.Platform = process.platform): Daemon.HostDriver | undefined {
   if (platform === "darwin") {
-    // Trigger the macOS Accessibility prompt so the installed app registers in
-    // System Settings > Privacy & Security > Accessibility and can be enabled.
-    // Prompt at most once per launch: the system re-shows the dialog on every
-    // call while untrusted, which reads as the app nagging. After the user
-    // grants access they must relaunch the app for the grant to take effect.
-    if (!systemPreferences.isTrustedAccessibilityClient(false) && !accessibilityPromptShown) {
-      accessibilityPromptShown = true
-      systemPreferences.isTrustedAccessibilityClient(true)
-    }
+    // Never prompt from here. macOS attributes the AX helper to this app bundle,
+    // but an unsigned build cannot match the TCC grant it stored, so prompting
+    // at launch only re-shows the dialog on every launch without ever making
+    // the grant usable. The permission status surface verifies the helper's
+    // trust and requests access only when the user asks for it.
     const legacy = Daemon.createDarwinHostDriver()
     return Cua.createCuaHostDriver({ platform: "darwin", legacy: platformFallbacks(legacy, "darwin"), surface: legacy })
   }

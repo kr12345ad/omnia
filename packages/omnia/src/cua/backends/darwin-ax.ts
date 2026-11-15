@@ -8,8 +8,9 @@
 export const DARWIN_AX_HELPER = `import AppKit
 import ApplicationServices
 import Foundation
+import Security
 
-let permissionMessage = "macOS Accessibility permission is not granted for this app; enable it in System Settings > Privacy & Security > Accessibility and relaunch Omnia."
+let permissionMessage = "macOS Accessibility permission is not granted for this app; enable it in System Settings > Privacy & Security > Accessibility."
 
 func permissionFailure() -> [String: Any] {
     return [
@@ -20,9 +21,56 @@ func permissionFailure() -> [String: Any] {
     ]
 }
 
-func axTrusted() -> Bool {
-    let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: false] as CFDictionary
+func axTrusted(prompt: Bool = false) -> Bool {
+    let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
     return AXIsProcessTrustedWithOptions(options)
+}
+
+// TCC attributes a child process to its responsible app bundle, so the trust
+// check above reports the app's grant, not a second grant for this helper.
+// The code identity is reported alongside it because an unsigned/invalid app
+// cannot match the grant TCC stored, which makes permission appear granted in
+// System Settings while every AX call still fails with kAXErrorAPIDisabled.
+func codeIdentity(_ path: String) -> [String: Any] {
+    let url = URL(fileURLWithPath: path).resolvingSymlinksInPath() as CFURL
+    var staticCode: SecStaticCode?
+    guard SecStaticCodeCreateWithPath(url, [], &staticCode) == errSecSuccess, let staticCode else {
+        return ["path": path, "signed": false, "valid": false]
+    }
+    var information: CFDictionary?
+    let status = SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information)
+    guard status == errSecSuccess, let info = information as? [String: Any] else {
+        return ["path": path, "signed": false, "valid": false]
+    }
+    let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+    let valid = SecStaticCodeCheckValidity(staticCode, [], nil) == errSecSuccess
+    var result: [String: Any] = [
+        "path": path,
+        "signed": valid,
+        "valid": valid,
+        // CS_ADHOC means the signature only binds this exact build, so a
+        // rebuild invalidates a TCC grant that stores this code requirement.
+        "adhoc": (flags & 0x2) != 0,
+    ]
+    if let identifier = info[kSecCodeInfoIdentifier as String] as? String, !identifier.isEmpty {
+        result["identifier"] = identifier
+    }
+    if let team = info[kSecCodeInfoTeamIdentifier as String] as? String, !team.isEmpty {
+        result["teamIdentifier"] = team
+    }
+    if let unique = info[kSecCodeInfoUnique as String] as? Data {
+        result["cdhash"] = unique.map { String(format: "%02x", $0) }.joined()
+    }
+    return result
+}
+
+func enclosingBundlePath(_ executable: String) -> String? {
+    var url = URL(fileURLWithPath: executable).resolvingSymlinksInPath()
+    while url.path != "/" && !url.path.isEmpty {
+        if url.pathExtension.lowercased() == "app" { return url.path }
+        url.deleteLastPathComponent()
+    }
+    return nil
 }
 
 func axAttr(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -505,20 +553,50 @@ func commandFocus(_ params: [String: Any]) -> [String: Any] {
     return error == .success ? ["ok": true] : ["ok": false, "error": "the element cannot take focus"]
 }
 
+// Trust verification used by the app's permission UI and by the backend's
+// probe. It answers for the exact process that reads the AX tree instead of
+// asking Electron, whose own systemPreferences check can disagree with the
+// helper when the app is unsigned or when several app copies are installed.
+func commandTrust(_ params: [String: Any]) -> [String: Any] {
+    let executable = (CommandLine.arguments.first ?? "ax-helper")
+    let resolvedExecutable = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path
+    let appTarget = (params["appPath"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        ?? enclosingBundlePath(resolvedExecutable)
+    var result: [String: Any] = [
+        "ok": true,
+        "trusted": axTrusted(),
+        "helperPath": resolvedExecutable,
+        "helper": codeIdentity(resolvedExecutable),
+        "pid": Int(ProcessInfo.processInfo.processIdentifier),
+    ]
+    if let appTarget {
+        result["app"] = codeIdentity(appTarget)
+    }
+    if let bundle = enclosingBundlePath(resolvedExecutable) {
+        result["bundle"] = bundle
+    }
+    return result
+}
+
 func main() {
     let arguments = CommandLine.arguments
-    guard arguments.count >= 3 else {
-        print("{\\"ok\\":false,\\"error\\":\\"usage: ax-helper <command> <json>\\"}")
+    guard arguments.count >= 2 else {
+        print("{\\"ok\\":false,\\"error\\":\\"usage: ax-helper <command> [json]\\"}")
         return
     }
-    guard let data = arguments[2].data(using: .utf8),
-          let params = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-    else {
-        print("{\\"ok\\":false,\\"error\\":\\"invalid parameters\\"}")
-        return
+    var params: [String: Any] = [:]
+    if arguments.count >= 3 {
+        guard let data = arguments[2].data(using: .utf8),
+              let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else {
+            print("{\\"ok\\":false,\\"error\\":\\"invalid parameters\\"}")
+            return
+        }
+        params = parsed
     }
     let result: [String: Any]
     switch arguments[1] {
+    case "trust": result = commandTrust(params)
     case "snapshot": result = commandSnapshot(params)
     case "generation": result = commandGeneration(params)
     case "window": result = commandWindow(params)

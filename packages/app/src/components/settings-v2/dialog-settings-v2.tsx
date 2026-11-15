@@ -36,13 +36,15 @@ export const DialogSettings: Component<{
   const tabs = useTabs()
   const serverSync = useServerSync()
   const [tab, setTab] = createSignal(props.defaultValue ?? "general")
+  let root: HTMLDivElement | undefined
   // Each tab shares the same scroll container. Without this reset, opening a
   // short tab after scrolling General leaves its header above the viewport.
+  // Scope the reset to this dialog: another layered dialog may own panels too.
   createEffect(() => {
     tab()
     if (typeof requestAnimationFrame !== "function") return
     requestAnimationFrame(() => {
-      document.querySelectorAll<HTMLElement>(".settings-v2-panel").forEach((panel) => {
+      root?.querySelectorAll<HTMLElement>(".settings-v2-panel").forEach((panel) => {
         panel.scrollTop = 0
         panel.scrollLeft = 0
       })
@@ -80,6 +82,7 @@ export const DialogSettings: Component<{
   return (
     <Dialog size="x-large" variant="settings" class="settings-v2-dialog">
       <TabsV2
+        ref={root}
         orientation="vertical"
         variant="settings"
         value={activeTab()}

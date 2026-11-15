@@ -262,7 +262,7 @@ ObjC.import('ApplicationServices')
 function main() {
   try {
     if ($.AXIsProcessTrusted() !== true) {
-      return JSON.stringify({ error: 'permission', message: 'macOS Accessibility permission is not granted for this app; enable it in System Settings > Privacy & Security > Accessibility and relaunch Omnia.' })
+      return JSON.stringify({ error: 'permission', message: 'macOS Accessibility permission is not granted for this app; enable it in System Settings > Privacy & Security > Accessibility. If it is already enabled there, remove the stale Omnia entry and add this build again.' })
     }
   } catch (error) {}
   var se = Application('System Events')
@@ -1086,7 +1086,7 @@ JSON.stringify({ ok: true })
         score: this.accessibility === "available" ? 0.8 : 0,
         reason:
           this.accessibility === "unavailable"
-            ? "macOS Accessibility permission is not granted for this app; enable it in System Settings > Privacy & Security > Accessibility and relaunch Omnia."
+            ? "macOS Accessibility permission is not granted for this app; enable it in System Settings > Privacy & Security > Accessibility. If it is already enabled there, remove the stale Omnia entry and add this build again."
             : "AXUIElement trees are read through System Events; System Settings > Privacy & Security > Accessibility must allow Omnia.",
       },
       {

@@ -26,7 +26,22 @@ export function SettingsWatches() {
   const [busy, setBusy] = createSignal(false)
   const [watches] = createResource(
     () => [client(), refresh()] as const,
-    async ([ops]) => (ops ? (await ops.watches.list()).watches : []),
+    async ([ops]) => {
+      if (!ops) return []
+      try {
+        return (await ops.watches.list()).watches
+      } catch (error) {
+        // Watch tasks are an optional control-plane feature. A server that
+        // predates /v1/ops/watches must not take the whole settings page (and
+        // the renderer error boundary) down with it.
+        showToast({
+          variant: "error",
+          title: language.t("ops.watches.error"),
+          description: error instanceof Error ? error.message : String(error),
+        })
+        return []
+      }
+    },
   )
 
   const create = async () => {

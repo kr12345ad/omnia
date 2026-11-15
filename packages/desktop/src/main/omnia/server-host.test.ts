@@ -9,6 +9,14 @@ import { fakeElectron as sharedElectron } from "../../../test-support/electron"
 const fakeElectron = {
   ...sharedElectron,
   app: { ...sharedElectron.app, getAppPath: () => "." },
+  // Creating the driver must never ask macOS for Accessibility: the old code
+  // prompted once per launch, which re-showed the dialog forever for a build
+  // whose grant could not match.
+  systemPreferences: {
+    isTrustedAccessibilityClient: () => {
+      throw new Error("createPlatformHostDriver must not check or prompt for Accessibility")
+    },
+  },
 }
 
 plugin({

@@ -36,26 +36,26 @@ export function SessionReceiptsButton() {
       .filter((turn) => turn.text.length > 0)
     return dedupeReceiptTurns(all).reverse()
   })
-  const latest = createMemo(() => turns()[0])
-  const receipt = createMemo(() => {
+  // The pill is a session summary, not a summary of the newest turn. A fresh
+  // turn with no tool calls must not reset it to 0f/0a while earlier turns in
+  // the same session still hold files and actions.
+  const receipts = createMemo(() => {
     const id = sessionID()
-    const turn = latest()
-    if (!id || !turn) return undefined
-    return buildSessionReceipt({
-      sessionID: id,
-      messageID: turn.messageID,
-      messages: sync().data.message[id] ?? [],
-      parts: sync().data.part,
-      decisions: notification.inbox.decisions(id),
-      pendingPermissions: sync().data.permission[id] ?? [],
-    })
+    if (!id) return []
+    return turns().map((turn) =>
+      buildSessionReceipt({
+        sessionID: id,
+        messageID: turn.messageID,
+        messages: sync().data.message[id] ?? [],
+        parts: sync().data.part,
+        decisions: notification.inbox.decisions(id),
+        pendingPermissions: sync().data.permission[id] ?? [],
+      }),
+    )
   })
-  const actions = createMemo(() =>
-    receipt()
-      ? Object.values(receipt()!.counts).reduce((total, count) => total + count, 0)
-      : 0,
-  )
-  const verified = createMemo(() => receipt()?.verification ?? "unverified")
+  const files = createMemo(() => new Set(receipts().flatMap((item) => item.files)).size)
+  const actions = createMemo(() => receipts().reduce((total, item) => total + item.tools.length, 0))
+  const verified = createMemo(() => receipts()[0]?.verification ?? "unverified")
 
   const open = () => {
     const id = sessionID()
@@ -74,7 +74,7 @@ export function SessionReceiptsButton() {
       >
         <IconV2 name="receipt" size="small" class="shrink-0" />
         <span class="session-ops-pill-label">{language.t("ops.attention.receipts.short")}</span>
-        <span class="session-ops-pill-meta">{receipt()?.files.length ?? 0}f</span>
+        <span class="session-ops-pill-meta">{files()}f</span>
         <span class="session-ops-dot" data-status={verified()} aria-hidden="true" />
         <span class="session-ops-pill-meta session-ops-pill-actions">{actions()}a</span>
       </button>

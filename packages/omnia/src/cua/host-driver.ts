@@ -57,6 +57,11 @@ import type {
 // maxElements * 2 nodes) and stays bounded on every platform.
 const FIND_SNAPSHOT_ELEMENTS = 10_000
 
+// Permission changes happen while the app is running. Re-checking capabilities
+// on this interval lets a grant made in System Settings take effect without a
+// relaunch, while the sync getter still answers immediately from the cache.
+const CAPABILITY_TTL_MS = 5000
+
 // The observation a resolved ref came from. Every engine action the driver
 // issues carries it, so the remote computer can refuse a pair that no longer
 // matches instead of rebinding to whatever now shares the ref string.
@@ -135,6 +140,7 @@ export class CuaHostDriver implements HostDriver {
   private legacyDriver: CuaLegacyFallbacks | undefined
   private capabilityPromise: Promise<CuaCapabilities | undefined> | undefined
   private capabilityCache: CuaCapabilities | undefined
+  private capabilityCheckedAt = 0
   private fallbackCount = 0
 
   constructor(options: CuaHostDriverOptions = {}) {
@@ -148,7 +154,18 @@ export class CuaHostDriver implements HostDriver {
   }
 
   get capabilities(): readonly CapabilitySupport[] {
-    return [...withInputPermission(this.legacy().capabilities()), ...cuaCapabilitySupport(this.capabilityCache)]
+    const legacy = withInputPermission(this.legacy().capabilities())
+    const cua = cuaCapabilitySupport(this.capabilityCache)
+    if (this.engine.platform !== "darwin") return [...legacy, ...cua]
+    // The legacy driver asks System Events for its own accessibility state at
+    // construction and can stay stale after a grant. On macOS the native helper
+    // is the process that reads the tree, so its probed state is the one the
+    // readiness surfaces must show.
+    return [
+      ...legacy.filter((capability) => capability.capability !== "accessibility"),
+      cuaAccessibilitySupport(this.capabilityCache),
+      ...cua,
+    ]
   }
 
   // The engine is primary, but when the platform cannot run it (missing
@@ -953,17 +970,24 @@ export class CuaHostDriver implements HostDriver {
   }
 
   private refreshCapabilities(): Promise<CuaCapabilities | undefined> {
+    if (
+      this.capabilityPromise === undefined &&
+      this.capabilityCache !== undefined &&
+      Date.now() - this.capabilityCheckedAt < CAPABILITY_TTL_MS
+    ) {
+      return Promise.resolve(this.capabilityCache)
+    }
     if (this.capabilityPromise === undefined) {
       this.capabilityPromise = this.engine.capabilities().then(
         (capabilities) => {
           this.capabilityCache = capabilities
+          this.capabilityCheckedAt = Date.now()
           return capabilities
         },
-        () => {
-          this.capabilityPromise = undefined
-          return undefined
-        },
-      )
+        () => undefined,
+      ).finally(() => {
+        this.capabilityPromise = undefined
+      })
     }
     return this.capabilityPromise
   }
@@ -977,6 +1001,19 @@ function legacyIdentity(platform: CuaPlatform): { id: string; backend: string } 
   if (platform === "darwin") return { id: "darwin-host", backend: "macos-ax" }
   if (platform === "win32") return { id: "windows-host", backend: "windows-uia" }
   return { id: "linux-host", backend: "linux-at-spi" }
+}
+
+function cuaAccessibilitySupport(capabilities: CuaCapabilities | undefined): CapabilitySupport {
+  const available = capabilities?.snapshot === true
+  return {
+    capability: "accessibility",
+    status: capabilities === undefined ? "unknown" : available ? "available" : "unavailable",
+    score: available ? 0.8 : 0,
+    reason: available
+      ? "Accessibility trees are read through the native macOS helper."
+      : capabilities?.limits[0] ??
+        "macOS Accessibility permission is not granted; enable Omnia in System Settings > Privacy & Security > Accessibility.",
+  }
 }
 
 function cuaCapabilitySupport(capabilities: CuaCapabilities | undefined): CapabilitySupport[] {

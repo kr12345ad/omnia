@@ -8,6 +8,7 @@ import { SettingsListV2 } from "./settings-v2/parts/list"
 import { SettingsRowV2 } from "./settings-v2/parts/row"
 import { SettingsDesktop } from "./settings-desktop"
 import type {
+  ComputerUseAccessibilityStatus,
   ComputerUseModelState,
   ComputerUseModelStatus,
   ComputerUseRuntimeStatus,
@@ -32,6 +33,15 @@ const STATE_LABEL = {
   UNLOADING: "settings.computerUse.state.unloading",
   FAILED: "settings.computerUse.state.failed",
   DISABLED: "settings.computerUse.state.disabled",
+} as const
+
+const ACCESSIBILITY_LABEL = {
+  granted: "settings.computerUse.accessibility.granted",
+  denied: "settings.computerUse.accessibility.denied",
+  unsigned: "settings.computerUse.accessibility.unsigned",
+  mismatch: "settings.computerUse.accessibility.mismatch",
+  unknown: "settings.computerUse.accessibility.unknown",
+  unsupported: "settings.computerUse.accessibility.unsupported",
 } as const
 
 type StatusTone = "active" | "muted" | "danger"
@@ -65,6 +75,12 @@ function StatusPill(props: { tone: StatusTone; label: string }) {
   )
 }
 
+function accessibilityTone(state: ComputerUseAccessibilityStatus["state"]): StatusTone {
+  if (state === "granted" || state === "unsupported") return "active"
+  if (state === "denied" || state === "unknown") return "muted"
+  return "danger"
+}
+
 export const SettingsComputerUse = () => {
   const language = useLanguage()
   const platform = usePlatform()
@@ -76,6 +92,7 @@ export const SettingsComputerUse = () => {
     runtimes: [] as ComputerUseRuntimeStatus[],
     status: undefined as ComputerUseStatus | undefined,
     settings: undefined as ComputerUseSettings | undefined,
+    accessibility: undefined as ComputerUseAccessibilityStatus | undefined,
     error: "",
     loading: true,
     busy: "",
@@ -85,13 +102,14 @@ export const SettingsComputerUse = () => {
   const refresh = async () => {
     if (!api) return
     try {
-      const [models, runtimes, status, settings] = await Promise.all([
+      const [models, runtimes, status, settings, accessibility] = await Promise.all([
         api.models(),
         api.runtimes(),
         api.status(),
         api.settings(),
+        api.accessibility?.().catch(() => undefined),
       ])
-      setStore({ models, runtimes, status, settings, error: "", loading: false })
+      setStore({ models, runtimes, status, settings, accessibility, error: "", loading: false })
     } catch (error) {
       setStore("error", error instanceof Error ? error.message : String(error))
       setStore("loading", false)
@@ -157,6 +175,18 @@ export const SettingsComputerUse = () => {
     })
 
   const driverAvailable = () => cuaDriver()?.available === true
+  const accessibility = () => store.accessibility
+  const fixAccessibility = () =>
+    run("accessibility", async () => {
+      if (!api) return
+      const next = await api.requestAccessibility()
+      setStore("accessibility", next)
+      // An unsigned build can never hold the grant, so sending the user to
+      // System Settings would be a dead end. The updated reason explains the
+      // signing step instead.
+      if (next.state === "granted" || next.state === "unsupported" || next.state === "unsigned") return
+      await api.openAccessibilitySettings()
+    })
 
   return (
     <>
@@ -212,6 +242,41 @@ export const SettingsComputerUse = () => {
                     }
                   />
                 </SettingsRowV2>
+
+                <Show when={accessibility()}>
+                  {(permission) => (
+                    <SettingsRowV2
+                      title={language.t("settings.computerUse.accessibility.title")}
+                      description={permission().reason ?? language.t("settings.computerUse.accessibility.description")}
+                    >
+                      <div class="flex items-center gap-2">
+                        <StatusPill
+                          tone={accessibilityTone(permission().state)}
+                          label={language.t(
+                            ACCESSIBILITY_LABEL[permission().state] ??
+                              "settings.computerUse.accessibility.unknown",
+                          )}
+                        />
+                        <Show
+                          when={
+                            permission().state !== "granted" &&
+                            permission().state !== "unsupported" &&
+                            permission().state !== "unsigned"
+                          }
+                        >
+                          <Button
+                            variant="secondary"
+                            size="small"
+                            disabled={store.busy === "accessibility"}
+                            onClick={() => void fixAccessibility()}
+                          >
+                            {language.t("settings.computerUse.accessibility.fix")}
+                          </Button>
+                        </Show>
+                      </div>
+                    </SettingsRowV2>
+                  )}
+                </Show>
 
                 <SettingsRowV2
                   title={language.t("settings.computerUse.runtime.title")}
