@@ -24,6 +24,9 @@ const DEFAULT_PAIR_RELAY_URL = "https://omnia.openfoodpantry.org"
 const RELAY_REQUEST_TIMEOUT_MS = 3_000
 const RELAY_POLL_INTERVAL_MS = 1_000
 const RELAY_TTL_MS = 5 * 60_000
+const PRODUCTION_POLL_INTERVAL_MS = 1_000
+const PRODUCTION_SIGNAL_TIMEOUT_MS = 45_000
+const PRODUCTION_ANSWER_TIMEOUT_MS = 20_000
 
 export interface WebRtcServerTarget {
   readonly url: string
@@ -39,12 +42,32 @@ export interface WebRtcPairing {
   /** The link to encode and copy: a relay link or an omnia:// LAN link. */
   readonly link: string
   readonly qr: string
-  readonly mode: "lan" | "relay"
+  readonly mode: "lan" | "relay" | "production"
   readonly expiresAt?: number
+  /** A local-network payload the UI can offer when the production service is unavailable. */
+  readonly fallback?: {
+    readonly link: string
+    readonly qr: string
+  }
+}
+
+/**
+ * The control-plane operations a production phone pairing needs. The desktop
+ * main process supplies them so this module never reads the session token or
+ * chooses a control-plane URL itself.
+ */
+export interface ProductionPairingAdapter {
+  ensureRegistered(): Promise<{ computerId: string; serverUrl: string } | undefined>
+  createCode(name: string): Promise<{ code: string; expiresAt: number; serverUrl: string }>
+  cancelCode(code: string): Promise<void>
+  listComputers(): Promise<Array<{ id: string; name?: string }>>
+  signal(computerId: string, params: unknown, timeoutMs?: number): Promise<unknown>
 }
 
 export interface WebRtcHost {
   readonly pairing: () => Promise<WebRtcPairing>
+  /** Answers a link signal the desktop's own remote agent received. */
+  readonly signal: (params: unknown) => Promise<unknown>
   readonly close: () => Promise<void>
 }
 
@@ -232,6 +255,8 @@ export async function startWebRtcHost(options: {
   /** Relay origin. Defaults to OMNIA_PAIR_RELAY_URL, then the production relay. null or "off" disables it. */
   relayUrl?: string | null
   relayFetch?: typeof fetch
+  /** Production pairing through the control plane's computer-pair claim. */
+  production?: ProductionPairingAdapter
 }): Promise<WebRtcHost> {
   const token = randomBytes(32).toString("base64url")
   const peers = new Set<RTCPeerConnection>()
@@ -240,7 +265,11 @@ export async function startWebRtcHost(options: {
   const sockets = new Map<string, { socket: WebSocket; channel: RTCDataChannel }>()
   const relayBase = resolveRelayUrl(options.relayUrl)
   const relayFetch = options.relayFetch ?? fetch
+  const production = options.production
   let relayActive: { pc: RTCPeerConnection; abort: AbortController; connected: boolean } | undefined
+  let productionActive:
+    | { pc?: RTCPeerConnection; abort: AbortController; linkId: string; code?: string; connected: boolean }
+    | undefined
   let server: Server | undefined
   let port = 0
 
@@ -253,9 +282,32 @@ export async function startWebRtcHost(options: {
     void active.pc.close().catch(() => undefined)
   }
 
+  const stopProduction = () => {
+    const active = productionActive
+    if (active === undefined) return
+    productionActive = undefined
+    active.abort.abort()
+    if (active.pc !== undefined) {
+      peers.delete(active.pc)
+      void active.pc.close().catch(() => undefined)
+    }
+    if (active.code !== undefined) void production?.cancelCode(active.code).catch(() => undefined)
+  }
+
   const send = (channel: RTCDataChannel, value: unknown) => {
     if (channel.readyState !== "open") return
     channel.send(JSON.stringify(value))
+  }
+
+  // A large conversation can be several megabytes. Sending every 16 KiB chunk
+  // as fast as the SCTP stack accepts it overflows the browser's receive
+  // buffer, and the stream then never reaches response-end. Wait for the
+  // channel to drain before queueing the next chunk.
+  const sendBackpressured = async (channel: RTCDataChannel, value: unknown) => {
+    while (channel.readyState === "open" && channel.bufferedAmount > 1_000_000) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    send(channel, value)
   }
 
   const finish = (channel: RTCDataChannel, id: string, value: unknown) => {
@@ -299,7 +351,7 @@ export async function startWebRtcHost(options: {
       if (name === "content-length" || name === "connection" || name === "transfer-encoding") return
       responseHeaders[name] = value
     })
-    send(channel, {
+    await sendBackpressured(channel, {
       type: "response-start",
       id: request.id,
       status: response.status,
@@ -313,7 +365,7 @@ export async function startWebRtcHost(options: {
           const next = await reader.read()
           if (next.done) break
           for (let offset = 0; offset < next.value.byteLength; offset += MAX_CHUNK_BYTES) {
-            send(channel, {
+            await sendBackpressured(channel, {
               type: "response-chunk",
               id: request.id,
               data: chunk(next.value.subarray(offset, offset + MAX_CHUNK_BYTES)),
@@ -333,7 +385,8 @@ export async function startWebRtcHost(options: {
       }
     }
 
-    finish(channel, request.id, { type: "response-end", id: request.id })
+    await sendBackpressured(channel, { type: "response-end", id: request.id })
+    pending.delete(request.id)
   }
 
   const startRequest = (channel: RTCDataChannel, message: Extract<Incoming, { type: "request-start" }>) => {
@@ -552,9 +605,7 @@ export async function startWebRtcHost(options: {
   // Relay mode publishes an offer and waits for the phone's answer. The LAN
   // signaling server stays up: if the production relay is missing, refusing,
   // or slow, pairing() falls back to the QR path that already worked.
-  const startRelayPairing = async (): Promise<WebRtcPairing | undefined> => {
-    if (relayBase === undefined) return undefined
-    stopRelay()
+  const createOfferPeer = async (label: string) => {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
     const abort = new AbortController()
     const channel = pc.createDataChannel("omnia", { ordered: true })
@@ -565,16 +616,25 @@ export async function startWebRtcHost(options: {
       peers.delete(pc)
       void pc.close().catch(() => undefined)
       if (relayActive?.pc === pc) relayActive = undefined
+      if (productionActive?.pc === pc) productionActive = undefined
     })
+    await pc.setLocalDescription(await pc.createOffer())
+    await waitForIce(pc)
+    const local = pc.localDescription
+    if (!local) throw new Error(`The ${label} offer has no local description.`)
+    return { pc, abort, sdp: local.sdp }
+  }
+
+  const startRelayPairing = async (): Promise<WebRtcPairing | undefined> => {
+    if (relayBase === undefined) return undefined
+    stopRelay()
+    let peer: Awaited<ReturnType<typeof createOfferPeer>> | undefined
     try {
-      await pc.setLocalDescription(await pc.createOffer())
-      await waitForIce(pc)
-      const local = pc.localDescription
-      if (!local) throw new Error("The relay offer has no local description.")
+      peer = await createOfferPeer("relay")
       const response = await relayFetch(`${relayBase}/v1/pair`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ offer: { type: "offer", sdp: local.sdp }, name: "Omnia Desktop" }),
+        body: JSON.stringify({ offer: { type: "offer", sdp: peer.sdp }, name: "Omnia Desktop" }),
         signal: AbortSignal.timeout(RELAY_REQUEST_TIMEOUT_MS),
       })
       if (!response.ok) throw new Error(`The pairing relay answered ${response.status}.`)
@@ -590,8 +650,8 @@ export async function startWebRtcHost(options: {
           ? serverLink
           : `${relayBase}/pair/${encodeURIComponent(body.id)}`
       const expiresAt = typeof body.expiresAt === "number" ? body.expiresAt : Date.now() + RELAY_TTL_MS
-      relayActive = { pc, abort, connected: false }
-      void pollRelayAnswer(pc, relayBase, body.id, expiresAt, abort.signal)
+      relayActive = { pc: peer.pc, abort: peer.abort, connected: false }
+      void pollRelayAnswer(peer.pc, relayBase, body.id, expiresAt, peer.abort.signal)
       options.log?.("phone relay pairing ready", { id: body.id, expiresAt })
       return { url, token, link, qr: await renderQr(link), mode: "relay", expiresAt }
     } catch (error) {
@@ -599,17 +659,23 @@ export async function startWebRtcHost(options: {
         error: error instanceof Error ? error.message : String(error),
       })
       relayActive = undefined
-      abort.abort()
-      peers.delete(pc)
-      await pc.close().catch(() => undefined)
+      peer?.abort.abort()
+      if (peer) {
+        peers.delete(peer.pc)
+        await peer.pc.close().catch(() => undefined)
+      }
       return undefined
     }
   }
 
-  const answer = async (request: SignalRequest): Promise<{ sdp: string; type: "answer" }> => {
+  const answer = async (
+    request: SignalRequest,
+    onPeer?: (pc: RTCPeerConnection) => void,
+  ): Promise<{ sdp: string; type: "answer" }> => {
     if (typeof request.sdp !== "string" || request.sdp.length === 0) throw new Error("The offer has no SDP.")
     const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
     peers.add(pc)
+    onPeer?.(pc)
     const close = () => {
       peers.delete(pc)
       void pc.close().catch(() => undefined)
@@ -680,16 +746,143 @@ export async function startWebRtcHost(options: {
   const lanLink = `omnia://pair?v=1&url=${encodeURIComponent(url)}&token=${encodeURIComponent(token)}`
   let qr: string | undefined
 
-  options.log?.("phone signaling ready", { url, port, relay: relayBase })
+  const closeProductionPeer = () => {
+    const active = productionActive
+    if (active?.pc !== undefined) {
+      peers.delete(active.pc)
+      void active.pc.close().catch(() => undefined)
+    }
+    if (active?.code !== undefined) void production?.cancelCode(active.code).catch(() => undefined)
+    productionActive = undefined
+  }
+
+  const isLinkOffer = (value: unknown, linkId: string): value is { kind: "offer"; sdp: string; linkId: string } => {
+    if (typeof value !== "object" || value === null) return false
+    const record = value as Record<string, unknown>
+    return (
+      record.kind === "offer" &&
+      typeof record.sdp === "string" &&
+      record.sdp.startsWith("v=0") &&
+      record.linkId === linkId
+    )
+  }
+
+  const awaitProductionPhone = async (abort: AbortSignal, expiresAt: number, linkId: string) => {
+    const marker = `omnia-mobile:${linkId}`
+    let phone: { id: string } | undefined
+    while (!abort.aborted && Date.now() < expiresAt) {
+      try {
+        const computers = await production!.listComputers()
+        phone = computers.find((computer) => computer.name === marker)
+        if (phone !== undefined) break
+      } catch (error) {
+        options.log?.("phone production computer list failed", {
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+      await delay(PRODUCTION_POLL_INTERVAL_MS)
+    }
+    if (abort.aborted) return
+    if (phone === undefined) {
+      options.log?.("phone production pairing expired", { linkId })
+      closeProductionPeer()
+      return
+    }
+    try {
+      // The phone cannot call the desktop's signal route, so the desktop asks
+      // the phone's signed runtime for its offer. The answer then goes back
+      // through the same queue; the data channel is created by the phone and
+      // attached by the existing answer path.
+      const offer = await production!.signal(phone.id, { kind: "request-offer", linkId }, PRODUCTION_SIGNAL_TIMEOUT_MS)
+      if (abort.aborted) return
+      if (!isLinkOffer(offer, linkId)) {
+        options.log?.("phone production returned an invalid offer", { linkId })
+        closeProductionPeer()
+        return
+      }
+      const value = await answer({ sdp: offer.sdp }, (pc) => {
+        if (productionActive?.linkId === linkId) productionActive.pc = pc
+      })
+      await production!.signal(phone.id, { kind: "answer", sdp: value.sdp, linkId }, PRODUCTION_ANSWER_TIMEOUT_MS)
+      if (productionActive?.linkId === linkId) productionActive.connected = true
+      options.log?.("phone production answer sent", { linkId })
+    } catch (error) {
+      if (abort.aborted) return
+      options.log?.("phone production signal failed", {
+        linkId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      closeProductionPeer()
+    }
+  }
+
+  // Production pairing claims a control-plane code on the phone, then uses the
+  // phone's signed remote runtime as the signal channel. The desktop keeps the
+  // answer peer in memory; only the SDP bodies cross the control plane.
+  const startProductionPairing = async (): Promise<WebRtcPairing | undefined> => {
+    if (production === undefined) return undefined
+    stopProduction()
+    stopRelay()
+    try {
+      const registration = await production.ensureRegistered()
+      if (registration === undefined) return undefined
+      const code = await production.createCode("Omnia Mobile")
+      const linkId = randomBytes(16).toString("base64url")
+      const base = code.serverUrl.replace(/\/+$/, "")
+      const link = `${base}/pair/${encodeURIComponent(code.code)}?link=${encodeURIComponent(linkId)}`
+      const abort = new AbortController()
+      productionActive = { abort, linkId, code: code.code, connected: false }
+      void awaitProductionPhone(abort.signal, code.expiresAt, linkId)
+      options.log?.("phone production pairing ready", { linkId, expiresAt: code.expiresAt })
+      return {
+        url,
+        token,
+        link,
+        qr: await renderQr(link),
+        mode: "production",
+        expiresAt: code.expiresAt,
+        fallback: { link: lanLink, qr: await renderQr(lanLink) },
+      }
+    } catch (error) {
+      options.log?.("phone production unavailable; using LAN signaling", {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      closeProductionPeer()
+      return undefined
+    }
+  }
+
+  // The desktop's own remote agent calls this when a link signal arrives. It
+  // answers a phone offer through the same path the production handshake uses.
+  const signal = async (params: unknown): Promise<unknown> => {
+    if (typeof params !== "object" || params === null) throw new Error("The link signal must be an object.")
+    const record = params as Record<string, unknown>
+    if (record.kind === "probe") return { ok: true, kind: "probe" }
+    if (record.kind !== "offer") throw new Error("The link signal must be an offer.")
+    if (typeof record.sdp !== "string" || record.sdp.length === 0) throw new Error("The link offer has no SDP.")
+    const active = productionActive
+    if (active === undefined || active.connected) throw new Error("No phone pairing is waiting for this link.")
+    if (record.linkId !== active.linkId) throw new Error("The link signal does not match this pairing.")
+    const value = await answer({ sdp: record.sdp }, (pc) => {
+      if (productionActive?.linkId === active.linkId) productionActive.pc = pc
+    })
+    return { kind: "answer", sdp: value.sdp, linkId: active.linkId }
+  }
+
+  options.log?.("phone signaling ready", { url, port, relay: relayBase, production: production !== undefined })
 
   return {
     pairing: async () => {
+      const claimed = await startProductionPairing()
+      if (claimed !== undefined) return claimed
       const relay = await startRelayPairing()
       if (relay !== undefined) return relay
       qr ??= await renderQr(lanLink)
       return { url, token, link: lanLink, qr, mode: "lan" }
     },
+    signal,
     close: async () => {
+      stopProduction()
       stopRelay()
       for (const request of pending.values()) request.abort.abort()
       pending.clear()

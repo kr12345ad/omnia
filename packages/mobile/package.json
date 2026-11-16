@@ -11,7 +11,9 @@
     "typecheck": "tsgo --noEmit",
     "copy": "rm -rf www && mkdir -p www && cp -R dist/. www/",
     "sync": "bun run build && bun run copy && bunx cap sync android",
-    "build:android": "bun run sync && cd android && ./gradlew assembleDebug"
+    "build:android": "bun run sync && cd android && ./gradlew assembleDebug",
+    "test:jscard": "bun ./script/verify-jscard.ts",
+    "test:composer": "bun ./script/verify-composer.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",
@@ -19,11 +21,13 @@
     "@capacitor/core": "^8.6.2",
     "@opencode-ai/app": "workspace:*",
     "@opencode-ai/sdk": "workspace:*",
+    "@opencode-ai/session-ui": "workspace:*",
     "jsqr": "1.4.0",
     "solid-js": "catalog:"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",
+    "@playwright/test": "catalog:",
     "@types/bun": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

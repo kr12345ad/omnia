@@ -1597,6 +1597,35 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
       json(response, 404, { ok: false, error: `Unknown computer ${computerId}.` })
       return true
     }
+    if (segments.length === 5 && segments[4] === "signal" && parsed.method === "POST") {
+      // The signed-in desktop delivers a typed link signal to a computer's
+      // remote runtime and waits for its answer. The phone never calls this
+      // route: it authenticates its own command poll and result instead.
+      if (!isTrustedDesktopRequest(context, request)) {
+        json(response, 403, { ok: false, error: "Only the signed-in desktop can signal a computer." })
+        return true
+      }
+      const body = (await readBoundBody(context, request)) as Record<string, unknown> | undefined
+      const signal = isRecord(body) ? body.signal : undefined
+      if (!isRecord(signal)) {
+        json(response, 400, { ok: false, error: "The signal field must be an object." })
+        return true
+      }
+      const timeout =
+        isRecord(body) && typeof body.timeoutMs === "number" && Number.isFinite(body.timeoutMs)
+          ? Math.max(1, Math.min(body.timeoutMs, 50_000))
+          : undefined
+      try {
+        const result = await context.remote.signal(computerId, signal, timeout)
+        json(response, 200, { ok: true, result })
+      } catch (error) {
+        json(response, 400, {
+          ok: false,
+          error: error instanceof Error ? error.message : "The link signal failed.",
+        })
+      }
+      return true
+    }
     if (segments.length === 5 && segments[4] === "commands" && parsed.method === "GET") {
       if (!(await authorizeRemoteRequest(context, request, parsed, computerId, Buffer.alloc(0)))) {
         remoteUnauthenticated(response)

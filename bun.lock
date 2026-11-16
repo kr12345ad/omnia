@@ -573,11 +573,13 @@
         "@capacitor/core": "^8.6.2",
         "@opencode-ai/app": "workspace:*",
         "@opencode-ai/sdk": "workspace:*",
+        "@opencode-ai/session-ui": "workspace:*",
         "jsqr": "1.4.0",
         "solid-js": "catalog:",
       },
       "devDependencies": {
         "@capacitor/cli": "^8.6.2",
+        "@playwright/test": "catalog:",
         "@types/bun": "catalog:",
         "typescript": "catalog:",
         "vite": "catalog:",

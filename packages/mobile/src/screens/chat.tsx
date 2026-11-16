@@ -1,21 +1,23 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js"
+import { attachmentSizeError } from "../state"
 import { onBack } from "../back"
 import { Spinner } from "../components/ui"
 import { ChatDrawer } from "./chat/drawer"
 import { ChatHeader } from "./chat/header"
-import { Composer } from "./chat/composer"
+import { Composer, type DraftAttachment } from "./chat/composer"
 import { friendlyError } from "./chat/errors"
 import { MessageView } from "./chat/message"
 import type { ChatScreenProps } from "./types"
 
 type RetryAction =
-  | { kind: "send"; text: string; sessionID?: string }
+  | { kind: "send"; text: string; sessionID?: string; files?: File[] }
   | { kind: "load" }
   | { kind: "new" }
 
 export function ChatScreen(props: ChatScreenProps) {
   const [drawerOpen, setDrawerOpen] = createSignal(false)
   const [draft, setDraft] = createSignal("")
+  const [attachments, setAttachments] = createSignal<DraftAttachment[]>([])
   const [scrolled, setScrolled] = createSignal(false)
   const [localError, setLocalError] = createSignal<string>()
   const [dismissed, setDismissed] = createSignal<string>()
@@ -25,6 +27,7 @@ export function ChatScreen(props: ChatScreenProps) {
   let contentEl: HTMLDivElement | undefined
   let stick = true
   let resizeObserver: ResizeObserver | undefined
+  let attachmentID = 0
 
   const scrollToEnd = (force = false) => {
     if (!scrollEl) return
@@ -79,7 +82,7 @@ export function ChatScreen(props: ChatScreenProps) {
         const state = part.state
         return total + state.status.length + ("output" in state ? state.output.length : 0)
       }
-      if (part.type === "file") return total + part.url.length
+      if (part.type === "file") return total + (part.filename?.length ?? part.mime.length)
       return total
     }, 0)
   })
@@ -112,11 +115,11 @@ export function ChatScreen(props: ChatScreenProps) {
             setRetryAction({ kind: "load" })
             return
           }
-          dispatchSend(action.text, false)
+          dispatchSend(action.text, action.files ?? [], false)
         })
         return
       }
-      dispatchSend(action.text, false)
+      dispatchSend(action.text, action.files ?? [], false)
       return
     }
 
@@ -143,8 +146,10 @@ export function ChatScreen(props: ChatScreenProps) {
 
   const startSession = () => {
     const previous = draft()
+    const previousAttachments = attachments()
     setDrawerOpen(false)
     setDraft("")
+    setAttachments([])
     setDismissed(undefined)
     setLocalError(undefined)
     setRetryAction(undefined)
@@ -152,6 +157,7 @@ export function ChatScreen(props: ChatScreenProps) {
 
     if (!props.app.store.directory) {
       setDraft((current) => current || previous)
+      restoreAttachments(previousAttachments.map((attachment) => attachment.file))
       setLocalError("The desktop has no project open.")
       setRetryAction({ kind: "new" })
       return
@@ -165,6 +171,7 @@ export function ChatScreen(props: ChatScreenProps) {
       })
       .catch((cause) => {
         setDraft((current) => current || previous)
+        restoreAttachments(previousAttachments.map((attachment) => attachment.file))
         setLocalError(friendlyError(cause))
         setRetryAction({ kind: "new" })
       })
@@ -184,22 +191,54 @@ export function ChatScreen(props: ChatScreenProps) {
 
   const openDrawer = () => setDrawerOpen(true)
 
-  const dispatchSend = (text: string, restoreDraft: boolean) => {
+  const attach = (files: File[]) => {
+    const problem = attachmentSizeError(files)
+    if (problem) {
+      setLocalError(problem)
+      return
+    }
+    setLocalError(undefined)
+    setAttachments((current) => [
+      ...current,
+      ...files.map((file) => ({ id: `attachment-${Date.now()}-${attachmentID++}`, file })),
+    ])
+  }
+
+  const removeAttachment = (id: string) => {
+    setAttachments((current) => current.filter((attachment) => attachment.id !== id))
+  }
+
+  const restoreAttachments = (files?: File[]) => {
+    if (!files?.length) return
+    setAttachments((current) =>
+      current.length > 0
+        ? current
+        : files.map((file, index) => ({ id: `attachment-${Date.now()}-${index}`, file })),
+    )
+  }
+
+  const dispatchSend = (text: string, files: File[], restoreDraft: boolean) => {
     const value = text.trim()
-    if (!value) return
+    if (!value && files.length === 0) return
+
+    const restore = () => {
+      if (!restoreDraft) return
+      setDraft((current) => current || value)
+      restoreAttachments(files)
+    }
 
     void (async () => {
       try {
         if (!props.app.store.sessionID) {
           if (!props.app.store.directory) {
-            if (restoreDraft) setDraft((current) => current || value)
+            restore()
             setLocalError("The desktop has no project open.")
-            setRetryAction({ kind: "send", text: value })
+            setRetryAction({ kind: "send", text: value, files })
             return
           }
           await props.app.newSession()
           if (props.app.store.error) {
-            if (restoreDraft) setDraft((current) => current || value)
+            restore()
             setRetryAction({ kind: "load" })
             return
           }
@@ -207,37 +246,43 @@ export function ChatScreen(props: ChatScreenProps) {
 
         const sessionID = props.app.store.sessionID
         if (!sessionID) {
-          if (restoreDraft) setDraft((current) => current || value)
+          restore()
           setLocalError("The desktop has no project open.")
-          setRetryAction({ kind: "send", text: value })
+          setRetryAction({ kind: "send", text: value, files })
           return
         }
 
-        await props.app.send(value)
+        await props.app.send(value, files)
         if (props.app.store.error) {
-          if (restoreDraft) setDraft((current) => current || value)
-          setRetryAction({ kind: "send", text: value, sessionID })
+          restore()
+          setRetryAction({ kind: "send", text: value, sessionID, files })
           return
         }
-        if (!restoreDraft) setDraft((current) => (current.trim() === value ? "" : current))
         setRetryAction(undefined)
       } catch (cause) {
-        if (restoreDraft) setDraft((current) => current || value)
+        restore()
         setLocalError(friendlyError(cause))
-        setRetryAction({ kind: "send", text: value, sessionID: props.app.store.sessionID })
+        setRetryAction({ kind: "send", text: value, files, sessionID: props.app.store.sessionID })
       }
     })()
   }
 
   const send = (text: string) => {
     const value = text.trim()
-    if (!value) return
+    const files = attachments().map((attachment) => attachment.file)
+    if (!value && files.length === 0) return
     setDraft("")
+    setAttachments([])
     setDismissed(undefined)
     setLocalError(undefined)
     setRetryAction(undefined)
     jumpToBottom()
-    dispatchSend(value, true)
+    dispatchSend(value, files, true)
+  }
+
+  const runAction = (text: string) => {
+    jumpToBottom()
+    dispatchSend(text, [], false)
   }
 
   createEffect(() => {
@@ -279,7 +324,13 @@ export function ChatScreen(props: ChatScreenProps) {
     <div class="m-app chat-screen">
       <style>{chatCss}</style>
 
-      <ChatHeader title={title()} scrolled={scrolled()} onMenu={openDrawer} onModels={() => props.onOpenModels()} />
+      <ChatHeader
+        title={title()}
+        scrolled={scrolled()}
+        onMenu={openDrawer}
+        onModels={() => props.onOpenModels()}
+        onNewSession={startSession}
+      />
 
       <main
         class="m-scroll chat-scroll"
@@ -309,7 +360,9 @@ export function ChatScreen(props: ChatScreenProps) {
               }
             >
               <div class="m-chat chat-thread">
-                <For each={props.app.store.messages}>{(message) => <MessageView message={message} />}</For>
+                <For each={props.app.store.messages}>
+                  {(message) => <MessageView message={message} onAction={runAction} />}
+                </For>
                 <Show when={showThinking()}>
                   <div class="chat-thinking" role="status">
                     <span class="chat-thinking-spinner" />
@@ -326,9 +379,11 @@ export function ChatScreen(props: ChatScreenProps) {
         value={draft()}
         onChange={(value) => setDraft(value)}
         onSend={send}
+        attachments={attachments()}
+        onAttach={attach}
+        onRemoveAttachment={removeAttachment}
         onAbort={() => void props.app.abort()}
         onOpenVoice={() => props.onOpenVoice()}
-        onNewSession={startSession}
         streaming={props.app.store.streaming}
         empty={empty()}
         error={error()}
@@ -353,7 +408,7 @@ export function ChatScreen(props: ChatScreenProps) {
   )
 }
 
-const chatCss = `
+export const chatCss = `
 .chat-title-chevron {
   display: grid;
   place-items: center;
@@ -367,6 +422,8 @@ const chatCss = `
 .chat-copy-icon:focus-visible,
 .chat-copy-text:focus-visible,
 .chat-file:focus-visible,
+.chat-attachment-remove:focus-visible,
+.chat-attach-option:focus-visible,
 .chat-error-retry:focus-visible,
 .chat-error-dismiss:focus-visible,
 .chat-drawer button:focus-visible,
@@ -672,6 +729,159 @@ const chatCss = `
 
 .chat-suggestion {
   scroll-snap-align: start;
+}
+
+.chat-attach-anchor {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.chat-attach-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chat-attach-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: transparent;
+}
+
+.chat-attach-menu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  min-width: 204px;
+  padding: 6px;
+  border: 1px solid var(--m-border);
+  border-radius: 14px;
+  background: var(--m-bg);
+  box-shadow: var(--m-shadow);
+}
+
+.chat-attach-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--m-text);
+  font-size: 16px;
+  text-align: left;
+}
+
+.chat-attach-option:active {
+  background: var(--m-bg-press);
+}
+
+.chat-attach-option-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: var(--m-text-secondary);
+}
+
+.chat-attach-option-label {
+  flex: 1;
+}
+
+.chat-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  max-width: var(--m-content-max);
+  max-height: 148px;
+  margin: 0 auto 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-attachment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--m-border);
+  border-radius: 12px;
+  background: var(--m-bg-elevated);
+}
+
+.chat-attachment-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  background: var(--m-bg);
+  color: var(--m-text-secondary);
+}
+
+.chat-attachment-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.chat-attachment-name {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--m-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-attachment-size {
+  color: var(--m-text-tertiary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.chat-attachment-remove {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--m-muted);
+}
+
+.chat-attachment-remove:active {
+  background: var(--m-bg-press);
+}
+
+.chat-file-thumb {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  background: var(--m-bg);
+  object-fit: cover;
 }
 
 .chat-composer {

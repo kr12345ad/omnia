@@ -606,8 +606,13 @@ export type WebRtcPairing = {
   readonly link: string
   /** An SVG document for the QR code. */
   readonly qr: string
-  readonly mode: "lan" | "relay"
+  readonly mode: "lan" | "relay" | "production"
   readonly expiresAt?: number
+  /** A local-network payload the UI can show when the production service is unavailable. */
+  readonly fallback?: {
+    readonly link: string
+    readonly qr: string
+  }
 }
 
 export const { use: usePlatform, provider: PlatformProvider } = createSimpleContext({

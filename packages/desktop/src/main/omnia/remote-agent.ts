@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { app, ipcMain } from "electron"
 import { decryptString, encryptString, writeSecretFile } from "./secret-storage"
 import { Browser, Daemon, Pairing, Remote } from "@opencode-ai/omnia"
-import { controlPlaneAuth, controlPlaneFingerprint, fetchControlPlane } from "./control-plane"
+import { controlPlaneAuth, controlPlaneCall, controlPlaneFingerprint, fetchControlPlane } from "./control-plane"
 import { readBillingEntitlement } from "./billing"
 import { readAuthSession } from "./auth-session"
 import { enterpriseFeature, enterpriseGuard, enterpriseProfile, enterpriseServerUrl } from "./enterprise"
@@ -30,6 +30,14 @@ let registeredFingerprint: string | undefined
 let suppressedFingerprint: string | undefined
 let registering = false
 let runtimeDriverUnregister: (() => void) | undefined
+let linkSignalHandler: ((params: unknown) => Promise<unknown>) | undefined
+
+// The WebRTC host registers the one-time pairing capability here. The remote
+// agent only calls it for a `link-signal` command the server delivered, and the
+// host checks the pairing id before it answers.
+export function setLinkSignalHandler(handler: ((params: unknown) => Promise<unknown>) | undefined): void {
+  linkSignalHandler = handler
+}
 
 function configFile(): string {
   return join(app.getPath("userData"), "remote-agent.json")
@@ -296,6 +304,12 @@ async function start(
     driver: tracked,
     browser,
     keyStorage: remoteKeyStorage(),
+    onLinkSignal: (params) => {
+      if (linkSignalHandler === undefined) {
+        return Promise.reject(new Error("Link signaling is not available on this computer."))
+      }
+      return linkSignalHandler(params)
+    },
     ...(options.keys === undefined ? {} : { keys: options.keys }),
   })
   agent.start()
@@ -695,6 +709,116 @@ export async function registerWithControlPlane(): Promise<{ computerId: string; 
     createControlPlaneDriver({ computerId: body.computerId, capabilities: driver.capabilities ?? [] }),
   )
   return controlPlane
+}
+
+export async function ensurePhonePairingRegistration(): Promise<{ computerId: string; serverUrl: string } | undefined> {
+  // Prefer the runtime that is already registered with the control plane.
+  // Only refuse when a remote-host config exists and no control-plane runtime
+  // is running; re-registering in that case would stop the existing host.
+  if (controlPlane !== undefined && agent?.running === true) return controlPlane
+  if (config !== undefined) return undefined
+  if (controlPlaneAuth() === undefined) return undefined
+  try {
+    return await registerWithControlPlane()
+  } catch {
+    return undefined
+  }
+}
+
+export async function createPhonePairingCode(name: string): Promise<{
+  code: string
+  expiresAt: number
+  serverUrl: string
+}> {
+  const json = await controlPlaneCall("/v1/computers/pair", "POST", { name })
+  const pairing = json.pairing as { code?: unknown; expiresAt?: unknown } | undefined
+  if (typeof pairing?.code !== "string") throw new Error("The Omnia Server did not return a pairing code.")
+  const configured = resolvedControlPlaneUrl()
+  const serverUrl =
+    configured !== undefined && configured.startsWith("https://")
+      ? configured
+      : typeof json.serverUrl === "string" && json.serverUrl.length > 0
+        ? json.serverUrl
+        : configured
+  if (serverUrl === undefined) throw new Error("The control plane URL is not configured.")
+  return {
+    code: pairing.code,
+    expiresAt: typeof pairing.expiresAt === "number" ? pairing.expiresAt : Date.now() + 10 * 60_000,
+    serverUrl: serverUrl.replace(/\/+$/, ""),
+  }
+}
+
+export async function cancelPhonePairingCode(code: string): Promise<void> {
+  await controlPlaneCall(`/v1/computers/pair/${encodeURIComponent(code)}`, "DELETE").catch(() => undefined)
+}
+
+export async function listControlPlaneComputers(): Promise<Array<{ id: string; name?: string }>> {
+  const response = await fetchControlPlane("/v1/computers", { signal: AbortSignal.timeout(5_000) })
+  const json = (await response.json().catch(() => ({}))) as { computers?: unknown }
+  if (!response.ok) throw new Error(`Listing control-plane computers failed with HTTP ${response.status}.`)
+  const computers = Array.isArray(json.computers) ? json.computers : []
+  return computers.flatMap((item) => {
+    if (typeof item !== "object" || item === null) return []
+    const record = item as Record<string, unknown>
+    if (typeof record.id !== "string") return []
+    return [{ id: record.id, ...(typeof record.name === "string" ? { name: record.name } : {}) }]
+  })
+}
+
+/**
+ * Delivers a typed link payload to a paired phone and returns its answer.
+ *
+ * The deployed control plane does not expose `/remote/signal` yet, so the
+ * fallback uses the remote command queue's read-only `find` pass-through. Both
+ * paths are authenticated by the desktop's client token and answered by the
+ * phone's own signed remote runtime; the payload never enters a URL or log.
+ */
+export async function signalControlPlaneComputer(
+  computerId: string,
+  params: unknown,
+  timeoutMs = 30_000,
+): Promise<unknown> {
+  const path = `/v1/computers/${encodeURIComponent(computerId)}`
+  const direct = await fetchControlPlane(`${path}/remote/signal`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ signal: params, timeoutMs }),
+    signal: AbortSignal.timeout(timeoutMs + 5_000),
+  })
+  if (direct.status !== 404) {
+    const body = (await direct.json().catch(() => ({}))) as { ok?: unknown; result?: unknown; error?: unknown }
+    if (!direct.ok || body.ok !== true) {
+      throw new Error(
+        typeof body.error === "string"
+          ? body.error
+          : `The control plane rejected the link signal (${direct.status}).`,
+      )
+    }
+    return body.result
+  }
+  const record = typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {}
+  const query = JSON.stringify({ omnia: "link-signal", ...record })
+  const response = await fetchControlPlane(`${path}/find`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query }),
+    signal: AbortSignal.timeout(timeoutMs + 5_000),
+  })
+  const body = (await response.json().catch(() => ({}))) as {
+    ok?: unknown
+    result?: { observation?: { id?: unknown } }
+    error?: unknown
+  }
+  if (!response.ok || body.ok !== true) {
+    throw new Error(
+      typeof body.error === "string"
+        ? body.error
+        : `The control plane rejected the link signal (${response.status}).`,
+    )
+  }
+  const encoded = body.result?.observation?.id
+  if (typeof encoded !== "string") return { ok: true }
+  return JSON.parse(encoded) as unknown
 }
 
 export async function syncControlPlaneRegistration(): Promise<void> {

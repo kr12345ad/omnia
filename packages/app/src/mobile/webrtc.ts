@@ -17,7 +17,22 @@ export type RemotePairing = {
   readonly link: string
 }
 
-export type Pairing = LanPairing | RemotePairing
+/**
+ * A production pairing code claimed through the public computer-pair endpoint.
+ *
+ * The code is single-use and short-lived. `linkId` is a second capability the
+ * desktop creates with the code; the desktop only accepts the phone's answer
+ * when it carries the same id, so a stray signal cannot take over the pairing.
+ */
+export type ClaimPairing = {
+  readonly kind: "claim"
+  readonly relay: string
+  readonly code: string
+  readonly linkId: string
+  readonly link: string
+}
+
+export type Pairing = LanPairing | RemotePairing | ClaimPairing
 
 export type PairingPayload = Pairing & { readonly version: 1 }
 
@@ -34,13 +49,25 @@ const STUN = "stun:stun.l.google.com:19302"
 export const DEFAULT_PAIR_RELAY = "https://omnia.openfoodpantry.org"
 
 const REMOTE_ID = /^[A-Za-z0-9_-]{16,64}$/
+const LINK_ID = /^[A-Za-z0-9_-]{16,64}$/
 
 export function parsePairingPayload(raw: string): Pairing | undefined {
   const trimmed = raw.trim()
   if (!trimmed) return
   if (trimmed.startsWith("{")) {
     try {
-      const value = JSON.parse(trimmed) as { url?: unknown; token?: unknown; link?: unknown }
+      const value = JSON.parse(trimmed) as {
+        kind?: unknown
+        relay?: unknown
+        code?: unknown
+        linkId?: unknown
+        url?: unknown
+        token?: unknown
+        link?: unknown
+      }
+      if (value.kind === "claim") {
+        return claimFromParts(value.relay, value.code, value.linkId, value.link)
+      }
       if (typeof value.link === "string") return parseRemoteLink(value.link)
       if (typeof value.url === "string" && typeof value.token === "string") {
         return { kind: "lan", url: value.url, token: value.token }
@@ -60,6 +87,8 @@ export function parsePairingPayload(raw: string): Pairing | undefined {
     // Legacy pairing codes used `http://host:port/#CODE`. Accept them so a
     // phone can join a desktop that has not been updated yet.
     if (url.hash.length > 1) {
+      const claim = claimFromHash(url)
+      if (claim !== undefined) return claim
       return { kind: "lan", url: url.origin, token: decodeURIComponent(url.hash.slice(1)) }
     }
   } catch {
@@ -69,6 +98,7 @@ export function parsePairingPayload(raw: string): Pairing | undefined {
 
 /** The link a phone should keep so it can reconnect later. */
 export function pairingLink(pairing: Pairing): string {
+  if (pairing.kind === "claim") return pairing.link
   if (pairing.kind === "remote") return pairing.link
   return `omnia://pair?v=1&url=${encodeURIComponent(pairing.url)}&token=${encodeURIComponent(pairing.token)}`
 }
@@ -80,7 +110,8 @@ function parseRemoteLink(raw: string): RemotePairing | undefined {
       const parsed = parseOmniaLink(url)
       return parsed?.kind === "remote" ? parsed : undefined
     }
-    return remoteFromPage(url)
+    const parsed = remoteFromPage(url)
+    return parsed?.kind === "remote" ? parsed : undefined
   } catch {
     return undefined
   }
@@ -96,18 +127,70 @@ function parseOmniaLink(url: URL): Pairing | undefined {
     if (relay === undefined) return
     return { kind: "remote", relay, id, link: `${relay}/pair/${id}` }
   }
+  if (url.host === "pair" && url.pathname === "/claim") {
+    return claimFromParts(
+      url.searchParams.get("relay") ?? DEFAULT_PAIR_RELAY,
+      url.searchParams.get("code"),
+      url.searchParams.get("link"),
+      url.searchParams.get("url"),
+    )
+  }
   const target = url.searchParams.get("url")
   const token = url.searchParams.get("token")
   if (target && token) return { kind: "lan", url: target, token }
   return
 }
 
-function remoteFromPage(url: URL): RemotePairing | undefined {
+function remoteFromPage(url: URL): Pairing | undefined {
+  if (url.pathname === "/pair/claim" || url.pathname === "/pair/claim/") {
+    return claimFromParts(
+      url.origin,
+      url.searchParams.get("code"),
+      url.searchParams.get("link"),
+      url.searchParams.get("url"),
+    )
+  }
   const match = url.pathname.match(/^\/pair\/([^/]+)\/?$/)
   if (match === null) return
-  const id = decodeURIComponent(match[1]!)
-  if (!REMOTE_ID.test(id)) return
-  return { kind: "remote", relay: url.origin, id, link: `${url.origin}/pair/${id}` }
+  const value = decodeURIComponent(match[1]!)
+  const claim = claimFromParts(url.origin, value, url.searchParams.get("link"), undefined)
+  if (claim !== undefined) return claim
+  if (!REMOTE_ID.test(value)) return
+  return { kind: "remote", relay: url.origin, id: value, link: `${url.origin}/pair/${value}` }
+}
+
+function claimFromHash(url: URL): ClaimPairing | undefined {
+  const claim = claimFromParts(url.origin, url.hash.slice(1), url.searchParams.get("link"), undefined)
+  if (claim !== undefined) return claim
+  return undefined
+}
+
+function claimFromParts(
+  relay: unknown,
+  code: unknown,
+  linkId: unknown,
+  link: unknown,
+): ClaimPairing | undefined {
+  if (typeof relay !== "string" || typeof code !== "string") return undefined
+  if (typeof linkId !== "string" || !LINK_ID.test(linkId)) return undefined
+  const normalizedRelay = normalizeRelay(relay)
+  if (normalizedRelay === undefined) return undefined
+  const normalizedCode = normalizeClaimCode(code)
+  if (normalizedCode === undefined) return undefined
+  const canonical = `${normalizedRelay}/pair/${encodeURIComponent(normalizedCode)}?link=${encodeURIComponent(linkId)}`
+  return {
+    kind: "claim",
+    relay: normalizedRelay,
+    code: normalizedCode,
+    linkId,
+    link: typeof link === "string" && link.startsWith("omnia://") ? link : canonical,
+  }
+}
+
+export function normalizeClaimCode(value: string): string | undefined {
+  const cleaned = value.toUpperCase().replace(/[^A-Z0-9]/g, "")
+  if (cleaned.length !== 8) return undefined
+  return `${cleaned.slice(0, 4)}-${cleaned.slice(4)}`
 }
 
 function normalizeRelay(value: string): string | undefined {
@@ -243,6 +326,13 @@ export class WebRtcTransport implements SocketHost {
   private send(value: unknown): void {
     if (this.channel.readyState !== "open") return
     this.channel.send(JSON.stringify(value))
+  }
+
+  private async sendBackpressured(value: unknown): Promise<void> {
+    while (this.channel.readyState === "open" && this.channel.bufferedAmount > 1_000_000) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    this.send(value)
   }
 
   private receive(data: unknown): void {
@@ -392,7 +482,11 @@ export class WebRtcTransport implements SocketHost {
       length: body.byteLength,
     })
     for (let offset = 0; offset < body.byteLength; offset += MAX_CHUNK_BYTES) {
-      this.send({ type: "request-chunk", id, data: encodeChunk(body.subarray(offset, offset + MAX_CHUNK_BYTES)) })
+      await this.sendBackpressured({
+        type: "request-chunk",
+        id,
+        data: encodeChunk(body.subarray(offset, offset + MAX_CHUNK_BYTES)),
+      })
     }
     this.send({ type: "request-end", id })
 
@@ -407,6 +501,9 @@ export class WebRtcTransport implements SocketHost {
     origin = "https://omnia.openfoodpantry.org",
     onState?: (state: WebRtcState) => void,
   ): Promise<WebRtcTransport> {
+    if (pairing.kind === "claim") {
+      throw new Error("This pairing code must be claimed by Omnia Mobile.")
+    }
     if (pairing.kind === "remote") return connectRemotePairing(pairing, origin, onState)
     return connectLan(pairing, origin, onState)
   }

@@ -1791,6 +1791,8 @@ export const dict = {
     "Open Omnia on your phone, tap Scan QR code, and point it at this screen. Both devices must be on the same network.",
   "mobile.connect.hint.relay":
     "Scan this code or open the link on your phone. It works from any network and expires in five minutes.",
+  "mobile.connect.hint.production":
+    "Scan this code or open the link on your phone. The phone pairs through your Omnia account and connects directly to this desktop over WebRTC, even on another network.",
   "mobile.connect.refresh": "New code",
   "mobile.connect.copy": "Copy pairing link",
   "mobile.connect.copied": "Pairing link copied",
@@ -1800,4 +1802,7 @@ export const dict = {
   "mobile.connect.expired": "This code expired",
   "mobile.connect.mode.lan": "Local network",
   "mobile.connect.mode.relay": "Relay",
+  "mobile.connect.mode.production": "Omnia account",
+  "mobile.connect.fallback.lan": "Use local network",
+  "mobile.connect.fallback.production": "Use Omnia account",
 }

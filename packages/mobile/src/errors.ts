@@ -50,7 +50,7 @@ export function isAuthError(error: unknown): boolean {
 export function isPermanentPairingError(error: unknown): boolean {
   if (isAuthError(error)) return true
   const raw = stripURLs(errorText(error))
-  return /no longer available|expired|not an omnia|invalid (?:answer|offer)|no local description|rejected the pairing/i.test(
+  return /no longer available|expired|already used|one-time code|pairing code|not an omnia|invalid (?:answer|offer)|no local description|rejected the pairing/i.test(
     raw,
   )
 }

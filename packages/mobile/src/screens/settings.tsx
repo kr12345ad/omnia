@@ -92,7 +92,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
   const diagnosticHost = () => {
     const value = pairing()
     if (!value) return "Not paired"
-    if (value.kind === "remote") {
+    if (value.kind === "remote" || value.kind === "claim") {
       try {
         return new URL(value.link).host
       } catch {
@@ -104,7 +104,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
   const desktopLabel = () => {
     const value = pairing()
     if (!value) return "Not paired"
-    if (value.kind === "lan") return "Your desktop"
+    if (value.kind === "lan" || value.kind === "claim") return "Your desktop"
     const host = diagnosticHost()
     return isLoopbackHost(host) ? "Your desktop" : host
   }
@@ -159,6 +159,10 @@ export function SettingsScreen(props: SettingsScreenProps) {
     const value = pairing()
     if (!value) {
       setLocal("connectionNotice", "This phone is not paired with a desktop.")
+      return
+    }
+    if (value.kind === "claim") {
+      setLocal("connectionNotice", "This pairing used a one-time code. Ask the desktop for a new code.")
       return
     }
     try {

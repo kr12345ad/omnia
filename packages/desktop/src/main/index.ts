@@ -56,11 +56,17 @@ import {
 } from "./omnia/browser-view"
 import {
   agentEventSource,
+  cancelPhonePairingCode,
+  createPhonePairingCode,
   createRemoteBrowserHandler,
+  ensurePhonePairingRegistration,
+  listControlPlaneComputers,
   readRegisteredComputerId,
   resolvedControlPlaneUrl,
+  setLinkSignalHandler,
   setNativeActionObserver,
   setRemoteBrowserHandler,
+  signalControlPlaneComputer,
 } from "./omnia/remote-agent"
 import { createLegalController } from "./legal"
 import { registerWslIpcHandlers } from "./wsl/ipc"
@@ -459,6 +465,7 @@ const main = Effect.gen(function* () {
   logger.log("tray created", { available: tray !== undefined })
   app.once("will-quit", () => tray?.destroy())
   app.once("will-quit", () => {
+    setLinkSignalHandler(undefined)
     void webrtcHost?.then((host) => host.close()).catch(() => undefined)
     webrtcHost = undefined
   })
@@ -477,16 +484,28 @@ const main = Effect.gen(function* () {
     getWebRtcPairing: async () => {
       try {
         const target = await Effect.runPromise(Deferred.await(serverReady))
-        webrtcHost ??= startWebRtcHost({
-          server: {
-            url: target.url,
-            username: target.username ?? undefined,
-            password: target.password ?? undefined,
-          },
-          log: (message, data) => logger.log(message, data),
-        })
+        webrtcHost ??= (async () => {
+          const host = await startWebRtcHost({
+            server: {
+              url: target.url,
+              username: target.username ?? undefined,
+              password: target.password ?? undefined,
+            },
+            log: (message, data) => logger.log(message, data),
+            production: {
+              ensureRegistered: ensurePhonePairingRegistration,
+              createCode: createPhonePairingCode,
+              cancelCode: cancelPhonePairingCode,
+              listComputers: listControlPlaneComputers,
+              signal: signalControlPlaneComputer,
+            },
+          })
+          setLinkSignalHandler((params) => host.signal(params))
+          return host
+        })()
         return await (await webrtcHost).pairing()
       } catch (error) {
+        webrtcHost = undefined
         logger.error("failed to start phone pairing", error)
         return null
       }

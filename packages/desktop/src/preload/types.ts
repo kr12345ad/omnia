@@ -260,8 +260,12 @@ export type ElectronAPI = {
       token: string
       link: string
       qr: string
-      mode: "lan" | "relay"
+      mode: "lan" | "relay" | "production"
       expiresAt?: number
+      fallback?: {
+        link: string
+        qr: string
+      }
     } | null>
   }
   killSidecar: () => Promise<void>

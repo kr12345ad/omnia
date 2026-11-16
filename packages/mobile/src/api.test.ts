@@ -10,6 +10,7 @@ import {
   listSessions,
   mergeSessions,
   orderSessions,
+  promptParts,
   resolveModel,
   sendPrompt,
   subscribe,
@@ -144,6 +145,30 @@ describe("SDK requests", () => {
     const { client, requests } = recordingClient()
     await listSessions(client, "/Users/me/project")
     expect(new URL(requests[0]!.url).searchParams.get("directory")).toBe("/Users/me/project")
+  })
+
+  test("sendPrompt sends attachments as file parts after the text", async () => {
+    const { client, requests } = recordingClient()
+    await sendPrompt(client, {
+      sessionID: "session",
+      text: "look at this",
+      attachments: [{ filename: "photo.png", mime: "image/png", url: "data:image/png;base64,AAAA" }],
+    })
+
+    const body = (await requests[0]!.json()) as { parts: unknown[] }
+    expect(body.parts).toEqual([
+      { type: "text", text: "look at this" },
+      { type: "file", mime: "image/png", filename: "photo.png", url: "data:image/png;base64,AAAA" },
+    ])
+  })
+
+  test("promptParts keeps an attachment-only prompt valid", () => {
+    expect(
+      promptParts({
+        text: "   ",
+        attachments: [{ filename: "a.txt", mime: "text/plain", url: "data:text/plain;base64,QQ==" }],
+      }),
+    ).toEqual([{ type: "file", mime: "text/plain", filename: "a.txt", url: "data:text/plain;base64,QQ==" }])
   })
 
   test("the event stream uses the tunneled fetch", async () => {

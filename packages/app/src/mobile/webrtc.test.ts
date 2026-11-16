@@ -2,8 +2,47 @@ import { describe, expect, test } from "bun:test"
 import { DEFAULT_PAIR_RELAY, connectRemote, pairingLink, parsePairingPayload } from "./webrtc"
 
 const ID = "AbCdEfGhIjKlMnOpQrStUv"
+const LINK_ID = "Lk9d2fQ1s7Vx4mNp8RtY6bWc"
+const CODE = "RH53-J2JU"
 
 describe("parsePairingPayload", () => {
+  test("parses the production claim link and deep link", () => {
+    expect(
+      parsePairingPayload(`https://omnia.openfoodpantry.org/pair/${CODE}?link=${LINK_ID}`),
+    ).toEqual({
+      kind: "claim",
+      relay: "https://omnia.openfoodpantry.org",
+      code: CODE,
+      linkId: LINK_ID,
+      link: `https://omnia.openfoodpantry.org/pair/${encodeURIComponent(CODE)}?link=${encodeURIComponent(LINK_ID)}`,
+    })
+    expect(
+      parsePairingPayload(
+        `omnia://pair/claim?relay=${encodeURIComponent("https://omnia.openfoodpantry.org")}&code=${CODE}&link=${LINK_ID}`,
+      ),
+    ).toMatchObject({ kind: "claim", code: CODE, linkId: LINK_ID })
+    expect(
+      parsePairingPayload(`https://omnia.openfoodpantry.org/?link=${LINK_ID}#${CODE}`),
+    ).toMatchObject({ kind: "claim", code: CODE, linkId: LINK_ID })
+    expect(parsePairingPayload(`omnia://pair/claim?code=${CODE}&link=${LINK_ID}`)).toMatchObject({
+      kind: "claim",
+      relay: DEFAULT_PAIR_RELAY,
+    })
+  })
+
+  test("rejects claim links without a link capability or a valid code", () => {
+    expect(parsePairingPayload(`https://omnia.openfoodpantry.org/pair/${CODE}`)).toBeUndefined()
+    expect(
+      parsePairingPayload(`https://omnia.openfoodpantry.org/pair/${CODE}?link=short`),
+    ).toBeUndefined()
+    expect(
+      parsePairingPayload(`https://omnia.openfoodpantry.org/pair/SHORT?link=${LINK_ID}`),
+    ).toBeUndefined()
+    expect(
+      parsePairingPayload(`omnia://pair/claim?code=${CODE}&link=${LINK_ID}&relay=http://evil.example`),
+    ).toBeUndefined()
+  })
+
   test("parses the public relay page link", () => {
     expect(parsePairingPayload(`https://omnia.openfoodpantry.org/pair/${ID}`)).toEqual({
       kind: "remote",

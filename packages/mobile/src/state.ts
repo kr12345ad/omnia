@@ -21,9 +21,11 @@ import {
   type MobileClient,
   type ModelChoice,
   type ModelRef,
+  type PromptAttachment,
   type SessionSummary,
 } from "./api"
 import { friendlyError, isAuthError, isPermanentPairingError } from "./errors"
+import { connectClaimPairing } from "./remote-claim"
 import { WebRtcTransport, parsePairingPayload, type Pairing, type WebRtcState } from "./transport"
 
 const PAIRING_KEY = "omnia.mobile.pairing"
@@ -33,6 +35,20 @@ const EVENT_RETRY_MIN_MS = 500
 const EVENT_RETRY_MAX_MS = 15_000
 const RECONNECT_MIN_MS = 1_000
 const RECONNECT_MAX_MS = 15_000
+
+// The phone link rejects request bodies over 16 MB. A data URL costs a third
+// more than the file it carries, so leave headroom for the prompt text and JSON
+// envelope instead of letting the transport fail after the upload starts.
+const ATTACHMENT_LIMIT_BYTES = 8 * 1024 * 1024
+const ATTACHMENT_TOTAL_LIMIT_BYTES = 10 * 1024 * 1024
+
+export function attachmentSizeError(files: { name: string; size: number }[]): string | undefined {
+  const oversized = files.find((file) => file.size > ATTACHMENT_LIMIT_BYTES)
+  if (oversized) return `${oversized.name || "That file"} is too large. Attach files up to 8 MB.`
+  const total = files.reduce((sum, file) => sum + file.size, 0)
+  if (total > ATTACHMENT_TOTAL_LIMIT_BYTES) return "Those attachments are too large. Keep the total under 10 MB."
+  return
+}
 
 export type MobileTheme = "system" | "light" | "dark"
 export type MobileStatus = "setup" | "connecting" | "ready" | "error"
@@ -465,8 +481,9 @@ export function createMobileApp() {
     setStore("modelsLoaded", false)
     // Persist before dialing. A transient failure must not silently lose the
     // pairing, and an app restart should retry the same desktop. An expired
-    // relay link stops at the permanent-pairing check below.
-    savePairing(pairing)
+    // relay link stops at the permanent-pairing check below. A production
+    // claim is one-time, so it is kept only in memory.
+    if (pairing.kind !== "claim") savePairing(pairing)
     const allowed = await ensureLocalNetwork().catch(() => true)
     if (generation !== connection) return
     if (!allowed) {
@@ -483,34 +500,46 @@ export function createMobileApp() {
       throw new Error(message)
     }
     let established = false
-    try {
-      const next = await WebRtcTransport.connect(pairing, MOBILE_SERVER_ORIGIN, (state) => {
-        if (generation !== connection) return
-        if (state !== "closed" && state !== "failed") {
-          setStore("transportState", state)
-          return
-        }
+    const onTransportState = (state: WebRtcState) => {
+      if (generation !== connection) return
+      if (state !== "closed" && state !== "failed") {
         setStore("transportState", state)
-        if (!established) return
-        // The channel was open and then closed. Keep the pairing and retry
-        // in the background so a transient network drop does not fall back
-        // to the QR setup screen.
-        stopEvents()
-        client = undefined
-        transport = undefined
-        busySessions.clear()
-        sendingCount = 0
-        messageRequest += 1
-        setStore("loadingMessages", false)
-        syncStreaming()
-        setStore("sending", false)
-        setStore("clientReady", false)
-        setStore("connectionState", "reconnecting")
-        setStore("status", "connecting")
-        reportError(new Error("The desktop connection closed."))
-        reconnectDelay = RECONNECT_MIN_MS
-        scheduleReconnect(pairing, generation)
-      })
+        return
+      }
+      setStore("transportState", state)
+      if (!established) return
+      // The channel was open and then closed. Keep the pairing and retry
+      // in the background so a transient network drop does not fall back
+      // to the QR setup screen. A one-time production claim cannot be
+      // replayed, so it asks for a fresh code instead.
+      stopEvents()
+      client = undefined
+      transport = undefined
+      busySessions.clear()
+      sendingCount = 0
+      messageRequest += 1
+      setStore("loadingMessages", false)
+      syncStreaming()
+      setStore("sending", false)
+      setStore("clientReady", false)
+      if (pairing.kind === "claim") {
+        clearReconnect()
+        setStore("connectionState", "failed")
+        setStore("status", "error")
+        reportError(new Error("The one-time connection to your desktop closed. Pair again from the desktop."))
+        return
+      }
+      setStore("connectionState", "reconnecting")
+      setStore("status", "connecting")
+      reportError(new Error("The desktop connection closed."))
+      reconnectDelay = RECONNECT_MIN_MS
+      scheduleReconnect(pairing, generation)
+    }
+    try {
+      const next =
+        pairing.kind === "claim"
+          ? await connectClaimPairing(pairing, MOBILE_SERVER_ORIGIN, onTransportState)
+          : await WebRtcTransport.connect(pairing, MOBILE_SERVER_ORIGIN, onTransportState)
       if (generation !== connection) {
         next.close()
         return
@@ -564,6 +593,12 @@ export function createMobileApp() {
         setStore("connectionState", "failed")
         throw new Error(message)
       }
+      if (pairing.kind === "claim") {
+        clearReconnect()
+        setStore("status", "error")
+        setStore("connectionState", "failed")
+        throw new Error(message)
+      }
       if (options.retry) {
         setStore("status", "connecting")
         setStore("connectionState", options.reconnecting ? "reconnecting" : "connecting")
@@ -584,6 +619,12 @@ export function createMobileApp() {
     const pairing = store.pairing ?? readStoredPairing()
     if (!pairing) {
       const message = reportError(new Error("This phone is not paired with a desktop."))
+      throw new Error(message)
+    }
+    if (pairing.kind === "claim") {
+      const message = reportError(new Error("This pairing used a one-time code. Ask the desktop for a new code."))
+      setStore("status", "error")
+      setStore("connectionState", "failed")
       throw new Error(message)
     }
     setStore("error", undefined)
@@ -669,14 +710,16 @@ export function createMobileApp() {
     }
   }
 
-  const send = async (text: string) => {
+  const send = async (text: string, files: File[] = []) => {
     const value = text.trim()
-    if (!value) return
+    if (!value && files.length === 0) return
     if (!client) {
       reportUnavailable()
       return
     }
     if (!store.sessionID) return
+    const sizeError = attachmentSizeError(files)
+    if (sizeError) throw new Error(sizeError)
     const sessionID = store.sessionID
     const session = store.sessions.find((entry) => entry.id === sessionID)
     const directory = usableDirectory(session?.directory ?? store.directory)
@@ -684,6 +727,29 @@ export function createMobileApp() {
     // that, let the desktop use its own default instead of a stale saved ID.
     const model = store.modelsLoaded ? store.model : undefined
     const localID = `local-${Date.now()}`
+    const attachments: PromptAttachment[] = await Promise.all(files.map(readAttachment))
+    if (store.sessionID !== sessionID) return
+    const parts: ChatMessage["parts"] = []
+    if (value) {
+      parts.push({
+        id: `${localID}-text`,
+        sessionID,
+        messageID: localID,
+        type: "text",
+        text: value,
+      })
+    }
+    for (const [index, attachment] of attachments.entries()) {
+      parts.push({
+        id: `${localID}-file-${index}`,
+        sessionID,
+        messageID: localID,
+        type: "file",
+        mime: attachment.mime,
+        filename: attachment.filename,
+        url: attachment.url,
+      })
+    }
     const optimistic: ChatMessage = {
       info: {
         id: localID,
@@ -693,15 +759,7 @@ export function createMobileApp() {
         agent: "",
         model: model ?? { providerID: "", modelID: "" },
       },
-      parts: [
-        {
-          id: `${localID}-text`,
-          sessionID,
-          messageID: localID,
-          type: "text",
-          text: value,
-        },
-      ],
+      parts,
     }
     setStore("messages", (messages) => [...messages, optimistic])
     busySessions.add(sessionID)
@@ -715,6 +773,7 @@ export function createMobileApp() {
         ...(directory ? { directory } : {}),
         text: value,
         ...(model ? { model } : {}),
+        attachments,
       })
     } catch (error) {
       setStore("messages", (messages) => messages.filter((message) => message.info.id !== localID))
@@ -770,6 +829,25 @@ export function createMobileApp() {
     setTheme,
     setModel,
   }
+}
+
+function readAttachment(file: File): Promise<PromptAttachment> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        reject(new Error(`Could not read ${file.name || "that file"}.`))
+        return
+      }
+      resolve({
+        filename: file.name || "Attachment",
+        mime: file.type || "application/octet-stream",
+        url: reader.result,
+      })
+    }
+    reader.onerror = () => reject(reader.error ?? new Error(`Could not read ${file.name || "that file"}.`))
+    reader.readAsDataURL(file)
+  })
 }
 
 function readStoredModel(): ModelRef | undefined {

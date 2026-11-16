@@ -1,5 +1,5 @@
 import { createOpencodeClient, type GlobalEvent, type OpencodeClient } from "@opencode-ai/sdk/v2/client"
-import type { Message, Part, Session, SessionStatus } from "@opencode-ai/sdk/v2/client"
+import type { FilePartInput, Message, Part, Session, SessionStatus, TextPartInput } from "@opencode-ai/sdk/v2/client"
 
 export const MOBILE_SERVER_URL = "https://omnia.openfoodpantry.org"
 export const MOBILE_SERVER_ORIGIN = new URL(MOBILE_SERVER_URL).origin
@@ -16,6 +16,17 @@ export type SessionSummary = {
 export type ChatMessage = {
   info: Message
   parts: Part[]
+}
+
+/**
+ * A file ready to travel in a prompt. `url` is a data URL because the phone
+ * cannot share a desktop filesystem path; the server accepts the same
+ * `FilePartInput` shape it accepts from the desktop.
+ */
+export type PromptAttachment = {
+  filename: string
+  mime: string
+  url: string
 }
 
 export type ModelChoice = {
@@ -131,6 +142,23 @@ export async function listMessages(
   return (result.data ?? []).map((message) => ({ info: message.info, parts: message.parts }))
 }
 
+export function promptParts(input: {
+  text: string
+  attachments?: PromptAttachment[]
+}): Array<TextPartInput | FilePartInput> {
+  const parts: Array<TextPartInput | FilePartInput> = []
+  if (input.text.trim()) parts.push({ type: "text", text: input.text })
+  for (const attachment of input.attachments ?? []) {
+    parts.push({
+      type: "file",
+      mime: attachment.mime,
+      filename: attachment.filename,
+      url: attachment.url,
+    })
+  }
+  return parts
+}
+
 export async function sendPrompt(
   client: MobileClient,
   input: {
@@ -138,6 +166,7 @@ export async function sendPrompt(
     directory?: string
     text: string
     model?: ModelRef
+    attachments?: PromptAttachment[]
   },
 ): Promise<void> {
   const usable = usableDirectory(input.directory)
@@ -145,7 +174,7 @@ export async function sendPrompt(
     sessionID: input.sessionID,
     ...(usable ? { directory: usable } : {}),
     ...(input.model ? { model: input.model } : {}),
-    parts: [{ type: "text", text: input.text }],
+    parts: promptParts({ text: input.text, attachments: input.attachments }),
   })
 }
 

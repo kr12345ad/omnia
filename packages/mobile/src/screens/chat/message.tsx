@@ -11,13 +11,18 @@ type Segment =
   | { kind: "tools"; id: string; tools: ToolPart[] }
   | { kind: "files"; id: string; files: FilePart[] }
 
-export function MessageView(props: { message: ChatMessage }) {
+export function MessageView(props: { message: ChatMessage; onAction?: (message: string) => void }) {
   const text = createMemo(() =>
     props.message.parts
       .flatMap((part) => (part.type === "text" && !part.ignored && !part.synthetic ? [part.text] : []))
       .join("\n\n")
       .trim(),
   )
+
+  const streaming = createMemo(() => {
+    const info = props.message.info
+    return info.role === "assistant" && typeof info.time.completed !== "number"
+  })
 
   const files = createMemo(() => props.message.parts.flatMap((part) => (part.type === "file" ? [part] : [])))
 
@@ -74,7 +79,9 @@ export function MessageView(props: { message: ChatMessage }) {
   return (
     <Show when={segments().length > 0}>
       <div class="m-assistant">
-        <Index each={segments()}>{(segment) => <SegmentView segment={segment()} />}</Index>
+        <Index each={segments()}>
+          {(segment) => <SegmentView segment={segment()} streaming={streaming()} onAction={props.onAction} />}
+        </Index>
         <Show when={text()}>
           <div class="m-message-actions">
             <CopyButton text={text()} label="Copy message" icon />
@@ -85,7 +92,11 @@ export function MessageView(props: { message: ChatMessage }) {
   )
 }
 
-function SegmentView(props: { segment: Segment }) {
+function SegmentView(props: {
+  segment: Segment
+  streaming: boolean
+  onAction?: (message: string) => void
+}) {
   const text = () => (props.segment.kind === "text" ? props.segment.text : "")
   const tools = () => (props.segment.kind === "tools" ? props.segment.tools : [])
   const files = () => (props.segment.kind === "files" ? props.segment.files : [])
@@ -99,7 +110,7 @@ function SegmentView(props: { segment: Segment }) {
         </Show>
       }
     >
-      <Markdown text={text()} />
+      <Markdown text={text()} streaming={props.streaming} onAction={props.onAction} />
     </Show>
   )
 }
@@ -116,12 +127,20 @@ function FileChip(props: { file: FilePart }) {
   const label = () => fileLabel(props.file)
   const meta = () => props.file.mime || "Attachment"
   const href = () => (/^https?:\/\//i.test(props.file.url) ? props.file.url : undefined)
+  const thumbnail = () => imageSource(props.file)
 
   const content = () => (
     <>
-      <span class="chat-file-icon">
-        <Icon name="file" size={15} />
-      </span>
+      <Show
+        when={thumbnail()}
+        fallback={
+          <span class="chat-file-icon">
+            <Icon name="file" size={15} />
+          </span>
+        }
+      >
+        {(source) => <img class="chat-file-thumb" src={source()} alt="" loading="lazy" />}
+      </Show>
       <span class="chat-file-body">
         <span class="chat-file-name">{label()}</span>
         <span class="chat-file-meta">{meta()}</span>
@@ -138,6 +157,18 @@ function FileChip(props: { file: FilePart }) {
       )}
     </Show>
   )
+}
+
+/**
+ * Only raster data URLs and remote images become thumbnails. An SVG data URL is
+ * left as a file chip: it is still a document, and the main document never gets
+ * markup from a transcript.
+ */
+function imageSource(file: FilePart) {
+  if (!file.mime.startsWith("image/")) return undefined
+  if (/^https?:\/\//i.test(file.url)) return file.url
+  if (/^data:image\/(?:png|jpe?g|gif|webp|avif|bmp);base64,/i.test(file.url)) return file.url
+  return undefined
 }
 
 function fileLabel(file: FilePart) {

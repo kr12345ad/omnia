@@ -6,6 +6,7 @@ export function ChatHeader(props: {
   scrolled: boolean
   onMenu: () => void
   onModels: () => void
+  onNewSession: () => void
 }) {
   return (
     <header class="m-header chat-header" data-scrolled={props.scrolled ? "true" : undefined}>
@@ -23,6 +24,7 @@ export function ChatHeader(props: {
           </span>
         </button>
       </div>
+      <IconButton icon="compose" label="New session" onClick={props.onNewSession} />
     </header>
   )
 }

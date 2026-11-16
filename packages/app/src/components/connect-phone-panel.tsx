@@ -8,6 +8,7 @@ export function ConnectPhonePanel(props: { onClose: () => void; closeLabel?: str
   const language = useLanguage()
   const platform = usePlatform()
   const [copied, setCopied] = createSignal(false)
+  const [showFallback, setShowFallback] = createSignal(false)
   const [state, setState] = createStore({
     pairing: undefined as WebRtcPairing | undefined,
     error: undefined as string | undefined,
@@ -19,6 +20,7 @@ export function ConnectPhonePanel(props: { onClose: () => void; closeLabel?: str
 
   const load = async () => {
     setCopied(false)
+    setShowFallback(false)
     if (copiedTimer) clearTimeout(copiedTimer)
     setState({ loading: true, error: undefined })
     try {
@@ -35,7 +37,16 @@ export function ConnectPhonePanel(props: { onClose: () => void; closeLabel?: str
     }
   }
 
-  const link = () => state.pairing?.link ?? ""
+  const current = (): Pick<WebRtcPairing, "link" | "qr" | "mode" | "expiresAt"> | undefined => {
+    const value = state.pairing
+    if (value === undefined) return undefined
+    if (showFallback() && value.fallback !== undefined) {
+      return { link: value.fallback.link, qr: value.fallback.qr, mode: "lan" }
+    }
+    return value
+  }
+
+  const link = () => current()?.link ?? ""
 
   const copy = async () => {
     try {
@@ -49,15 +60,28 @@ export function ConnectPhonePanel(props: { onClose: () => void; closeLabel?: str
   }
 
   const expired = createMemo(() => {
-    const value = state.pairing
+    const value = current()
     return value?.expiresAt !== undefined && value.expiresAt <= state.now
   })
 
   const mode = () => {
-    const value = state.pairing
+    const value = current()
     if (!value) return ""
-    return value.mode === "relay" ? language.t("mobile.connect.mode.relay") : language.t("mobile.connect.mode.lan")
+    if (value.mode === "production") return language.t("mobile.connect.mode.production")
+    if (value.mode === "relay") return language.t("mobile.connect.mode.relay")
+    return language.t("mobile.connect.mode.lan")
   }
+
+  const hint = () => {
+    const value = current()
+    if (!value) return ""
+    if (value.mode === "production") return language.t("mobile.connect.hint.production")
+    if (value.mode === "relay") return language.t("mobile.connect.hint.relay")
+    return language.t("mobile.connect.hint.lan")
+  }
+
+  const fallbackAvailable = () =>
+    state.pairing?.mode === "production" && state.pairing?.fallback !== undefined
 
   onMount(() => {
     void load()
@@ -75,7 +99,7 @@ export function ConnectPhonePanel(props: { onClose: () => void; closeLabel?: str
         <div class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("mobile.connect.loading")}</div>
       </Show>
 
-      <Show when={state.pairing}>
+      <Show when={current()}>
         {(value) => (
           <div class="flex flex-col items-center gap-4">
             <div class="rounded-xl border border-v2-border-border-base bg-white p-3">
@@ -105,11 +129,7 @@ export function ConnectPhonePanel(props: { onClose: () => void; closeLabel?: str
               </span>
               <span class="text-[10px] font-[440] uppercase tracking-wide text-v2-text-text-muted">{mode()}</span>
             </div>
-            <p class="max-w-[320px] text-center text-[12px] font-[440] text-v2-text-text-muted">
-              {value().mode === "relay"
-                ? language.t("mobile.connect.hint.relay")
-                : language.t("mobile.connect.hint.lan")}
-            </p>
+            <p class="max-w-[320px] text-center text-[12px] font-[440] text-v2-text-text-muted">{hint()}</p>
             <div class="flex w-full flex-col gap-1 rounded-md bg-v2-background-bg-layer-01 px-3 py-2">
               <span class="text-[10px] font-[440] uppercase tracking-wide text-v2-text-text-muted">
                 {language.t("mobile.connect.copy")}
@@ -129,13 +149,20 @@ export function ConnectPhonePanel(props: { onClose: () => void; closeLabel?: str
       </Show>
 
       <div class="flex flex-wrap justify-end gap-2">
-        {/* Relay pairing publishes a fresh offer on each load; the LAN token and QR stay stable. */}
-        <Show when={!state.loading && state.pairing?.mode === "relay"}>
+        {/* Production and relay pairings publish a fresh offer on each load; the LAN token and QR stay stable. */}
+        <Show when={!state.loading && (state.pairing?.mode === "relay" || state.pairing?.mode === "production")}>
           <Button variant="secondary" size="large" onClick={() => void load()}>
             {language.t("mobile.connect.refresh")}
           </Button>
         </Show>
-        <Show when={state.pairing}>
+        <Show when={fallbackAvailable()}>
+          <Button variant="secondary" size="large" onClick={() => setShowFallback(!showFallback())}>
+            {showFallback()
+              ? language.t("mobile.connect.fallback.production")
+              : language.t("mobile.connect.fallback.lan")}
+          </Button>
+        </Show>
+        <Show when={current()}>
           <Button variant="secondary" size="large" onClick={() => void copy()}>
             {copied() ? language.t("mobile.connect.copied") : language.t("mobile.connect.copy")}
           </Button>
