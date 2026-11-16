@@ -36,6 +36,7 @@ import { setupAutoUpdater, showUpdaterDialog } from "./updater"
 import { safeWebContentsURL } from "./window-state"
 import { shouldQuitOnWindowAllClosed } from "./lifecycle"
 import { createTray } from "./tray"
+import { startWebRtcHost, type WebRtcHost } from "./omnia/webrtc-host"
 import {
   getLastFocusedWindow,
   registerRendererProtocol,
@@ -91,6 +92,7 @@ let logger: ReturnType<typeof initLogging>
 let server: SidecarListener | null = null
 let sidecarTarget: SidecarTarget | null = null
 let controlPlaneSession: ControlPlaneSessionWatch | null = null
+let webrtcHost: Promise<WebRtcHost> | undefined
 
 // The sidecar is forked with the control-plane credentials the Omnia computer
 // tools need (see createSidecarEnv) and nothing re-reads them, so a sign-in that
@@ -456,6 +458,10 @@ const main = Effect.gen(function* () {
   })
   logger.log("tray created", { available: tray !== undefined })
   app.once("will-quit", () => tray?.destroy())
+  app.once("will-quit", () => {
+    void webrtcHost?.then((host) => host.close()).catch(() => undefined)
+    webrtcHost = undefined
+  })
   registerIpcHandlers({
     killSidecar: () => killSidecar(),
     relaunch,
@@ -468,6 +474,23 @@ const main = Effect.gen(function* () {
       },
       (e) => Effect.runPromise(e),
     ),
+    getWebRtcPairing: async () => {
+      try {
+        const target = await Effect.runPromise(Deferred.await(serverReady))
+        webrtcHost ??= startWebRtcHost({
+          server: {
+            url: target.url,
+            username: target.username ?? undefined,
+            password: target.password ?? undefined,
+          },
+          log: (message, data) => logger.log(message, data),
+        })
+        return await (await webrtcHost).pairing()
+      } catch (error) {
+        logger.error("failed to start phone pairing", error)
+        return null
+      }
+    },
     consumeInitialDeepLinks: () => pendingDeepLinks.splice(0),
     getDefaultServerUrl: () => getDefaultServerUrl(),
     setDefaultServerUrl: (url) => setDefaultServerUrl(url),

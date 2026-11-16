@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Omnia mark, inset inside the adaptive-icon safe zone. The background is
+     supplied by @color/ic_launcher_background, so this drawable has no plate. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#6EE7A8"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.8"
+        android:pathData="M33.6,25.1 H74.4 A8.5,8.5 0 0 1 82.9,33.6 V74.4 A8.5,8.5 0 0 1 74.4,82.9 H33.6 A8.5,8.5 0 0 1 25.1,74.4 V33.6 A8.5,8.5 0 0 1 33.6,25.1 Z" />
+    <path
+        android:fillColor="#F0B429"
+        android:pathData="M62.5,57.4 H76.1 A5.1,5.1 0 0 1 81.2,62.5 V76.1 A5.1,5.1 0 0 1 76.1,81.2 H62.5 A5.1,5.1 0 0 1 57.4,76.1 V62.5 A5.1,5.1 0 0 1 62.5,57.4 Z" />
+</vector>

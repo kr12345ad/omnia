@@ -1,0 +1,703 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
+import { networkInterfaces } from "node:os"
+import { randomBytes, timingSafeEqual } from "node:crypto"
+import QRCode from "qrcode"
+import { RTCPeerConnection, type RTCDataChannel } from "werift"
+
+// The phone runs the normal app renderer, but every session request goes over
+// a WebRTC data channel to this process. The desktop remains the only place
+// that owns a session, a credential, or a sidecar connection.
+//
+// Pairing is a QR code. The LAN path carries a signaling URL and a one-time
+// token; the token only authorizes an SDP exchange, and the data channel is
+// DTLS-encrypted by WebRTC. When the public relay answers, the QR instead
+// carries a short-lived https link and no token is exposed at all. The relay
+// only sees the two SDP bodies, never application traffic.
+
+const MAX_BODY_BYTES = 16 * 1024 * 1024
+const MAX_CHUNK_BYTES = 16 * 1024
+const MAX_SIGNAL_BYTES = 256 * 1024
+const ICE_GATHER_TIMEOUT_MS = 5_000
+const CHANNEL_OPEN_TIMEOUT_MS = 15_000
+const STUN = "stun:stun.l.google.com:19302"
+const DEFAULT_PAIR_RELAY_URL = "https://omnia.openfoodpantry.org"
+const RELAY_REQUEST_TIMEOUT_MS = 3_000
+const RELAY_POLL_INTERVAL_MS = 1_000
+const RELAY_TTL_MS = 5 * 60_000
+
+export interface WebRtcServerTarget {
+  readonly url: string
+  readonly username?: string
+  readonly password?: string
+}
+
+export interface WebRtcPairing {
+  /** The LAN signaling URL, also present in relay mode as a fallback. */
+  readonly url: string
+  /** The one-time LAN signaling token. Empty when only the relay link is used. */
+  readonly token: string
+  /** The link to encode and copy: a relay link or an omnia:// LAN link. */
+  readonly link: string
+  readonly qr: string
+  readonly mode: "lan" | "relay"
+  readonly expiresAt?: number
+}
+
+export interface WebRtcHost {
+  readonly pairing: () => Promise<WebRtcPairing>
+  readonly close: () => Promise<void>
+}
+
+type SignalRequest = {
+  readonly token?: unknown
+  readonly sdp?: unknown
+  readonly type?: unknown
+}
+
+type ForwardRequest = {
+  readonly id: string
+  readonly method: string
+  readonly path: string
+  readonly query: string
+  readonly headers: Record<string, string>
+  readonly body: Uint8Array
+  readonly abort: AbortController
+}
+
+type Incoming =
+  | { readonly type: "request-start"; readonly id: string; readonly method: string; readonly path: string; readonly query?: string; readonly headers?: Record<string, string>; readonly length?: number }
+  | { readonly type: "request-chunk"; readonly id: string; readonly data: string }
+  | { readonly type: "request-end"; readonly id: string }
+  | { readonly type: "abort"; readonly id: string }
+  | { readonly type: "ws-open"; readonly id: string; readonly path: string; readonly query?: string }
+  | { readonly type: "ws-send"; readonly id: string; readonly data: string; readonly binary?: boolean }
+  | { readonly type: "ws-close"; readonly id: string; readonly code?: number; readonly reason?: string }
+  | { readonly type: "ping" }
+
+type PendingRequest = {
+  readonly id: string
+  readonly method: string
+  readonly path: string
+  readonly query: string
+  readonly headers: Record<string, string>
+  readonly chunks: Uint8Array[]
+  size: number
+  readonly abort: AbortController
+}
+
+function json(response: ServerResponse, status: number, value: unknown): void {
+  const body = JSON.stringify(value)
+  response.writeHead(status, {
+    "content-type": "application/json",
+    "content-length": Buffer.byteLength(body),
+    "access-control-allow-origin": "*",
+    "access-control-allow-headers": "content-type",
+    "access-control-allow-methods": "POST, GET, OPTIONS",
+  })
+  response.end(body)
+}
+
+function readJson(request: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    request.on("data", (chunk: Buffer) => {
+      size += chunk.length
+      if (size > MAX_SIGNAL_BYTES) {
+        reject(new Error("The signaling request is too large."))
+        request.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    request.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")))
+      } catch {
+        reject(new Error("The signaling request is not valid JSON."))
+      }
+    })
+    request.on("error", reject)
+  })
+}
+
+function tokenMatches(expected: string, presented: unknown): boolean {
+  if (typeof presented !== "string") return false
+  const left = Buffer.from(expected)
+  const right = Buffer.from(presented)
+  if (left.length !== right.length) return false
+  return timingSafeEqual(left, right)
+}
+
+function lanAddress(): string | undefined {
+  const interfaces = networkInterfaces()
+  // Prefer the Wi-Fi/Ethernet interface macOS and Linux users actually share.
+  const preferred = ["en0", "en1", "eth0", "wlan0"]
+  for (const name of preferred) {
+    const address = interfaces[name]?.find((entry) => entry.family === "IPv4" && !entry.internal)
+    if (address) return address.address
+  }
+  for (const entries of Object.values(interfaces)) {
+    const address = entries?.find((entry) => entry.family === "IPv4" && !entry.internal)
+    if (address) return address.address
+  }
+  return undefined
+}
+
+function waitForIce(pc: RTCPeerConnection): Promise<void> {
+  if (pc.iceGatheringState === "complete") return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ICE_GATHER_TIMEOUT_MS)
+    pc.iceGatheringStateChange.subscribe((state) => {
+      if (state !== "complete") return
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+}
+
+function resolveRelayUrl(value: string | null | undefined): string | undefined {
+  const configured = value === undefined ? (process.env.OMNIA_PAIR_RELAY_URL ?? DEFAULT_PAIR_RELAY_URL) : value
+  if (configured === null) return undefined
+  const trimmed = configured.trim()
+  if (trimmed.length === 0 || trimmed.toLowerCase() === "off") return undefined
+  try {
+    const url = new URL(trimmed)
+    if (url.protocol === "https:") return url.origin
+    if (url.protocol === "http:" && isLoopbackHost(url.hostname)) return url.origin
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]"
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function renderQr(payload: string): Promise<string> {
+  return QRCode.toString(payload, {
+    type: "svg",
+    margin: 1,
+    width: 320,
+    color: { dark: "#111111", light: "#ffffff" },
+  })
+}
+
+function waitForChannel(channel: RTCDataChannel): Promise<void> {
+  if (channel.readyState === "open") return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("The phone data channel did not open.")), CHANNEL_OPEN_TIMEOUT_MS)
+    channel.stateChange.subscribe((state) => {
+      if (state !== "open") return
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+}
+
+function cleanHeaders(input: Record<string, string> | undefined): Record<string, string> {
+  const headers: Record<string, string> = {}
+  for (const [name, value] of Object.entries(input ?? {})) {
+    if (typeof value !== "string") continue
+    const lower = name.toLowerCase()
+    if (
+      lower === "authorization" ||
+      lower === "cookie" ||
+      lower === "host" ||
+      lower === "connection" ||
+      lower === "content-length" ||
+      lower === "transfer-encoding" ||
+      lower === "upgrade" ||
+      lower === "origin" ||
+      lower === "referer"
+    )
+      continue
+    headers[lower] = value
+  }
+  return headers
+}
+
+function chunk(value: Uint8Array): string {
+  return Buffer.from(value).toString("base64")
+}
+
+export async function startWebRtcHost(options: {
+  server: WebRtcServerTarget
+  log?: (message: string, data?: Record<string, unknown>) => void
+  /** Relay origin. Defaults to OMNIA_PAIR_RELAY_URL, then the production relay. null or "off" disables it. */
+  relayUrl?: string | null
+  relayFetch?: typeof fetch
+}): Promise<WebRtcHost> {
+  const token = randomBytes(32).toString("base64url")
+  const peers = new Set<RTCPeerConnection>()
+  const channels = new Set<RTCDataChannel>()
+  const pending = new Map<string, PendingRequest>()
+  const sockets = new Map<string, { socket: WebSocket; channel: RTCDataChannel }>()
+  const relayBase = resolveRelayUrl(options.relayUrl)
+  const relayFetch = options.relayFetch ?? fetch
+  let relayActive: { pc: RTCPeerConnection; abort: AbortController; connected: boolean } | undefined
+  let server: Server | undefined
+  let port = 0
+
+  const stopRelay = () => {
+    const active = relayActive
+    if (active === undefined || active.connected) return
+    relayActive = undefined
+    active.abort.abort()
+    peers.delete(active.pc)
+    void active.pc.close().catch(() => undefined)
+  }
+
+  const send = (channel: RTCDataChannel, value: unknown) => {
+    if (channel.readyState !== "open") return
+    channel.send(JSON.stringify(value))
+  }
+
+  const finish = (channel: RTCDataChannel, id: string, value: unknown) => {
+    pending.delete(id)
+    send(channel, value)
+  }
+
+  const forward = async (channel: RTCDataChannel, request: ForwardRequest) => {
+    options.log?.("phone request", { method: request.method, path: request.path, query: request.query, bytes: request.body.length })
+    const headers = new Headers(cleanHeaders(request.headers))
+    if (options.server.password) {
+      headers.set(
+        "authorization",
+        `Basic ${Buffer.from(`${options.server.username ?? "opencode"}:${options.server.password}`).toString("base64")}`,
+      )
+    }
+    const target = new URL(`${request.path}${request.query}`, options.server.url)
+    const body = request.body.length > 0 ? request.body.slice().buffer : undefined
+    const response = await fetch(target, {
+      method: request.method,
+      headers,
+      body,
+      signal: request.abort.signal,
+    }).catch((error: unknown) => {
+      options.log?.("phone request failed", { path: request.path, error: String(error) })
+      finish(channel, request.id, {
+        type: "response-error",
+        id: request.id,
+        message: error instanceof Error ? error.message : String(error),
+      })
+      return undefined
+    })
+    if (!response) return
+
+    options.log?.("phone response", { method: request.method, path: request.path, status: response.status })
+    const responseHeaders: Record<string, string> = {}
+    response.headers.forEach((value, name) => {
+      if (name === "content-length" || name === "connection" || name === "transfer-encoding") return
+      responseHeaders[name] = value
+    })
+    send(channel, {
+      type: "response-start",
+      id: request.id,
+      status: response.status,
+      headers: responseHeaders,
+    })
+
+    if (response.body) {
+      const reader = response.body.getReader()
+      try {
+        for (;;) {
+          const next = await reader.read()
+          if (next.done) break
+          for (let offset = 0; offset < next.value.byteLength; offset += MAX_CHUNK_BYTES) {
+            send(channel, {
+              type: "response-chunk",
+              id: request.id,
+              data: chunk(next.value.subarray(offset, offset + MAX_CHUNK_BYTES)),
+            })
+          }
+        }
+      } catch (error) {
+        if (!request.abort.signal.aborted) {
+          send(channel, {
+            type: "response-error",
+            id: request.id,
+            message: error instanceof Error ? error.message : String(error),
+          })
+        }
+        pending.delete(request.id)
+        return
+      }
+    }
+
+    finish(channel, request.id, { type: "response-end", id: request.id })
+  }
+
+  const startRequest = (channel: RTCDataChannel, message: Extract<Incoming, { type: "request-start" }>) => {
+    if (pending.has(message.id)) {
+      send(channel, { type: "response-error", id: message.id, message: "A request with that id is already open." })
+      return
+    }
+    if (!message.path.startsWith("/")) {
+      send(channel, { type: "response-error", id: message.id, message: "The request path must be origin-relative." })
+      return
+    }
+    pending.set(message.id, {
+      id: message.id,
+      method: message.method,
+      path: message.path,
+      query: message.query ?? "",
+      headers: message.headers ?? {},
+      chunks: [],
+      size: 0,
+      abort: new AbortController(),
+    })
+  }
+
+  const addChunk = (channel: RTCDataChannel, message: Extract<Incoming, { type: "request-chunk" }>) => {
+    const request = pending.get(message.id)
+    if (!request) return
+    const value = Buffer.from(message.data, "base64")
+    request.size += value.byteLength
+    if (request.size > MAX_BODY_BYTES) {
+      request.abort.abort()
+      finish(channel, request.id, { type: "response-error", id: request.id, message: "The request body is too large." })
+      return
+    }
+    request.chunks.push(value)
+  }
+
+  const endRequest = (channel: RTCDataChannel, message: Extract<Incoming, { type: "request-end" }>) => {
+    const request = pending.get(message.id)
+    if (!request) return
+    pending.delete(request.id)
+    const body = request.chunks.length === 0 ? new Uint8Array() : Buffer.concat(request.chunks)
+    void forward(channel, { ...request, body })
+  }
+
+  const abortRequest = (id: string) => {
+    const request = pending.get(id)
+    if (!request) return
+    request.abort.abort()
+    pending.delete(id)
+  }
+
+  const openSocket = (channel: RTCDataChannel, message: Extract<Incoming, { type: "ws-open" }>) => {
+    if (!message.path.startsWith("/")) {
+      send(channel, { type: "ws-error", id: message.id, message: "The socket path must be origin-relative." })
+      return
+    }
+    const target = new URL(`${message.path}${message.query ?? ""}`, options.server.url)
+    target.protocol = target.protocol === "https:" ? "wss:" : "ws:"
+    const socket = new WebSocket(target)
+    socket.binaryType = "arraybuffer"
+    sockets.set(message.id, { socket, channel })
+    socket.onopen = () => send(channel, { type: "ws-open", id: message.id })
+    socket.onmessage = (event) => {
+      if (typeof event.data === "string") {
+        send(channel, { type: "ws-message", id: message.id, data: event.data, binary: false })
+        return
+      }
+      if (event.data instanceof ArrayBuffer) {
+        send(channel, {
+          type: "ws-message",
+          id: message.id,
+          data: Buffer.from(event.data).toString("base64"),
+          binary: true,
+        })
+        return
+      }
+      if (event.data instanceof Blob) {
+        void event.data.arrayBuffer().then((value) =>
+          send(channel, {
+            type: "ws-message",
+            id: message.id,
+            data: Buffer.from(value).toString("base64"),
+            binary: true,
+          }),
+        )
+      }
+    }
+    socket.onclose = (event) => {
+      sockets.delete(message.id)
+      send(channel, { type: "ws-close", id: message.id, code: event.code, reason: event.reason })
+    }
+    socket.onerror = () => {
+      sockets.delete(message.id)
+      send(channel, { type: "ws-error", id: message.id, message: "The terminal socket failed." })
+    }
+  }
+
+  const writeSocket = (message: Extract<Incoming, { type: "ws-send" }>) => {
+    const entry = sockets.get(message.id)
+    if (!entry) return
+    entry.socket.send(message.binary === true ? Buffer.from(message.data, "base64") : message.data)
+  }
+
+  const closeSocket = (message: Extract<Incoming, { type: "ws-close" }>) => {
+    const entry = sockets.get(message.id)
+    if (!entry) return
+    sockets.delete(message.id)
+    entry.socket.close(message.code ?? 1000, message.reason ?? "")
+  }
+
+  const attach = (channel: RTCDataChannel) => {
+    channels.add(channel)
+    options.log?.("phone data channel attached")
+    channel.onMessage.subscribe((data) => {
+      let message: Incoming
+      try {
+        message = JSON.parse(typeof data === "string" ? data : data.toString("utf8")) as Incoming
+      } catch {
+        return
+      }
+      if (message.type === "request-start") {
+        startRequest(channel, message)
+        return
+      }
+      if (message.type === "request-chunk") {
+        addChunk(channel, message)
+        return
+      }
+      if (message.type === "request-end") {
+        endRequest(channel, message)
+        return
+      }
+      if (message.type === "abort") {
+        abortRequest(message.id)
+        return
+      }
+      if (message.type === "ws-open") {
+        openSocket(channel, message)
+        return
+      }
+      if (message.type === "ws-send") {
+        writeSocket(message)
+        return
+      }
+      if (message.type === "ws-close") {
+        closeSocket(message)
+        return
+      }
+      if (message.type === "ping") send(channel, { type: "pong" })
+    })
+    channel.stateChange.subscribe((state) => {
+      if (state !== "closed") return
+      channels.delete(channel)
+      for (const [id, request] of pending) {
+        if (request.abort.signal.aborted) continue
+        request.abort.abort()
+        pending.delete(id)
+      }
+      for (const [id, entry] of sockets) {
+        if (entry.channel !== channel) continue
+        entry.socket.close()
+        sockets.delete(id)
+      }
+    })
+  }
+
+  const pollRelayAnswer = async (
+    pc: RTCPeerConnection,
+    base: string,
+    id: string,
+    expiresAt: number,
+    signal: AbortSignal,
+  ) => {
+    const closePending = () => {
+      peers.delete(pc)
+      void pc.close().catch(() => undefined)
+      if (relayActive?.pc === pc) relayActive = undefined
+    }
+    while (!signal.aborted && Date.now() < expiresAt) {
+      try {
+        const response = await relayFetch(`${base}/v1/pair/${encodeURIComponent(id)}/answer`, {
+          signal: AbortSignal.timeout(RELAY_REQUEST_TIMEOUT_MS),
+        })
+        if (response.status === 202) {
+          await delay(RELAY_POLL_INTERVAL_MS)
+          continue
+        }
+        if (!response.ok) {
+          options.log?.("phone relay answer poll stopped", { status: response.status })
+          closePending()
+          return
+        }
+        const body = (await response.json()) as { answer?: { type?: unknown; sdp?: unknown } }
+        if (body.answer?.type !== "answer" || typeof body.answer.sdp !== "string") {
+          options.log?.("phone relay returned an invalid answer")
+          closePending()
+          return
+        }
+        await pc.setRemoteDescription({ type: "answer", sdp: body.answer.sdp })
+        if (relayActive?.pc === pc) relayActive.connected = true
+        options.log?.("phone relay answer received", { id })
+        return
+      } catch (error) {
+        if (signal.aborted) return
+        options.log?.("phone relay answer poll failed", {
+          error: error instanceof Error ? error.message : String(error),
+        })
+        await delay(RELAY_POLL_INTERVAL_MS)
+      }
+    }
+    if (signal.aborted) return
+    options.log?.("phone relay pairing expired", { id })
+    closePending()
+  }
+
+  // Relay mode publishes an offer and waits for the phone's answer. The LAN
+  // signaling server stays up: if the production relay is missing, refusing,
+  // or slow, pairing() falls back to the QR path that already worked.
+  const startRelayPairing = async (): Promise<WebRtcPairing | undefined> => {
+    if (relayBase === undefined) return undefined
+    stopRelay()
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
+    const abort = new AbortController()
+    const channel = pc.createDataChannel("omnia", { ordered: true })
+    attach(channel)
+    peers.add(pc)
+    pc.connectionStateChange.subscribe((state) => {
+      if (state !== "failed" && state !== "closed") return
+      peers.delete(pc)
+      void pc.close().catch(() => undefined)
+      if (relayActive?.pc === pc) relayActive = undefined
+    })
+    try {
+      await pc.setLocalDescription(await pc.createOffer())
+      await waitForIce(pc)
+      const local = pc.localDescription
+      if (!local) throw new Error("The relay offer has no local description.")
+      const response = await relayFetch(`${relayBase}/v1/pair`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ offer: { type: "offer", sdp: local.sdp }, name: "Omnia Desktop" }),
+        signal: AbortSignal.timeout(RELAY_REQUEST_TIMEOUT_MS),
+      })
+      if (!response.ok) throw new Error(`The pairing relay answered ${response.status}.`)
+      const body = (await response.json()) as { id?: unknown; url?: unknown; expiresAt?: unknown }
+      if (typeof body.id !== "string" || body.id.length === 0) {
+        throw new Error("The pairing relay returned no id.")
+      }
+      const serverLink = typeof body.url === "string" ? body.url : undefined
+      // Prefer the relay origin this desktop actually called. A reverse proxy
+      // that forwards a loopback Host must not put an unreachable URL in the QR.
+      const link =
+        serverLink !== undefined && serverLink.startsWith(`${relayBase}/pair/`)
+          ? serverLink
+          : `${relayBase}/pair/${encodeURIComponent(body.id)}`
+      const expiresAt = typeof body.expiresAt === "number" ? body.expiresAt : Date.now() + RELAY_TTL_MS
+      relayActive = { pc, abort, connected: false }
+      void pollRelayAnswer(pc, relayBase, body.id, expiresAt, abort.signal)
+      options.log?.("phone relay pairing ready", { id: body.id, expiresAt })
+      return { url, token, link, qr: await renderQr(link), mode: "relay", expiresAt }
+    } catch (error) {
+      options.log?.("phone relay unavailable; using LAN signaling", {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      relayActive = undefined
+      abort.abort()
+      peers.delete(pc)
+      await pc.close().catch(() => undefined)
+      return undefined
+    }
+  }
+
+  const answer = async (request: SignalRequest): Promise<{ sdp: string; type: "answer" }> => {
+    if (typeof request.sdp !== "string" || request.sdp.length === 0) throw new Error("The offer has no SDP.")
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
+    peers.add(pc)
+    const close = () => {
+      peers.delete(pc)
+      void pc.close().catch(() => undefined)
+    }
+    pc.connectionStateChange.subscribe((state) => {
+      if (state === "failed" || state === "closed") close()
+    })
+    pc.onDataChannel.subscribe((channel) => {
+      attach(channel)
+      void waitForChannel(channel).catch((error) => {
+        options.log?.("phone data channel failed", { error: String(error) })
+        close()
+      })
+    })
+    await pc.setRemoteDescription({ type: "offer", sdp: request.sdp })
+    const description = await pc.createAnswer()
+    await pc.setLocalDescription(description)
+    await waitForIce(pc)
+    const local = pc.localDescription
+    if (!local) throw new Error("The answer has no local description.")
+    return { sdp: local.sdp, type: "answer" }
+  }
+
+  const http = createServer((request, response) => {
+    if (request.method === "OPTIONS") {
+      json(response, 204, {})
+      return
+    }
+    if (request.method === "GET" && request.url === "/health") {
+      json(response, 200, { ok: true, name: "omnia" })
+      return
+    }
+    if (request.method === "POST" && request.url === "/offer") {
+      void readJson(request)
+        .then(async (body) => {
+          if (typeof body !== "object" || body === null) throw new Error("The signaling body must be an object.")
+          const signal = body as SignalRequest
+          if (!tokenMatches(token, signal.token)) throw new Error("The pairing token is wrong.")
+          if (signal.type !== "offer") throw new Error("The signaling body must be an offer.")
+          return answer(signal)
+        })
+        .then((value) => json(response, 200, value))
+        .catch((error: unknown) => {
+          if (response.headersSent) return
+          json(response, 400, { error: error instanceof Error ? error.message : String(error) })
+        })
+      return
+    }
+    json(response, 404, { error: "Not found." })
+  })
+
+  await new Promise<void>((resolve, reject) => {
+    http.once("error", reject)
+    http.listen(0, "0.0.0.0", () => {
+      http.off("error", reject)
+      const address = http.address()
+      if (address === null || typeof address === "string") {
+        reject(new Error("The phone signaling server did not bind."))
+        return
+      }
+      port = address.port
+      resolve()
+    })
+  })
+  server = http
+
+  const url = `http://${lanAddress() ?? "127.0.0.1"}:${port}`
+  const lanLink = `omnia://pair?v=1&url=${encodeURIComponent(url)}&token=${encodeURIComponent(token)}`
+  let qr: string | undefined
+
+  options.log?.("phone signaling ready", { url, port, relay: relayBase })
+
+  return {
+    pairing: async () => {
+      const relay = await startRelayPairing()
+      if (relay !== undefined) return relay
+      qr ??= await renderQr(lanLink)
+      return { url, token, link: lanLink, qr, mode: "lan" }
+    },
+    close: async () => {
+      stopRelay()
+      for (const request of pending.values()) request.abort.abort()
+      pending.clear()
+      for (const entry of sockets.values()) entry.socket.close()
+      sockets.clear()
+      for (const channel of channels) channel.close()
+      channels.clear()
+      for (const peer of peers) await peer.close().catch(() => undefined)
+      peers.clear()
+      await new Promise<void>((resolve) => server?.close(() => resolve()) ?? resolve())
+      server = undefined
+    },
+  }
+}

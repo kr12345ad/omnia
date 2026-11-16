@@ -38,6 +38,7 @@ import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/comp
 import { useGlobal } from "@/context/global"
 import { useNotification } from "@/context/notification"
 import { DialogNeedsYou } from "@/components/needs-you-dialog"
+import { DialogConnectPhone } from "@/components/dialog-connect-phone"
 import { ServerConnection, useServer } from "@/context/server"
 import { useServerSync } from "@/context/server-sync"
 import { tabKey, useTabs, type DraftTab } from "@/context/tabs"
@@ -225,6 +226,18 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
         dialog.show(() => <DialogNeedsYou />)
       },
     },
+    {
+      id: "mobile.connect",
+      title: language.t("mobile.connect.title"),
+      category: language.t("command.category.view"),
+      onSelect: () => {
+        if (settings.general.newLayoutDesigns()) {
+          tabs.openMobileTab()
+          return
+        }
+        dialog.show(() => <DialogConnectPhone />)
+      },
+    },
   ])
 
   return (
@@ -273,6 +286,9 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
 
             const matchRoute = (route: LayoutRoute) => {
               if (route.type === "home") return
+              if (route.type === "mobile") {
+                return tabsStore.find((item) => item.type === "mobile")
+              }
               if (route.type === "draft") {
                 return tabsStore.find((item) => item.type === "draft" && item.draftID === route.draftID)
               }
@@ -301,6 +317,11 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
               const tab = currentTab()
               if (tab) {
                 tabs.remember(tab)
+                return
+              }
+
+              if (route.type === "mobile") {
+                tabsStoreActions.addMobileTab()
                 return
               }
 
@@ -631,6 +652,36 @@ type TitlebarV2RightState = {
   update: TitlebarUpdatePillState
 }
 
+function MobileConnectButton() {
+  const language = useLanguage()
+  const platform = usePlatform()
+  const settings = useSettings()
+  const tabs = useTabs()
+  const dialog = useDialog()
+  if (!platform.webrtcPairing) return null
+
+  const open = () => {
+    if (settings.general.newLayoutDesigns()) {
+      tabs.openMobileTab()
+      return
+    }
+    dialog.show(() => <DialogConnectPhone />)
+  }
+
+  return (
+    <TooltipV2 placement="bottom" value={language.t("mobile.connect.title")}>
+      <button
+        type="button"
+        class="relative flex size-7 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted outline-none transition-colors duration-150 ease-out hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] motion-reduce:transition-none"
+        aria-label={language.t("mobile.connect.title")}
+        onClick={open}
+      >
+        <IconV2 name="phone" size="small" />
+      </button>
+    </TooltipV2>
+  )
+}
+
 function NeedsYouButton() {
   const language = useLanguage()
   const notification = useNotification()
@@ -647,7 +698,7 @@ function NeedsYouButton() {
           aria-haspopup="dialog"
           onClick={() => dialog.show(() => <DialogNeedsYou />)}
         >
-          <IconV2 name="status" size="small" />
+          <IconV2 name="ph-info" size="small" />
           <span class="absolute -end-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-v2-icon-icon-accent px-1 text-[10px] font-[600] leading-none tabular-nums text-v2-text-text-contrast">
             {items().length > 99 ? "99+" : items().length}
           </span>
@@ -663,6 +714,7 @@ function TitlebarV2Right(props: { state: TitlebarV2RightState }) {
       data-slot="titlebar-v2-right"
       class="relative z-20 ml-auto flex min-w-6 shrink-0 items-center justify-end gap-1.5 overflow-visible"
     >
+      <MobileConnectButton />
       <NeedsYouButton />
       <Show when={props.state.update.visible}>
         <TitlebarUpdateIconButton state={props.state.update} />

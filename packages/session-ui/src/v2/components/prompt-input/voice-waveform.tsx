@@ -3,7 +3,7 @@ import { For, type Component } from "solid-js"
 const ROWS = 5
 // A small, symmetric meter: the centre bars lead, the outer bars follow. The
 // shape is fixed so the surface reads as a voice level, not a scrolling graph.
-const SHAPE = [0.45, 0.75, 1, 1, 0.75, 0.45] as const
+const SHAPE = [0.35, 0.6, 0.85, 1, 1, 0.85, 0.6, 0.35] as const
 
 export function waveformSquares(level: number, weight = 1, rows = ROWS) {
   const value = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0

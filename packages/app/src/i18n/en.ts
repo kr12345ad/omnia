@@ -1769,4 +1769,35 @@ export const dict = {
   "ui.github.deviceOpen": "Open GitHub",
   "ui.github.deviceTitle": "Enter this code on GitHub",
   "ui.github.signUp": "Create a GitHub account",
+  "mobile.pair.title": "Connect to your computer",
+  "mobile.pair.description":
+    "Open Omnia on your desktop, choose Connect phone, and scan the QR code. Sessions, files, and tools stay on the desktop and stream over WebRTC.",
+  "mobile.pair.scan": "Scan QR code",
+  "mobile.pair.connecting": "Connecting…",
+  "mobile.pair.cancel": "Cancel",
+  "mobile.pair.orPaste": "or paste the pairing link",
+  "mobile.pair.placeholder": "Pairing link or omnia:// link",
+  "mobile.pair.connect": "Connect",
+  "mobile.pair.footer":
+    "No account. The desktop is the host; a short-lived pairing link is the only thing the relay sees.",
+  "mobile.pair.cameraUnavailable": "This device cannot open a camera. Paste the pairing link instead.",
+  "mobile.pair.cameraDenied": "Camera permission was denied. Paste the pairing link instead.",
+  "mobile.pair.decodeUnavailable": "This device cannot decode the QR code. Paste the pairing link instead.",
+  "mobile.pair.invalid": "That code is not an Omnia pairing code.",
+  "mobile.connect.title": "Connect phone",
+  "mobile.connect.description":
+    "Scan this code with Omnia on your phone. The desktop stays the host; the link only carries a short-lived connection offer.",
+  "mobile.connect.hint.lan":
+    "Open Omnia on your phone, tap Scan QR code, and point it at this screen. Both devices must be on the same network.",
+  "mobile.connect.hint.relay":
+    "Scan this code or open the link on your phone. It works from any network and expires in five minutes.",
+  "mobile.connect.refresh": "New code",
+  "mobile.connect.copy": "Copy pairing link",
+  "mobile.connect.copied": "Pairing link copied",
+  "mobile.connect.unavailable": "This build cannot create a phone connection.",
+  "mobile.connect.loading": "Preparing pairing…",
+  "mobile.connect.ready": "Ready to pair",
+  "mobile.connect.expired": "This code expired",
+  "mobile.connect.mode.lan": "Local network",
+  "mobile.connect.mode.relay": "Relay",
 }

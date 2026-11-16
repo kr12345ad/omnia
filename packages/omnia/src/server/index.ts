@@ -101,6 +101,29 @@ export type {
   SubsystemHealth,
 } from "./api"
 export { OMNIA_ACTION_CATALOG } from "./catalog"
+export {
+  PAIR_RELAY_MAX_BODY_BYTES,
+  PAIR_RELAY_MAX_SDP_BYTES,
+  PAIR_RELAY_MAX_SESSIONS,
+  PAIR_RELAY_TTL_MS,
+  PairRelay,
+  handlePairPage,
+  handlePairRelayRoute,
+  isPairRelayPath,
+  pairRelayBaseUrl,
+} from "./pair-relay"
+export type {
+  PairRelayAnswer,
+  PairRelayAnswerResult,
+  PairRelayCreateResult,
+  PairRelayFailure,
+  PairRelayOffer,
+  PairRelayOfferResult,
+  PairRelayOptions,
+  PairRelayPollResult,
+  PairRelayRouteHelpers,
+  PairRelayStatus,
+} from "./pair-relay"
 export { PairingManager, formatPairingCode, normalizePairingCode, parsePairingCode } from "../pairing"
 export type { PairingOffer } from "../pairing"
 export { RemoteComputerDriver, RemoteRegistry, parseRemotePublicKey } from "./remote"

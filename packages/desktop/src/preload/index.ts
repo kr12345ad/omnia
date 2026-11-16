@@ -176,6 +176,9 @@ const api: ElectronAPI = {
       return () => ipcRenderer.removeListener("browser-panel-command", handler)
     },
   },
+  webrtc: {
+    pairing: () => ipcRenderer.invoke("webrtc-pairing"),
+  },
   omnia: {
     getCapabilities: () => ipcRenderer.invoke(omniaIpc.getCapabilities),
     observe: (request) =>

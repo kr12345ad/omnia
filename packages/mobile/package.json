@@ -1,0 +1,32 @@
+{
+  "name": "@opencode-ai/mobile",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Omnia Mobile: a native-feeling client for an Omnia desktop over WebRTC.",
+  "scripts": {
+    "dev": "vite",
+    "assets": "bun ./script/copy-assets.ts",
+    "build": "bun run assets && vite build",
+    "typecheck": "tsgo --noEmit",
+    "copy": "rm -rf www && mkdir -p www && cp -R dist/. www/",
+    "sync": "bun run build && bun run copy && bunx cap sync android",
+    "build:android": "bun run sync && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.2",
+    "@opencode-ai/app": "workspace:*",
+    "@opencode-ai/sdk": "workspace:*",
+    "jsqr": "1.4.0",
+    "solid-js": "catalog:"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.2",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plugin-solid": "catalog:"
+  }
+}

@@ -52,6 +52,7 @@ import {
 } from "../protocol"
 import { operationFingerprint, type ApprovalRegistry } from "../security/approval"
 import { handleOpsRoute } from "./ops/routes"
+import { handlePairRelayRoute, isPairRelayPath, type PairRelay } from "./pair-relay"
 import { approvalHandlerFor } from "./ops/approvals"
 import { opsFor } from "./ops/runtime"
 import type {
@@ -141,6 +142,10 @@ export interface ApiContext {
   readonly permissions: PermissionManager
   readonly credentials: CredentialStore
   readonly pairings: PairingManager
+  // Short-lived WebRTC signaling sessions for phones that are not on the LAN.
+  readonly pairRelay: PairRelay
+  // Optional absolute origin for links the relay returns (OMNIA_PAIR_PUBLIC_URL).
+  readonly pairRelayUrl?: string
   readonly chatChannels: ChatChannelsRuntime
   readonly remote: RemoteRegistry
   readonly pairingUrl: () => string
@@ -278,6 +283,16 @@ export function isPublicApiRoute(method: string, pathname: string): boolean {
   // The approval page is deliberately public: the signed, expiring token is the
   // credential. It answers only with the request summary and a one-time action.
   if ((method === "GET" || method === "POST") && /^\/approve\/[^/]+$/.test(route)) return true
+  // The pairing relay is public by design. The 128-bit id in the link is the
+  // credential: it is delivered only in the QR code, expires in five minutes,
+  // and authorizes only that one SDP exchange. The route handler rate-limits
+  // every address, caps the body, and validates both descriptions.
+  if (isPairRelayPath(pathname)) {
+    const relayRoute = route.replace(/\/+$/, "")
+    if (relayRoute === "/pair") return method === "POST"
+    if (/^\/pair\/[^/]+$/.test(relayRoute)) return method === "GET"
+    if (/^\/pair\/[^/]+\/answer$/.test(relayRoute)) return method === "GET" || method === "POST"
+  }
   return false
 }
 
@@ -1252,6 +1267,20 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
 
   const segments = parsed.segments
   if (segments[0] !== "v1") return false
+
+  // Pairing relay requests are public and capability-bound; they never carry a
+  // session, so they are dispatched before session binding is checked.
+  if (segments[1] === "pair") {
+    const handled = await handlePairRelayRoute(
+      context.pairRelay,
+      request,
+      response,
+      parsed,
+      { json, readBody: (incoming, limit) => readBody(incoming, limit) },
+      context.pairRelayUrl,
+    )
+    if (handled) return true
+  }
 
   // Header-only session binding is verified before any route runs so requests
   // that never read a body (GET/DELETE) cannot smuggle an unbound session.

@@ -15,6 +15,7 @@ import { check as billingCheck, readBillingState, billingStateReadable, writeBil
 import { failsClosed } from "../billing/plans"
 import { CredentialStore } from "../credentials"
 import { PairingManager, startPairingDiscovery } from "../pairing"
+import { PairRelay, handlePairPage, isPairRelayPath } from "./pair-relay"
 import { CalibrationManager } from "../computer-use/calibration"
 import { RemoteRegistry } from "./remote"
 import { SuperskillBridges } from "../superskills/bridge"
@@ -102,6 +103,8 @@ export interface OmniaServerOptions {
   readonly host?: string
   readonly port?: number
   readonly publicUrl?: string
+  /** Absolute origin for public pairing links; defaults to OMNIA_PAIR_PUBLIC_URL or the request Host. */
+  readonly pairRelayUrl?: string
   readonly discovery?: boolean
   readonly corsOrigins?: readonly string[]
   readonly now?: () => number
@@ -335,6 +338,10 @@ export async function startOmniaServer(options: OmniaServerOptions = {}): Promis
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.pairingsFile === undefined ? {} : { file: options.pairingsFile }),
   })
+  // WebRTC signaling for phones off the LAN. SDP lives here for five minutes at
+  // most and is never written to disk or logged.
+  const pairRelay = new PairRelay(options.now === undefined ? {} : { now: options.now })
+  const pairRelayUrl = options.pairRelayUrl ?? process.env.OMNIA_PAIR_PUBLIC_URL ?? publicOrigin
   // Chat channels answer on messaging platforms. The runtime owns the
   // connection table and the webhook receiver; a platform that has to be
   // dialled out to gets a transport only once an operator connects it.
@@ -684,6 +691,8 @@ export async function startOmniaServer(options: OmniaServerOptions = {}): Promis
     permissions,
     credentials,
     pairings,
+    pairRelay,
+    ...(pairRelayUrl === undefined ? {} : { pairRelayUrl }),
     chatChannels,
     remote,
     pairingUrl,
@@ -820,6 +829,10 @@ export async function startOmniaServer(options: OmniaServerOptions = {}): Promis
       // Stripe returns the browser here without an Omnia bearer. This page is
       // static and query-only, so it is served before the credential gate.
       if (handleBillingReturnPage(request, response, requestUrl)) return
+      // A scanned pairing link lands here without a bearer. The page explains
+      // the link and hands the id already in its URL to the installed app; it
+      // carries no offer, token, or account data.
+      if (handlePairPage(pairRelay, request, response, requestUrl, pairRelayUrl)) return
       // The enterprise control plane owns its own credentials, audit trail and
       // static console. It is matched before the bearer gate because a console
       // session is a cookie, not the server token, and a login page must be
@@ -836,16 +849,22 @@ export async function startOmniaServer(options: OmniaServerOptions = {}): Promis
       }
       // Browsers preflight without credentials. Only explicit origins may
       // preflight; the subsequent real request still takes the bearer path.
+      // The public pairing relay is the exception: its id is the credential,
+      // it carries no cookies, and the phone's Capacitor origin cannot be
+      // enumerated ahead of time. Reflecting an origin there grants nothing
+      // beyond the capability the caller already has.
       const origin = request.headers.origin
       response.setHeader("vary", "Origin")
       if (origin !== undefined) {
-        if (!corsOrigins.has(origin)) {
+        if (!corsOrigins.has(origin) && !isPairRelayPath(route)) {
           logRejected(request, 403)
           json(response, 403, { ok: false, error: "Origin is not allowed." })
           return
         }
         response.setHeader("access-control-allow-origin", origin)
-        if (enterprise !== undefined) response.setHeader("access-control-allow-credentials", "true")
+        if (enterprise !== undefined && !isPairRelayPath(route)) {
+          response.setHeader("access-control-allow-credentials", "true")
+        }
         if (request.method === "OPTIONS") {
           response.setHeader("access-control-allow-headers", "authorization, content-type, x-omnia-origin, x-omnia-session, x-omnia-session-proof, x-omnia-key-id, x-omnia-timestamp, x-omnia-signature")
           response.setHeader("access-control-allow-methods", "GET, POST, PATCH, DELETE, OPTIONS")
@@ -1081,6 +1100,7 @@ export async function startOmniaServer(options: OmniaServerOptions = {}): Promis
       superskillBridges.close()
       chatChannels.stop()
       remote.close()
+      pairRelay.close()
       pairingDiscovery?.close()
       for (const [responder, unsubscribe] of subscribers) {
         unsubscribe()

@@ -142,6 +142,7 @@ export function ShellSidebar() {
     const active = directory()
     if (active) dirs.add(active)
     for (const tab of tabs.store) {
+      if (tab.type === "mobile") continue
       if (tab.server !== server.key) continue
       const remembered = tabs.info[tabKey(tab)]?.directory
       if (remembered) dirs.add(remembered)

@@ -17,4 +17,10 @@ describe("icon sprite", () => {
   test("keeps the Google mark independent of the icon color", () => {
     expect(symbolOf("google")).not.toContain("currentColor")
   })
+
+  test("renders the Phosphor info icon on its 256 grid", () => {
+    const info = symbolOf("ph-info")
+    expect(info).toContain('viewBox="0 0 256 256"')
+    expect(info).toContain('fill="currentColor"')
+  })
 })

@@ -253,6 +253,17 @@ export type ElectronAPI = {
   }
   computerUse: ComputerUsePlatform
   browserPanel: BrowserPanelPlatform
+  /** QR pairing for the full app on a phone, streamed over WebRTC. */
+  webrtc: {
+    pairing: () => Promise<{
+      url: string
+      token: string
+      link: string
+      qr: string
+      mode: "lan" | "relay"
+      expiresAt?: number
+    } | null>
+  }
   killSidecar: () => Promise<void>
   installCli: () => Promise<string>
   awaitInitialization: () => Promise<ServerReadyData>

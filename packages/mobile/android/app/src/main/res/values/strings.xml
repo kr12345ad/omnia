@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Omnia</string>
+    <string name="title_activity_main">Omnia</string>
+    <string name="package_name">io.omnia.mobile.dev</string>
+    <string name="custom_url_scheme">io.omnia.mobile.dev</string>
+</resources>

@@ -35,6 +35,7 @@ import { registerChatIpcHandlers } from "./omnia/chat"
 import { registerComputerUseIpcHandlers } from "./omnia/computer-use"
 import { registerRemoteAgentIpcHandlers } from "./omnia/remote-agent"
 import { registerUsageReportIpcHandlers } from "./omnia/usage-report"
+import type { WebRtcPairing } from "./omnia/webrtc-host"
 import type { LegalController } from "./legal"
 
 const pickerFilters = (ext?: string[]) => {
@@ -57,6 +58,7 @@ type Deps = {
   killSidecar: () => Promise<void> | void
   relaunch: () => void
   awaitInitialization: () => Promise<ServerReadyData>
+  getWebRtcPairing: () => Promise<WebRtcPairing | null>
   consumeInitialDeepLinks: () => Promise<string[]> | string[]
   getDefaultServerUrl: () => Promise<string | null> | string | null
   setDefaultServerUrl: (url: string | null) => Promise<void> | void
@@ -114,6 +116,7 @@ export function registerIpcHandlers(deps: Deps) {
 
   ipcMain.handle("kill-sidecar", () => deps.killSidecar())
   ipcMain.handle("await-initialization", () => deps.awaitInitialization())
+  ipcMain.handle("webrtc-pairing", () => deps.getWebRtcPairing())
   ipcMain.handle("consume-initial-deep-links", () => deps.consumeInitialDeepLinks())
   ipcMain.handle("get-default-server-url", () => deps.getDefaultServerUrl())
   ipcMain.handle("set-default-server-url", (_event: IpcMainInvokeEvent, url: string | null) =>

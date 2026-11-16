@@ -44,3 +44,14 @@ packages/desktop/resources/llama/
 # The macOS accessibility helper is generated from packages/omnia/src/cua by
 # the prebuild (and signed there); it is not source.
 packages/desktop/resources/mac/
+
+# Generated mobile builds
+packages/app/dist-mobile
+packages/mobile/www
+packages/mobile/android/.gradle
+packages/mobile/android/build
+packages/mobile/android/app/build
+packages/mobile/android/capacitor-cordova-android-plugins/build
+packages/mobile/public/whistle
+packages/mobile/public/sounds
+packages/mobile/public/Inter.ttf

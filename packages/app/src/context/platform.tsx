@@ -532,6 +532,9 @@ type PlatformBase = {
   /** Fetch override */
   fetch?: typeof fetch
 
+  /** Create or reuse the QR pairing payload for a phone running the full app. */
+  webrtcPairing?(): Promise<WebRtcPairing | null>
+
   /** Get the configured default server URL (platform-specific) */
   getDefaultServer?(): Promise<ServerConnection.Key | null>
 
@@ -592,6 +595,20 @@ export type Platform = PlatformBase &
   )
 
 export type DisplayBackend = "auto" | "wayland"
+
+/** A QR pairing payload for the full app on a phone, tunneled over WebRTC. */
+export type WebRtcPairing = {
+  /** The LAN signaling URL, also present in relay mode as a fallback. */
+  readonly url: string
+  /** The one-time LAN signaling token. Empty when only the relay link is used. */
+  readonly token: string
+  /** The link to encode and copy: a relay link or an omnia:// LAN link. */
+  readonly link: string
+  /** An SVG document for the QR code. */
+  readonly qr: string
+  readonly mode: "lan" | "relay"
+  readonly expiresAt?: number
+}
 
 export const { use: usePlatform, provider: PlatformProvider } = createSimpleContext({
   name: "Platform",

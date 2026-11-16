@@ -343,10 +343,11 @@ export function TabNavItem(props: {
   )
 }
 
-export function DraftTabItem(props: {
+export function SimpleTabItem(props: {
   ref?: Ref<HTMLDivElement>
   href: string
   title: string
+  icon: "edit" | "phone"
   active?: boolean
   onNavigate: () => void
   onClose: () => void
@@ -406,7 +407,7 @@ export function DraftTabItem(props: {
         class="flex h-full min-w-0 flex-1 flex-row items-center gap-1.5 text-[13px] font-medium text-v2-text-text-faint group-data-[active='true']:text-v2-text-text-base [-webkit-user-drag:none]"
       >
         <span class="flex size-4 shrink-0 items-center justify-center">
-          <IconV2 name="edit" />
+          <IconV2 name={props.icon} />
         </span>
         <span
           data-titlebar-tab-title

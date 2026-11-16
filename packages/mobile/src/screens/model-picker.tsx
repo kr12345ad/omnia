@@ -1,0 +1,265 @@
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js"
+import type { ModelChoice } from "../api"
+import { Icon } from "../components/icons"
+import { Sheet } from "../components/ui"
+import { friendlyError } from "./chat/errors"
+import type { ModelPickerProps } from "./types"
+
+export function ModelPicker(props: ModelPickerProps) {
+  const [query, setQuery] = createSignal("")
+  const [localError, setLocalError] = createSignal<string>()
+
+  createEffect(() => {
+    if (props.open) {
+      setQuery("")
+      setLocalError(undefined)
+    }
+  })
+
+  onMount(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && props.open) props.onClose()
+    }
+    window.addEventListener("keydown", onKey)
+    onCleanup(() => window.removeEventListener("keydown", onKey))
+  })
+
+  const filtered = createMemo(() => {
+    const value = query().trim().toLowerCase()
+    if (!value) return props.app.store.models
+    return props.app.store.models.filter(
+      (model) =>
+        model.modelName.toLowerCase().includes(value) ||
+        model.modelID.toLowerCase().includes(value) ||
+        model.providerName.toLowerCase().includes(value),
+    )
+  })
+
+  const grouped = createMemo(() => {
+    const groups = new Map<string, ModelChoice[]>()
+    for (const model of filtered()) {
+      const label = model.providerName || "Models"
+      const list = groups.get(label)
+      if (list) list.push(model)
+      else groups.set(label, [model])
+    }
+    return [...groups.entries()].map(([label, models]) => ({ label, models }))
+  })
+
+  const selected = (model: ModelChoice) =>
+    props.app.store.model?.providerID === model.providerID && props.app.store.model?.modelID === model.modelID
+
+  const selectedFallback = createMemo(() => {
+    const model = props.app.store.model
+    if (!model) return
+    const known = props.app.store.models.some(
+      (entry) => entry.providerID === model.providerID && entry.modelID === model.modelID,
+    )
+    if (known) return
+    return {
+      providerID: model.providerID,
+      providerName: "Selected",
+      modelID: model.modelID,
+      modelName: model.modelID,
+    }
+  })
+
+  const choose = (model: ModelChoice) => {
+    try {
+      props.app.setModel({ providerID: model.providerID, modelID: model.modelID })
+      setLocalError(undefined)
+      props.onClose()
+    } catch (cause) {
+      setLocalError(friendlyError(cause))
+    }
+  }
+
+  return (
+    <>
+      <style>{modelCss}</style>
+      <Sheet open={props.open} title="Model" onClose={props.onClose}>
+        <div class="chat-model-search-wrap">
+          <div class="m-search chat-model-search">
+            <Icon name="search" size={18} />
+            <input
+              type="text"
+              inputmode="search"
+              placeholder="Search models"
+              aria-label="Search models"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck={false}
+              value={query()}
+              onInput={(event) => setQuery(event.currentTarget.value)}
+            />
+            <Show when={query()}>
+              <button
+                type="button"
+                class="chat-model-clear"
+                aria-label="Clear search"
+                title="Clear search"
+                onClick={() => setQuery("")}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </Show>
+          </div>
+        </div>
+
+        <Show when={localError()}>
+          <div class="chat-model-error" role="alert">
+            {localError()}
+          </div>
+        </Show>
+
+        <Show when={selectedFallback()}>
+          {(model) => (
+            <section class="chat-model-group">
+              <div class="m-section">Selected</div>
+              <div class="m-list">
+                <button
+                  type="button"
+                  class="m-row chat-model-row"
+                  aria-current="true"
+                  onClick={() => choose(model())}
+                >
+                  <span class="m-row-label">{model().modelName}</span>
+                  <span class="chat-model-check">
+                    <Icon name="check" size={20} />
+                  </span>
+                </button>
+              </div>
+            </section>
+          )}
+        </Show>
+
+        <Show
+          when={grouped().length > 0}
+          fallback={
+            <Show
+              when={props.app.store.models.length > 0}
+              fallback={
+                <div class="m-empty chat-model-empty">
+                  <div class="m-empty-description">No models reported by the desktop</div>
+                </div>
+              }
+            >
+              <div class="m-empty chat-model-empty">
+                <div class="m-empty-title">No matches</div>
+                <div class="m-empty-description">Try a different search.</div>
+              </div>
+            </Show>
+          }
+        >
+          <For each={grouped()}>
+            {(group) => (
+              <section class="chat-model-group">
+                <div class="m-section">{group.label}</div>
+                <div class="m-list">
+                  <For each={group.models}>
+                    {(model) => (
+                      <button
+                        type="button"
+                        class="m-row chat-model-row"
+                        aria-current={selected(model) ? "true" : undefined}
+                        onClick={() => choose(model)}
+                      >
+                        <span class="m-row-label">{model.modelName}</span>
+                        <Show when={selected(model)}>
+                          <span class="chat-model-check">
+                            <Icon name="check" size={20} />
+                          </span>
+                        </Show>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </section>
+            )}
+          </For>
+        </Show>
+      </Sheet>
+    </>
+  )
+}
+
+const modelCss = `
+.chat-model-search-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-top: 4px;
+  background: var(--m-bg);
+}
+
+.chat-model-search {
+  margin: 0 16px 8px;
+}
+
+.chat-model-clear {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--m-muted);
+}
+
+.chat-model-clear::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 999px;
+}
+
+.chat-model-clear:active {
+  background: var(--m-bg-press);
+}
+
+.chat-model-error {
+  margin: 0 16px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--m-border);
+  border-radius: 10px;
+  color: var(--m-text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.chat-model-group + .chat-model-group .m-section {
+  padding-top: 32px;
+}
+
+.chat-model-row {
+  gap: 12px;
+}
+
+.chat-model-row:focus-visible,
+.chat-model-clear:focus-visible {
+  outline: 2px solid var(--m-link);
+  outline-offset: -2px;
+}
+
+.chat-model-row .m-row-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-model-check {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: var(--m-text);
+}
+
+.chat-model-empty {
+  padding: 48px 24px;
+}
+`
