@@ -225,13 +225,6 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
         dialog.show(() => <DialogNeedsYou />)
       },
     },
-    {
-      id: "attention.openInbox",
-      title: language.t("ops.attention.inbox.openPage"),
-      category: language.t("command.category.view"),
-      keybind: "mod+shift+i",
-      onSelect: () => navigate("/needs-you"),
-    },
   ])
 
   return (

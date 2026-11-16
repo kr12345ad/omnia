@@ -341,17 +341,6 @@ export function ShellSidebar() {
             </div>
           </Show>
         </div>
-        <SidebarAction
-          collapsed={collapsed()}
-          icon={<IconV2 name="status" size="small" />}
-          label={language.t("ops.attention.inbox.title")}
-          ariaLabel={language.t("notification.needsYou.title", {
-            count: String(notification.inbox.count()),
-          })}
-          selected={location.pathname === "/needs-you"}
-          badge={notification.inbox.count()}
-          onSelect={() => navigate("/needs-you")}
-        />
       </div>
 
       <nav
