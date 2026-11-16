@@ -273,7 +273,10 @@ export async function startWebRtcHost(options: {
       )
     }
     const target = new URL(`${request.path}${request.query}`, options.server.url)
-    const body = request.body.length > 0 ? request.body.slice().buffer : undefined
+    // Copy into an exact-size ArrayBuffer. A pooled Buffer's `.buffer` can be
+    // the whole 8 KiB pool, which makes fetch send trailing garbage and the
+    // sidecar reject an otherwise valid JSON body with 400 BadRequest.
+    const body = request.body.length > 0 ? new Uint8Array(request.body).buffer : undefined
     const response = await fetch(target, {
       method: request.method,
       headers,
