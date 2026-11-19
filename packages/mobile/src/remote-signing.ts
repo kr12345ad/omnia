@@ -1,8 +1,7 @@
 // The phone's remote runtime proves every command poll and result with an
 // Ed25519 signature over the same canonical digest the server verifies. The
-// private key never leaves this device and is never persisted: a production
-// pairing is a one-time connection, so a restart asks the desktop for a new
-// code instead of keeping a long-lived secret in localStorage.
+// private key stays on this device in localStorage as a JWK alongside the
+// computerId/token so a claimed desktop reconnects without a new QR scan.
 
 const encoder = new TextEncoder()
 
@@ -30,6 +29,20 @@ export async function createSigningIdentity(): Promise<SigningIdentity> {
     publicKey: await crypto.subtle.exportKey("jwk", pair.publicKey),
     privateKey: pair.privateKey,
   }
+}
+
+export async function exportPrivateKeyJwk(privateKey: CryptoKey): Promise<JsonWebKey> {
+  if (crypto.subtle === undefined) {
+    throw new Error("This phone cannot save the secure pairing key.")
+  }
+  return crypto.subtle.exportKey("jwk", privateKey)
+}
+
+export async function importPrivateKeyJwk(jwk: JsonWebKey): Promise<CryptoKey> {
+  if (crypto.subtle === undefined) {
+    throw new Error("This phone cannot restore the secure pairing key.")
+  }
+  return crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, true, ["sign"])
 }
 
 export function nextTimestamp(last: number): number {

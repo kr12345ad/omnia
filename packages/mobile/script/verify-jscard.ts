@@ -91,6 +91,51 @@ try {
     throw new Error("The OpenUI source fallback did not contain the original program.")
   }
 
+  const reasoningToggle = page.getByRole("button", { name: /Thought process/ }).first()
+  await reasoningToggle.waitFor({ timeout: 20_000 })
+  if ((await reasoningToggle.getAttribute("aria-expanded")) === "true") {
+    throw new Error("The reasoning trace did not start collapsed.")
+  }
+  if ((await page.locator(".chat-reasoning-body").count()) !== 0) {
+    throw new Error("The reasoning body was visible before expansion.")
+  }
+  await reasoningToggle.click()
+  await page.locator(".chat-reasoning-body").first().waitFor({ timeout: 20_000 })
+  const reasoningText = (await page.locator(".chat-reasoning-body").first().textContent()) ?? ""
+  if (!reasoningText.includes("Bold step")) {
+    throw new Error(`The expanded reasoning did not show the trace: ${reasoningText.slice(0, 120)}`)
+  }
+  if ((await reasoningToggle.getAttribute("aria-expanded")) !== "true") {
+    throw new Error("The reasoning toggle did not report its expanded state.")
+  }
+
+  const overflow = await page.evaluate(() => {
+    const root = document.documentElement
+    const body = document.body
+    const wide = [...document.querySelectorAll<HTMLElement>("*")].filter((element) => {
+      const box = element.getBoundingClientRect()
+      return box.width > 391 || box.right > 391.5
+    }).map((element) => element.className?.toString?.().slice(0, 80) ?? "")
+    return {
+      viewport: 390,
+      scrollWidth: Math.max(root.scrollWidth, body.scrollWidth),
+      clientWidth: root.clientWidth,
+      wide: wide.slice(0, 8),
+    }
+  })
+  if (overflow.scrollWidth > 391) {
+    throw new Error(`Long text escaped the 390px transcript: scrollWidth=${overflow.scrollWidth} wide=${overflow.wide.join(",")}`)
+  }
+  const tableWrap = page.locator(".chat-table-wrap").first()
+  await tableWrap.waitFor({ timeout: 20_000 })
+  const tableScroll = await tableWrap.evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }))
+  if (!(tableScroll.scrollWidth >= tableScroll.clientWidth)) {
+    throw new Error("The markdown table did not keep its scroll container.")
+  }
+
   if (pageErrors.length > 0) throw new Error(`The page threw: ${pageErrors.join(" | ")}`)
 
   if (process.env.JSCARD_SCREENSHOT) await page.screenshot({ path: process.env.JSCARD_SCREENSHOT, fullPage: true })
@@ -106,6 +151,9 @@ try {
         userAttachments: userFiles,
         imageThumbnails: thumbnails,
         action: actions[0],
+        reasoning: reasoningText.trim().slice(0, 120),
+        overflow,
+        table: tableScroll,
       },
       null,
       2,

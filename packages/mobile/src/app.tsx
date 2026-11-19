@@ -1,6 +1,8 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js"
 import { onBack } from "./back"
 import { createMobileApp, readStoredPairing } from "./state"
+import { parsePairingPayload } from "./transport"
+import { readStoredComputers, removeStoredComputer } from "./stored-computers"
 import { ChatScreen } from "./screens/chat"
 import { ConnectionScreen } from "./screens/connection"
 import { ModelPicker } from "./screens/model-picker"
@@ -16,7 +18,21 @@ export function App() {
 
   onMount(() => {
     const stored = readStoredPairing()
-    if (stored) void app.connect(stored).catch(() => undefined)
+    if (stored) {
+      void app.connect(stored).catch(() => undefined)
+    } else {
+      try {
+        const computers = readStoredComputers()
+        const top = computers[0]
+        if (top) {
+          const pairing = parsePairingPayload(top.link)
+          if (pairing) void app.connect(pairing).catch(() => undefined)
+          else removeStoredComputer(top.id)
+        }
+      } catch {
+        // Fall back to setup; the setup screen shows the saved list.
+      }
+    }
     const off = onBack((event) => {
       if (voice()) {
         event.preventDefault()

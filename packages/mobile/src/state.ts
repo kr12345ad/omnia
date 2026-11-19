@@ -25,7 +25,17 @@ import {
   type SessionSummary,
 } from "./api"
 import { friendlyError, isAuthError, isPermanentPairingError } from "./errors"
-import { connectClaimPairing } from "./remote-claim"
+import { connectClaimPairingWithCredential, connectStoredClaim } from "./remote-claim"
+import {
+  findStoredClaim,
+  findStoredComputerById,
+  listComputers,
+  readStoredComputers,
+  removeStoredComputer,
+  saveClaimComputer,
+  savePairingComputer,
+  touchStoredComputer,
+} from "./stored-computers"
 import { WebRtcTransport, parsePairingPayload, type Pairing, type WebRtcState } from "./transport"
 
 const PAIRING_KEY = "omnia.mobile.pairing"
@@ -98,6 +108,22 @@ export function readStoredTheme(): MobileTheme {
   return raw === "light" || raw === "dark" ? raw : "system"
 }
 
+function mostRecentStoredPairing(): Pairing | undefined {
+  try {
+    const computers = readStoredComputers()
+    if (computers.length === 0) return
+    const link = computers[0]!.link
+    const pairing = parsePairingPayload(link)
+    if (!pairing) {
+      removeStoredComputer(computers[0]!.id)
+      return
+    }
+    return pairing
+  } catch {
+    return
+  }
+}
+
 export function applyTheme(theme: MobileTheme) {
   if (theme === "system") delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = theme
@@ -116,12 +142,16 @@ export function isSessionStreaming(
 
 export function createMobileApp() {
   const storedPairing = readStoredPairing()
+  const storedComputers = readStoredComputers()
+  const fallbackPairing =
+    storedPairing ?? (storedComputers.length > 0 ? parsePairingPayload(storedComputers[0]!.link) : undefined)
+  const initialPairing = storedPairing ?? fallbackPairing
   const [store, setStore] = createStore<MobileStore>({
-    status: storedPairing ? "connecting" : "setup",
-    pairing: storedPairing,
-    connectionState: storedPairing ? "connecting" : "idle",
+    status: initialPairing ? "connecting" : "setup",
+    pairing: initialPairing,
+    connectionState: initialPairing ? "connecting" : "idle",
     clientReady: false,
-    transportState: storedPairing ? "connecting" : "idle",
+    transportState: initialPairing ? "connecting" : "idle",
     sessions: [],
     messages: [],
     models: [],
@@ -482,8 +512,12 @@ export function createMobileApp() {
     // Persist before dialing. A transient failure must not silently lose the
     // pairing, and an app restart should retry the same desktop. An expired
     // relay link stops at the permanent-pairing check below. A production
-    // claim is one-time, so it is kept only in memory.
+    // claim code is one-time and is never written to storage; only the
+    // durable computer credential (computerId/token/keys under
+    // omnia.mobile.computers) is kept, alongside the reusable link row.
     if (pairing.kind !== "claim") savePairing(pairing)
+    const storedClaim =
+      pairing.kind === "claim" ? findStoredClaim(pairing.relay, pairing.linkId) : undefined
     const allowed = await ensureLocalNetwork().catch(() => true)
     if (generation !== connection) return
     if (!allowed) {
@@ -510,8 +544,9 @@ export function createMobileApp() {
       if (!established) return
       // The channel was open and then closed. Keep the pairing and retry
       // in the background so a transient network drop does not fall back
-      // to the QR setup screen. A one-time production claim cannot be
-      // replayed, so it asks for a fresh code instead.
+      // to the QR setup screen. A claim with a stored desktop credential
+      // reconnects the same way; only a one-time code without a stored
+      // credential asks for a fresh code.
       stopEvents()
       client = undefined
       transport = undefined
@@ -522,7 +557,7 @@ export function createMobileApp() {
       syncStreaming()
       setStore("sending", false)
       setStore("clientReady", false)
-      if (pairing.kind === "claim") {
+      if (pairing.kind === "claim" && !findStoredClaim(pairing.relay, pairing.linkId)) {
         clearReconnect()
         setStore("connectionState", "failed")
         setStore("status", "error")
@@ -536,10 +571,30 @@ export function createMobileApp() {
       scheduleReconnect(pairing, generation)
     }
     try {
-      const next =
-        pairing.kind === "claim"
-          ? await connectClaimPairing(pairing, MOBILE_SERVER_ORIGIN, onTransportState)
-          : await WebRtcTransport.connect(pairing, MOBILE_SERVER_ORIGIN, onTransportState)
+      let next: WebRtcTransport
+      if (pairing.kind === "claim") {
+        if (storedClaim) {
+          next = await connectStoredClaim(
+            {
+              computerId: storedClaim.computerId!,
+              token: storedClaim.token!,
+              relay: storedClaim.relay!,
+              linkId: storedClaim.linkId!,
+              privateKeyJwk: storedClaim.privateKeyJwk!,
+              ...(storedClaim.publicKeyJwk === undefined ? {} : { publicKeyJwk: storedClaim.publicKeyJwk }),
+            },
+            MOBILE_SERVER_ORIGIN,
+            onTransportState,
+          )
+        } else {
+          const claimed = await connectClaimPairingWithCredential(pairing, MOBILE_SERVER_ORIGIN, onTransportState)
+          next = claimed.transport
+          // Durable credential only; the one-time code is never stored.
+          saveClaimComputer(claimed.credential)
+        }
+      } else {
+        next = await WebRtcTransport.connect(pairing, MOBILE_SERVER_ORIGIN, onTransportState)
+      }
       if (generation !== connection) {
         next.close()
         return
@@ -553,6 +608,14 @@ export function createMobileApp() {
       client = createMobileClient(next.fetch)
       clearReconnect()
       reconnectDelay = RECONNECT_MIN_MS
+      if (pairing.kind === "claim") {
+        const current =
+          findStoredClaim(pairing.relay, pairing.linkId) ??
+          (storedClaim ? findStoredComputerById(storedClaim.id) : undefined)
+        if (current) touchStoredComputer(current.id)
+      } else {
+        savePairingComputer(pairing)
+      }
       setStore({
         status: "ready",
         connectionState: "connected",
@@ -567,6 +630,31 @@ export function createMobileApp() {
       if (store.sessionID) void refreshMessages()
     } catch (error) {
       if (generation !== connection) return
+      // A stored desktop credential the server rejects is dropped so the
+      // phone falls back to setup with a clear one-line error instead of
+      // looping on a dead credential.
+      if (pairing.kind === "claim" && storedClaim && (isAuthError(error) || isPermanentPairingError(error))) {
+        removeStoredComputer(storedClaim.id)
+        const message = reportError(error)
+        stopEvents()
+        client = undefined
+        established = false
+        transport?.close()
+        transport = undefined
+        busySessions.clear()
+        sendingCount = 0
+        messageRequest += 1
+        setStore("loadingMessages", false)
+        syncStreaming()
+        setStore("sending", false)
+        setStore("clientReady", false)
+        setStore("transportState", "failed")
+        clearReconnect()
+        setStore("pairing", undefined)
+        setStore("status", "setup")
+        setStore("connectionState", "failed")
+        throw new Error(message)
+      }
       const message = reportError(error)
       stopEvents()
       client = undefined
@@ -616,12 +704,12 @@ export function createMobileApp() {
     attempt(pairing, { retry: store.pairing !== undefined, reconnecting: false })
 
   const reconnect = async () => {
-    const pairing = store.pairing ?? readStoredPairing()
+    const pairing = store.pairing ?? readStoredPairing() ?? mostRecentStoredPairing()
     if (!pairing) {
       const message = reportError(new Error("This phone is not paired with a desktop."))
       throw new Error(message)
     }
-    if (pairing.kind === "claim") {
+    if (pairing.kind === "claim" && !findStoredClaim(pairing.relay, pairing.linkId)) {
       const message = reportError(new Error("This pairing used a one-time code. Ask the desktop for a new code."))
       setStore("status", "error")
       setStore("connectionState", "failed")
@@ -630,6 +718,17 @@ export function createMobileApp() {
     setStore("error", undefined)
     reconnectDelay = RECONNECT_MIN_MS
     await attempt(pairing, { retry: true, reconnecting: true })
+  }
+
+  const forgetComputer = (id: string) => {
+    removeStoredComputer(id)
+  }
+
+  const removePairing = () => {
+    savePairing(undefined)
+    if (store.pairing?.kind === "lan") {
+      disconnect()
+    }
   }
 
   const disconnect = () => {
@@ -815,11 +914,30 @@ export function createMobileApp() {
     }
   }
 
+  const switchComputer = async (id: string) => {
+    const computer = findStoredComputerById(id) ?? readStoredComputers().find((item) => item.id === id)
+    if (!computer) {
+      const message = reportError(new Error("That saved desktop is no longer valid."))
+      throw new Error(message)
+    }
+    const pairing = parsePairingPayload(computer.link)
+    if (!pairing) {
+      removeStoredComputer(id)
+      const message = reportError(new Error("That saved desktop is no longer valid."))
+      throw new Error(message)
+    }
+    await connect(pairing)
+  }
+
   return {
     store,
     connect,
     reconnect,
     disconnect,
+    switchComputer,
+    listComputers,
+    forgetComputer,
+    removePairing,
     refreshSessions,
     refreshModels,
     selectSession,

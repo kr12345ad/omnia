@@ -1,5 +1,5 @@
 import { OpenUIRender, splitOpenUISegments } from "@opencode-ai/session-ui/openui"
-import { createMemo, ErrorBoundary, Index, type JSX } from "solid-js"
+import { createMemo, ErrorBoundary, Index, Show, type JSX } from "solid-js"
 import { CopyButton } from "./copy"
 
 export function Markdown(props: {
@@ -441,6 +441,45 @@ function renderBlocks(source: string): JSX.Element[] {
       continue
     }
 
+    if (line.includes("|") && isTableHeader(line, lines[index + 1])) {
+      const header = splitTableRow(line)
+      index += 2
+      const rows: string[][] = []
+      while (index < lines.length) {
+        const next = lines[index]
+        if (!next.trim() || !next.includes("|") || isBlockStart(next)) break
+        rows.push(splitTableRow(next))
+        index++
+      }
+      const width = Math.max(header.length, ...rows.map((row) => row.length))
+      const pad = (row: string[]) => [...row, ...Array(Math.max(0, width - row.length)).fill("")]
+      blocks.push(
+        <div class="chat-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                {pad(header).map((cell) => (
+                  <th>{renderInline(cell)}</th>
+                ))}
+              </tr>
+            </thead>
+            <Show when={rows.length > 0}>
+              <tbody>
+                {rows.map((row) => (
+                  <tr>
+                    {pad(row).map((cell) => (
+                      <td>{renderInline(cell)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </Show>
+          </table>
+        </div>,
+      )
+      continue
+    }
+
     const paragraph: string[] = []
     while (index < lines.length) {
       const next = lines[index]
@@ -463,6 +502,18 @@ function isBlockStart(line: string) {
     /^(\s*)\d+[.)]\s+/.test(line) ||
     /^\s*(?:---|\*\*\*|___)\s*$/.test(line)
   )
+}
+
+function isTableHeader(line: string, next?: string) {
+  if (!next || !line.includes("|")) return false
+  if (!/^\s*\|?[\s:|\-]+(?:\|[\s:|\-]+)+\|?\s*$/.test(next)) return false
+  return /-{2,}|:{1,}-|-{1,}:?/.test(next)
+}
+
+function splitTableRow(line: string) {
+  const trimmed = line.trim()
+  const inner = trimmed.startsWith("|") && trimmed.endsWith("|") ? trimmed.slice(1, -1) : trimmed
+  return inner.split("|").map((cell) => cell.trim())
 }
 
 function CodeBlock(props: { code: string; language?: string }) {

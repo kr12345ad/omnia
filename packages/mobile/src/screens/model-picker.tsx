@@ -140,6 +140,7 @@ export function ModelPicker(props: ModelPickerProps) {
               when={props.app.store.models.length > 0}
               fallback={
                 <div class="m-empty chat-model-empty">
+                  <div class="m-empty-title">No models</div>
                   <div class="m-empty-description">No models reported by the desktop</div>
                 </div>
               }
@@ -232,6 +233,10 @@ const modelCss = `
 
 .chat-model-group + .chat-model-group .m-section {
   padding-top: 32px;
+}
+
+.chat-model-group:last-child {
+  padding-bottom: calc(16px + var(--m-safe-bottom));
 }
 
 .chat-model-row {

@@ -106,6 +106,59 @@ const brokenMessage: ChatMessage = {
   ],
 }
 
+const reasoningMessage: ChatMessage = {
+  ...message,
+  info: { ...message.info, id: "msg-reasoning" },
+  parts: [
+    {
+      id: "part-reasoning-trace",
+      sessionID: "ses-jscard",
+      messageID: "msg-reasoning",
+      type: "reasoning",
+      text: ["## Plan", "", "**Bold step**: consider the trade-offs first.", "", "Then answer."].join("\n"),
+      time: { start: Date.now() },
+    } as never,
+    {
+      id: "part-reasoning-answer",
+      sessionID: "ses-jscard",
+      messageID: "msg-reasoning",
+      type: "text",
+      text: "Answer after thinking.",
+    },
+  ],
+}
+
+const longWord = "a".repeat(220)
+const longURL = `https://example.com/${"p".repeat(180)}`
+const longCodeLine = "const value = ".concat('"x"'.repeat(90), ";")
+
+const clippingMessage: ChatMessage = {
+  ...message,
+  info: { ...message.info, id: "msg-clipping" },
+  parts: [
+    {
+      id: "part-clipping",
+      sessionID: "ses-jscard",
+      messageID: "msg-clipping",
+      type: "text",
+      text: [
+        `Unbroken word: ${longWord}`,
+        "",
+        `Long URL: ${longURL}`,
+        "",
+        "```ts",
+        longCodeLine,
+        "```",
+        "",
+        "| Feature | Details |",
+        "| --- | --- |",
+        `| Wrapping | ${longWord} |`,
+        `| Link | ${longURL} |`,
+      ].join("\n"),
+    },
+  ],
+}
+
 render(
   () => (
     <div class="m-app chat-screen" style={{ width: "390px", "min-height": "844px" }}>
@@ -114,6 +167,8 @@ render(
         <MessageView message={userMessage} onAction={(text) => window.__openuiActions.push(text)} />
         <MessageView message={message} onAction={(text) => window.__openuiActions.push(text)} />
         <MessageView message={brokenMessage} onAction={(text) => window.__openuiActions.push(text)} />
+        <MessageView message={reasoningMessage} onAction={(text) => window.__openuiActions.push(text)} />
+        <MessageView message={clippingMessage} onAction={(text) => window.__openuiActions.push(text)} />
       </div>
     </div>
   ),

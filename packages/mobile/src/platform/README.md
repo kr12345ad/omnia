@@ -31,7 +31,7 @@ window.addEventListener("omnia:back", (event) => {
 Wiring order to preserve: voice overlay, model sheet, settings, drawer, chat.
 Only the topmost open surface should prevent the default.
 
-## App lifecycle
+## App lifecycle and keep-alive
 
 `installLifecycle()` dispatches `omnia:app-state` on `window`:
 
@@ -39,6 +39,28 @@ Only the topmost open surface should prevent the default.
 - Informational only. Pause/resume never tears down the WebRTC transport, so an
   in-flight turn can finish and resume does not need to re-pair.
 - System bar style is re-applied on resume.
+
+There is intentionally no ForegroundService, no persistent notification, and no
+polling loop. The keep-alive is app-level:
+
+- The WebRTC transport singleton (owned by `createMobileApp` in `src/state.ts`)
+  is app-scoped. Screen navigation, voice/model overlays, home-button
+  backgrounding, and screen lock must not close it. The only disconnect paths
+  are explicit unlink, auth rejection, and one-time claim expiry.
+- While paused this module starts no timer and holds no wake lock. The pending
+  event long-poll in the state owner is the liveness signal; WebRTC keep-alives
+  the peer connection itself. Battery cost while backgrounded is ~0.
+- On resume `installLifecycle()` also dispatches `omnia:app-resume` on
+  `window` with detail `{ backgroundedMs: number }`. The state owner must
+  refresh sessions/messages/status on it instead of reconnecting: the channel
+  is still open, so redialing would drop an in-flight turn for nothing.
+
+```ts
+window.addEventListener("omnia:app-resume", () => {
+  void refreshSessions()
+  void refreshMessages()
+})
+```
 
 ## Deep links
 

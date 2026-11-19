@@ -221,6 +221,10 @@ export function Sheet(props: {
   )
 }
 
+// Available shared primitives (no current call sites; screens may adopt them
+// instead of inventing local equivalents): List for grouped rows, Empty for
+// empty states, IconList for inline icon-plus-label metadata, and
+// IconButton variant="filled" for a single high-emphasis action.
 export function List(props: { children: JSX.Element }) {
   return <div class="m-list">{props.children}</div>
 }

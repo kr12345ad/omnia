@@ -481,7 +481,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
       >
         <Switch>
           <Match when={local.sheet === "unlink"}>
-            <div style={{ padding: "4px 20px 24px" }}>
+            <div style={{ padding: "4px 16px 24px" }}>
               <p class="m-help" style={{ margin: "0 0 14px" }}>
                 This phone will forget its pairing with your desktop. Sessions, messages, and files stay on your
                 desktop.
@@ -514,7 +514,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
                 )}
               </For>
             </div>
-            <p class="m-help" style={{ margin: "10px 20px 24px" }}>
+            <p class="m-help" style={{ margin: "10px 16px 24px" }}>
               Used for voice input on this phone.
             </p>
           </Match>
@@ -541,13 +541,13 @@ export function SettingsScreen(props: SettingsScreenProps) {
                 )}
               </For>
             </div>
-            <p class="m-help" style={{ margin: "10px 20px 24px" }}>
+            <p class="m-help" style={{ margin: "10px 16px 24px" }}>
               How long to wait after you stop speaking before sending.
             </p>
           </Match>
 
           <Match when={local.sheet === "licenses"}>
-            <div style={{ padding: "4px 20px 24px" }}>
+            <div style={{ padding: "4px 16px 24px" }}>
               <p class="m-help" style={{ margin: "0 0 14px" }}>
                 Omnia Mobile is built with open-source software.
               </p>
@@ -580,7 +580,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
                 </Show>
                 <StaticRow icon="checkCircle" label="State" value={connected() ? "Connected" : "Disconnected"} />
               </div>
-              <div style={{ padding: "16px 20px 0" }}>
+              <div style={{ padding: "16px 16px 0" }}>
                 <div class="m-code">{diagnostics()}</div>
               </div>
               <div class="m-list" style={{ "margin-top": "12px" }}>
@@ -592,7 +592,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
                 />
               </div>
               <Show when={local.diagnosticsNotice}>
-                <p role="status" class="m-help" style={{ margin: "8px 20px 0" }}>
+                <p role="status" class="m-help" style={{ margin: "8px 16px 0" }}>
                   {local.diagnosticsNotice}
                 </p>
               </Show>
@@ -647,8 +647,12 @@ function ToggleRow(props: {
   onChange: (value: boolean) => void
   toggleLabel: string
 }) {
+  // The whole row toggles for pointer users; keyboard and screen-reader users
+  // get the single tab stop on the inner switch. The Toggle stops propagation
+  // so a direct press flips the value exactly once.
+  const flip = () => props.onChange(!props.checked)
   return (
-    <div class="m-row">
+    <div class="m-row" data-clickable="true" onClick={flip}>
       <span class="m-row-icon">
         <Icon name={props.icon} size={18} />
       </span>

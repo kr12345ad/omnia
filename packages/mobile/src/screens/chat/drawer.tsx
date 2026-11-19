@@ -134,6 +134,7 @@ export function ChatDrawer(props: {
                                   class="chat-drawer-session"
                                   data-active={session.id === props.currentID ? "true" : undefined}
                                   aria-current={session.id === props.currentID ? "true" : undefined}
+                                  title={session.title}
                                   onClick={() => props.onSelect(session.id)}
                                 >
                                   <span class="chat-drawer-session-title">{session.title}</span>

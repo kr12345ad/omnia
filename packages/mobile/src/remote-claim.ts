@@ -1,6 +1,13 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core"
 import { WebRtcTransport, type ClaimPairing, type WebRtcState } from "./transport"
-import { createSigningIdentity, nextTimestamp, remoteRequestPath, signedHeaders } from "./remote-signing"
+import {
+  createSigningIdentity,
+  exportPrivateKeyJwk,
+  importPrivateKeyJwk,
+  nextTimestamp,
+  remoteRequestPath,
+  signedHeaders,
+} from "./remote-signing"
 
 // Production phone pairing uses the public computer-pair claim endpoint, then
 // the claimed computer's signed remote command queue as the SDP exchange. The
@@ -53,6 +60,7 @@ export interface ClaimHttp {
 interface ClaimedComputer {
   readonly computerId: string
   readonly token: string
+  readonly label?: string
 }
 
 interface Command {
@@ -83,8 +91,40 @@ export async function connectClaimPairing(
   onState?: (state: WebRtcState) => void,
   http: ClaimHttp = defaultClaimHttp(),
 ): Promise<WebRtcTransport> {
+  const connection = await connectClaimPairingWithCredential(pairing, origin, onState, http)
+  return connection.transport
+}
+
+export interface StoredClaimCredential {
+  readonly computerId: string
+  readonly token: string
+  readonly relay: string
+  readonly linkId: string
+  readonly privateKeyJwk: JsonWebKey
+  readonly publicKeyJwk?: JsonWebKey
+  readonly label?: string
+}
+
+export interface ClaimCredential {
+  readonly transport: WebRtcTransport
+  readonly credential: StoredClaimCredential
+}
+
+/**
+ * Claims a one-time code and returns the transport plus the durable desktop
+ * credential the caller persists (separately from the code) for one-and-done
+ * reconnects. The credential holds computerId/token plus the exported Ed25519
+ * private key; the code itself is never stored.
+ */
+export async function connectClaimPairingWithCredential(
+  pairing: ClaimPairing,
+  origin: string,
+  onState?: (state: WebRtcState) => void,
+  http: ClaimHttp = defaultClaimHttp(),
+): Promise<ClaimCredential> {
   const identity = await createSigningIdentity()
   const claimed = await claimCode(pairing, identity.publicKey, http)
+  const privateKeyJwk = await exportPrivateKeyJwk(identity.privateKey)
   const session: ClaimSession = {
     ...claimed,
     privateKey: identity.privateKey,
@@ -92,6 +132,64 @@ export async function connectClaimPairing(
     timestamp: 0,
   }
   const peer = await negotiate(session, pairing.linkId, http)
+  try {
+    const channel = await peer.channel
+    await channelOpened(peer.pc, channel)
+    console.info("[omnia] phone WebRTC channel open")
+    const transport = new WebRtcTransport(peer.pc, channel, origin)
+    transport.onState((state) => onState?.(state))
+    onState?.(transport.state)
+    return {
+      transport,
+      credential: {
+        computerId: claimed.computerId,
+        token: claimed.token,
+        relay: pairing.relay,
+        linkId: pairing.linkId,
+        privateKeyJwk,
+        publicKeyJwk: identity.publicKey,
+        ...(claimed.label === undefined ? {} : { label: claimed.label }),
+      },
+    }
+  } catch (error) {
+    peer.pc.close()
+    throw error
+  }
+}
+
+/**
+ * Reconnects from a stored desktop credential without spending a new claim
+ * code. Goes straight to the signed command poll plus offer/answer using the
+ * stored computerId/token/keys. Throws a permanent error (401/403/404) when
+ * the desktop no longer accepts the credential so the caller drops it and
+ * falls back to setup instead of looping.
+ */
+export async function connectStoredClaim(
+  credential: StoredClaimCredential,
+  origin: string,
+  onState?: (state: WebRtcState) => void,
+  http: ClaimHttp = defaultClaimHttp(),
+): Promise<WebRtcTransport> {
+  if (!credential.computerId || !credential.token || !credential.relay || !credential.linkId) {
+    throw new Error("The saved desktop connection is incomplete. Pair the phone again. (401)")
+  }
+  if (typeof credential.privateKeyJwk !== "object" || credential.privateKeyJwk === null) {
+    throw new Error("The saved desktop key is missing. Pair the phone again. (401)")
+  }
+  let privateKey: CryptoKey
+  try {
+    privateKey = await importPrivateKeyJwk(credential.privateKeyJwk)
+  } catch {
+    throw new Error("The saved desktop key could not be restored. Pair the phone again. (401)")
+  }
+  const session: ClaimSession = {
+    computerId: credential.computerId,
+    token: credential.token,
+    privateKey,
+    relay: credential.relay,
+    timestamp: 0,
+  }
+  const peer = await negotiate(session, credential.linkId, http)
   try {
     const channel = await peer.channel
     await channelOpened(peer.pc, channel)
@@ -142,7 +240,13 @@ async function claimCode(
       typeof body?.error === "string" ? body.error : `The pairing service rejected the code (${response.status}).`,
     )
   }
-  return { computerId: body.computerId, token: body.token }
+  const label = typeof body.label === "string" && body.label.length > 0 ? body.label : undefined
+  if (label === undefined && typeof body.name === "string" && body.name.length > 0) {
+    return { computerId: body.computerId, token: body.token, label: body.name }
+  }
+  return label === undefined
+    ? { computerId: body.computerId, token: body.token }
+    : { computerId: body.computerId, token: body.token, label }
 }
 
 async function negotiate(session: ClaimSession, linkId: string, http: ClaimHttp): Promise<OfferPeer> {
@@ -247,8 +351,8 @@ async function nextCommand(session: ClaimSession, http: ClaimHttp): Promise<Comm
     timestampMs: session.timestamp,
   })
   const response = await http.get(url, headers, POLL_READ_TIMEOUT_MS)
-  if (response.status === 401 || response.status === 404) {
-    throw new Error("The desktop did not accept this pairing. Ask for a new code.")
+  if (response.status === 401 || response.status === 403 || response.status === 404) {
+    throw new Error("The desktop did not accept this pairing. Ask for a new code. (401)")
   }
   if (response.status !== 200) {
     await delay(500)

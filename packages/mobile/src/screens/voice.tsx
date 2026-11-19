@@ -317,7 +317,7 @@ function VoiceSurface(props: { onClose: () => void; onTranscript?: (text: string
         role="dialog"
         aria-modal="true"
         aria-label="Voice"
-        tabindex="-1"
+        tabIndex={-1}
         onPointerDown={() => {
           capture?.resume()
         }}
@@ -402,7 +402,7 @@ function VoiceSurface(props: { onClose: () => void; onTranscript?: (text: string
             title="Switch to keyboard"
             onClick={closeWithKeyboard}
           >
-            <KeyboardIcon />
+            <Icon name="keyboard" size={24} />
           </button>
         </footer>
       </div>
@@ -415,26 +415,12 @@ function transcriptionMessage(error: unknown) {
   return "Transcription failed. Try again."
 }
 
-function KeyboardIcon() {
-  return (
-    <svg
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
-      <path d="M6 9.5h.01M9 9.5h.01M12 9.5h.01M15 9.5h.01M18 9.5h.01M6 12.5h.01M9 12.5h.01M12 12.5h.01M15 12.5h.01M18 12.5h.01M8 15.5h8" />
-    </svg>
-  )
-}
-
 const voiceCSS = `
+/* Voice is a full-screen always-dark exception to the themed contract: the
+   raw #0f0f0f/#1a1a1a surfaces, white-on-dark text, white focus ring, and the
+   red end-call fill below are intentional here and must not be copied to
+   themed screens, which use only var(--m-*) tokens. */
+
 .m-voice-surface {
   position: fixed;
   inset: 0;
@@ -457,7 +443,7 @@ const voiceCSS = `
 .m-voice-top,
 .m-voice-main,
 .m-voice-controls {
-  animation: m-voice-content-in 220ms var(--m-ease);
+  animation: m-voice-content-in 180ms var(--m-ease);
 }
 
 @keyframes m-voice-content-in {
@@ -556,7 +542,7 @@ const voiceCSS = `
   height: 56px;
   flex: none;
   border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 18px;
+  border-radius: 28px;
   background: #1a1a1a;
   transition: border-color 180ms var(--m-ease);
 }
