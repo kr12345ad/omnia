@@ -12,7 +12,21 @@ import { createSigningIdentity, nextTimestamp, remoteRequestPath, signedHeaders 
 // origin is not in the server's CORS allowlist. The same requests from a web
 // browser would be rejected by CORS; native HTTP sends no Origin header.
 
-const STUN = "stun:stun.l.google.com:19302"
+// STUN discovers the public path; TURN is the fallback for symmetric NAT and
+// cellular CGNAT, where STUN alone cannot open a direct path. The public
+// openrelay service is only a bootstrap; a self-hosted TURN is preferred.
+const ICE_SERVERS = [
+  { urls: "stun:stun.l.google.com:19302" },
+  {
+    urls: [
+      "turn:openrelay.metered.ca:80",
+      "turn:openrelay.metered.ca:443",
+      "turn:openrelay.metered.ca:443?transport=tcp",
+    ],
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+]
 const MOBILE_USER_AGENT = "Omnia-Mobile/0.1.0"
 const POLL_WAIT_MS = 5_000
 const POLL_READ_TIMEOUT_MS = 10_000
@@ -147,7 +161,7 @@ async function negotiate(session: ClaimSession, linkId: string, http: ClaimHttp)
         await reportCommand(session, command, errorResult(command, "The offer was already created."), http)
         continue
       }
-      const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
+      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
       try {
         const channel = pc.createDataChannel("omnia", { ordered: true })
         await pc.setLocalDescription(await pc.createOffer())
@@ -168,7 +182,7 @@ async function negotiate(session: ClaimSession, linkId: string, http: ClaimHttp)
         await reportCommand(session, command, errorResult(command, "The offer was already answered."), http)
         continue
       }
-      const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
+      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
       const incoming = Promise.withResolvers<RTCDataChannel>()
       incoming.promise.catch(() => undefined)
       const incomingTimer = setTimeout(

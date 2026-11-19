@@ -44,7 +44,21 @@ const MAX_CHUNK_BYTES = 16 * 1024
 const ICE_GATHER_TIMEOUT_MS = 4_000
 const CONNECT_TIMEOUT_MS = 15_000
 const CHANNEL_OPEN_TIMEOUT_MS = 20_000
-const STUN = "stun:stun.l.google.com:19302"
+// STUN discovers the public path; TURN is the fallback for symmetric NAT and
+// cellular CGNAT, where STUN alone cannot open a direct path. The public
+// openrelay service is only a bootstrap; a self-hosted TURN is preferred.
+const ICE_SERVERS = [
+  { urls: "stun:stun.l.google.com:19302" },
+  {
+    urls: [
+      "turn:openrelay.metered.ca:80",
+      "turn:openrelay.metered.ca:443",
+      "turn:openrelay.metered.ca:443?transport=tcp",
+    ],
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+]
 
 export const DEFAULT_PAIR_RELAY = "https://omnia.openfoodpantry.org"
 
@@ -531,7 +545,7 @@ async function connectLan(
   origin: string,
   onState?: (state: WebRtcState) => void,
 ): Promise<WebRtcTransport> {
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
   const channel = pc.createDataChannel("omnia", { ordered: true })
   const opened = channelOpened(pc, channel)
 
@@ -575,7 +589,7 @@ async function connectRemotePairing(
   origin: string,
   onState?: (state: WebRtcState) => void,
 ): Promise<WebRtcTransport> {
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
   // The desktop is the offerer in relay mode, so it creates the data channel
   // and the phone receives it through the datachannel event.
   const incoming = Promise.withResolvers<RTCDataChannel>()

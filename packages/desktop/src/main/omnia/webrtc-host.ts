@@ -19,7 +19,21 @@ const MAX_CHUNK_BYTES = 16 * 1024
 const MAX_SIGNAL_BYTES = 256 * 1024
 const ICE_GATHER_TIMEOUT_MS = 5_000
 const CHANNEL_OPEN_TIMEOUT_MS = 15_000
-const STUN = "stun:stun.l.google.com:19302"
+// STUN discovers the public path; TURN is the fallback for symmetric NAT and
+// cellular CGNAT, where STUN alone cannot open a direct path. The public
+// openrelay service is only a bootstrap; a self-hosted TURN is preferred.
+const ICE_SERVERS = [
+  { urls: "stun:stun.l.google.com:19302" },
+  {
+    urls: [
+      "turn:openrelay.metered.ca:80",
+      "turn:openrelay.metered.ca:443",
+      "turn:openrelay.metered.ca:443?transport=tcp",
+    ],
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+]
 const DEFAULT_PAIR_RELAY_URL = "https://omnia.openfoodpantry.org"
 const RELAY_REQUEST_TIMEOUT_MS = 3_000
 const RELAY_POLL_INTERVAL_MS = 1_000
@@ -606,7 +620,7 @@ export async function startWebRtcHost(options: {
   // signaling server stays up: if the production relay is missing, refusing,
   // or slow, pairing() falls back to the QR path that already worked.
   const createOfferPeer = async (label: string) => {
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
     const abort = new AbortController()
     const channel = pc.createDataChannel("omnia", { ordered: true })
     attach(channel)
@@ -673,7 +687,7 @@ export async function startWebRtcHost(options: {
     onPeer?: (pc: RTCPeerConnection) => void,
   ): Promise<{ sdp: string; type: "answer" }> => {
     if (typeof request.sdp !== "string" || request.sdp.length === 0) throw new Error("The offer has no SDP.")
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
     peers.add(pc)
     onPeer?.(pc)
     const close = () => {
