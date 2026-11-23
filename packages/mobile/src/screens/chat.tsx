@@ -56,6 +56,15 @@ export function ChatScreen(props: ChatScreenProps) {
   const loading = () => props.app.store.loadingMessages
   const empty = () => !loading() && props.app.store.messages.length === 0
 
+  const modelName = createMemo(() => {
+    const selected = props.app.store.model
+    if (!selected) return "Select model"
+    const match = props.app.store.models.find(
+      (model) => model.providerID === selected.providerID && model.modelID === selected.modelID,
+    )
+    return match?.modelName || selected.modelID || "Select model"
+  })
+
   const showThinking = createMemo(() => {
     if (!props.app.store.streaming) return false
     const messages = props.app.store.messages
@@ -384,6 +393,8 @@ export function ChatScreen(props: ChatScreenProps) {
         onRemoveAttachment={removeAttachment}
         onAbort={() => void props.app.abort()}
         onOpenVoice={() => props.onOpenVoice()}
+        onOpenModels={() => props.onOpenModels()}
+        modelName={modelName()}
         streaming={props.app.store.streaming}
         empty={empty()}
         error={error()}
@@ -701,6 +712,37 @@ export const chatCss = `
 .chat-code pre code {
   font-size: 13px;
   line-height: 1.5;
+}
+
+.chat-model-pill-row {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  max-width: var(--m-content-max);
+  margin: 0 auto;
+  padding: 0 0 8px;
+}
+
+.chat-model-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-r-pill);
+  background: var(--m-bg-elevated);
+  color: var(--m-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.chat-model-pill-label {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-suggestions-wrap {

@@ -17,6 +17,8 @@ export function Composer(props: {
   onRemoveAttachment: (id: string) => void
   onAbort: () => void
   onOpenVoice: () => void
+  onOpenModels: () => void
+  modelName: string
   streaming: boolean
   empty: boolean
   error?: string
@@ -141,6 +143,20 @@ export function Composer(props: {
           </For>
         </div>
       </Show>
+
+      <div class="chat-model-pill-row">
+        <button
+          type="button"
+          class="chat-model-pill"
+          onClick={() => props.onOpenModels()}
+          aria-label={`Model: ${props.modelName}. Change model`}
+          title="Change model"
+        >
+          <Icon name="sparkle" size={14} />
+          <span class="chat-model-pill-label">{props.modelName}</span>
+          <Icon name="chevronDown" size={14} />
+        </button>
+      </div>
 
       <div class="m-composer-row chat-composer-row">
         <div class="m-composer chat-composer">

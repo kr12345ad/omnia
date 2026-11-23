@@ -51,6 +51,8 @@ function Fixture() {
         onRemoveAttachment={(id) => setAttachments((current) => current.filter((entry) => entry.id !== id))}
         onAbort={() => undefined}
         onOpenVoice={() => undefined}
+        onOpenModels={() => undefined}
+        modelName="Fixture Model"
         streaming={false}
         empty={false}
         onRetry={() => undefined}

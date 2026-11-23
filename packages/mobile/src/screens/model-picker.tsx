@@ -67,12 +67,27 @@ export function ModelPicker(props: ModelPickerProps) {
   const choose = (model: ModelChoice) => {
     try {
       props.app.setModel({ providerID: model.providerID, modelID: model.modelID })
+      rememberRecentModel({ providerID: model.providerID, modelID: model.modelID })
       setLocalError(undefined)
       props.onClose()
     } catch (cause) {
       setLocalError(friendlyError(cause))
     }
   }
+
+  const recents = createMemo(() => {
+    if (query().trim()) return []
+    const known = new Map(
+      props.app.store.models.map((model) => [`${model.providerID}\n${model.modelID}`, model]),
+    )
+    const out: ModelChoice[] = []
+    for (const ref of readRecentModels()) {
+      const match = known.get(`${ref.providerID}\n${ref.modelID}`)
+      if (match && !selected(match)) out.push(match)
+      if (out.length >= 5) break
+    }
+    return out
+  })
 
   return (
     <>
@@ -131,6 +146,28 @@ export function ModelPicker(props: ModelPickerProps) {
               </div>
             </section>
           )}
+        </Show>
+
+        <Show when={recents().length > 0}>
+          <section class="chat-model-group">
+            <div class="m-section">Recent</div>
+            <div class="m-list">
+              <For each={recents()}>
+                {(model) => (
+                  <button
+                    type="button"
+                    class="m-row chat-model-row"
+                    onClick={() => choose(model)}
+                  >
+                    <span class="m-row-icon">
+                      <Icon name="clock" size={18} />
+                    </span>
+                    <span class="m-row-label">{model.modelName}</span>
+                  </button>
+                )}
+              </For>
+            </div>
+          </section>
         </Show>
 
         <Show
@@ -268,3 +305,40 @@ const modelCss = `
   padding: 48px 24px;
 }
 `
+
+const RECENT_MODELS_KEY = "omnia.mobile.recent-models"
+const RECENT_MODELS_MAX = 6
+
+function readRecentModels(): { providerID: string; modelID: string }[] {
+  try {
+    const raw = localStorage.getItem(RECENT_MODELS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter(
+        (entry): entry is { providerID: string; modelID: string } =>
+          typeof entry === "object" &&
+          entry !== null &&
+          typeof (entry as { providerID?: unknown }).providerID === "string" &&
+          typeof (entry as { modelID?: unknown }).modelID === "string",
+      )
+      .slice(0, RECENT_MODELS_MAX)
+  } catch {
+    return []
+  }
+}
+
+function rememberRecentModel(ref: { providerID: string; modelID: string }) {
+  try {
+    const next = [
+      ref,
+      ...readRecentModels().filter(
+        (entry) => entry.providerID !== ref.providerID || entry.modelID !== ref.modelID,
+      ),
+    ].slice(0, RECENT_MODELS_MAX)
+    localStorage.setItem(RECENT_MODELS_KEY, JSON.stringify(next))
+  } catch {
+    return
+  }
+}
