@@ -115,14 +115,7 @@ export const dict = {
 
   "desktop.menu.account": "Compte",
   "desktop.menu.plan": "Pla: {{plan}}",
-  "desktop.menu.upgradePro": "Actualitza a Pro",
-  "desktop.menu.upgradeBusiness": "Actualitza a Business",
-  "desktop.menu.manageBilling": "Gestiona la facturació",
 
-  "desktop.billing.title": "Facturació",
-  "desktop.billing.notConfigured": "La facturació no està configurada en aquest servidor.",
-  "desktop.billing.signedOut": "Inicia la sessió a Omnia per veure el teu pla i actualitzar.",
-  "desktop.billing.unreachable": "Omnia no ha pogut connectar amb el servidor per comprovar el teu pla.",
   "command.category.suggested": "Suggerit",
   "command.category.view": "Veure",
   "command.category.project": "Projecte",
@@ -320,6 +313,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} models ja no estan disponibles.",
   "model.tag.free": "Gratuït",
   "model.tag.latest": "Última",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

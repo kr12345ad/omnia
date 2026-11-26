@@ -11,6 +11,7 @@ import { resolveDefaultModel } from "@/hooks/provider-catalog"
 import { Persist, persisted } from "@/utils/persist"
 import { hasCustomAgent, resolveAgent } from "./local-agent"
 import { cycleModelVariant, getConfiguredAgentVariant, resolveModelVariant } from "./model-variant"
+import { isAutoModel } from "@/utils/model-routing"
 import { useSDK } from "./sdk"
 import { useSync } from "./sync"
 import { useServerSDK } from "./server-sdk"
@@ -303,6 +304,7 @@ const local = createSimpleContext({
       recent,
       list: models.list,
       explicit: () => scope()?.modelExplicit === true,
+      isAuto: () => isAutoModel(scope()?.model),
       cycle(direction: 1 | -1) {
         const items = recent()
         const item = current()
@@ -334,7 +336,8 @@ const local = createSimpleContext({
               ...(item === undefined ? { modelExplicit: false } : explicit ? { modelExplicit: true } : {}),
             })
             if (!item) return
-            models.setVisibility(item, true)
+            // Auto names no catalog model, so there is nothing to pin visible.
+            if (!isAutoModel(item)) models.setVisibility(item, true)
             if (!options?.recent) return
             models.recent.push(item)
           }),

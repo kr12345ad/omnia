@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import { handleBillingRoute } from "./billing-api"
-import { failsClosed, isPlanId, type Capability, type PlanId } from "../billing/plans"
+import type { Capability } from "../billing/plans"
 import type { EventBus, ServerEvent } from "./events"
 import type { ComputerManager, DragEndpoint, ServerActionRequest, ServerBatchStep } from "./computers"
 import { OMNIA_ACTION_CATALOG } from "./catalog"
@@ -264,11 +264,6 @@ export function isPublicApiRoute(method: string, pathname: string): boolean {
   if (method === "GET" && (route === "/auth/github/callback" || route === "/auth/google/callback")) return true
   if (method === "GET" && (route === "/auth/github/status" || route === "/auth/google/status")) return true
   if (method === "POST" && (route === "/auth/github/poll" || route === "/auth/google/poll")) return true
-  // Stripe cannot present an Omnia bearer. It authenticates with a signature
-  // over the raw body, verified before anything is parsed or written. Matched on
-  // path rather than method so a misconfigured Stripe dashboard gets an honest
-  // "POST only" instead of a 401 that looks like a credential problem.
-  if (route === "/billing/stripe/webhook") return true
   // Slack, Telegram and the rest cannot present an Omnia bearer either. Each
   // adapter verifies the platform's own signature over the raw body before
   // anything is answered, and an unknown platform or an unconnected channel is
@@ -749,173 +744,22 @@ function operatorDenied(
   }
 }
 
-// Billing enforcement for this route table.
-//
-// The plan matrix in ../billing/plans is the only source of truth for what a
-// plan may do, and the control plane (POST /v1/billing/check) is the only
-// authority that can answer it. These gates run BEFORE the work they guard: a
-// refusal that arrives after the grab is installed is not a refusal, it is
-// somebody's keyboard held until they pay.
-//
-// The failure policy is inherited from the plan table rather than re-decided
-// here, and the two directions are deliberately opposite:
-//
-//   - A CONFIGURED control plane that cannot be reached means the usage counters
-//     are unknown, so a hard-metered capability fails closed and a soft-metered
-//     one keeps working. That is failsClosed(), not a judgement call made here.
-//   - An install with NO control plane configured has no billing relationship at
-//     all, so there is nothing to enforce and the gate is inert. Refusing there
-//     would break every local and self-hosted install that never opted into
-//     billing, which is the same split computers.ts makes.
-//
-// Every call carries an AbortSignal.timeout because a hung control plane must
-// never become the user's latency; past the deadline the failure policy above
-// decides.
+// Billing used to be enforced for this route table. Everything is free now,
+// so there are no gates here: every capability is allowed.
 export const CAPABILITY_CHECK_TIMEOUT_MS = 5_000
 
-/** How a capability is named to the person who just got refused. */
-const CAPABILITY_LABELS: Readonly<Partial<Record<Capability, string>>> = {
-  input_freeze: "Freezing physical input",
-  chat_channels: "Chat channels",
-}
-
-function billingControlPlane(): { readonly base: string; readonly token: string } | undefined {
-  // The same resolution the browser, CUA and driver gates use: OMNIA_SERVER_URL
-  // wins, OMNIA_PUBLIC_URL is the fallback, and no token means inert. A host with
-  // no usable port is deliberately NOT guessed into port 80 - shipping the bearer
-  // somewhere unintended is worse than having no gate at all.
-  const token = process.env.OMNIA_SERVER_TOKEN ?? ""
-  if (token.length === 0) return undefined
-  const configured = process.env.OMNIA_SERVER_URL ?? process.env.OMNIA_PUBLIC_URL
-  if (configured === undefined || configured.length === 0) return undefined
-  // This bearer is sent server-side. Refuse to ship it anywhere unexpected:
-  // plain HTTP only to loopback, anything else only over TLS.
-  let url: URL
-  try {
-    url = new URL(configured)
-  } catch {
-    return undefined
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined
-  const host = url.hostname.toLowerCase()
-  const loopback = host === "127.0.0.1" || host === "::1" || host === "localhost"
-  if (url.protocol === "http:" && !loopback) return undefined
-  return { base: configured.replace(/\/+$/, ""), token }
-}
-
 /**
- * Asks the control plane whether this plan may use `capability`, before the
- * caller does anything with it. Returns undefined when the request may proceed.
- *
- * A refusal is a typed, descriptive failure that names the capability and the
- * plan the customer is actually on. It is deliberately never an empty result: a
- * caller handed `{ frozen: false }` or an empty list cannot tell "you are not
- * allowed to do this" from "there was nothing to do", so it retries forever or
- * reports a bogus success - both of which turn a paid capability into a free one.
+ * Everything is free, so no capability is ever denied. Kept as a stub so the
+ * remaining call sites keep their shape: it always resolves to undefined,
+ * meaning "the request may proceed".
  */
 async function capabilityDenied(
-  context: Pick<ApiContext, "auth" | "token">,
-  capability: Capability,
-  options: { consume?: boolean; request: IncomingMessage },
+  _context: Pick<ApiContext, "auth" | "token">,
+  _capability: Capability,
+  _options: { consume?: boolean; request: IncomingMessage },
 ): Promise<{ status: number; payload: Record<string, unknown> } | undefined> {
-  const controlPlane = billingControlPlane()
-  if (controlPlane === undefined) return undefined
-  // Entitlements are per profile, so a signed-in customer has to be checked
-  // against THEIR plan rather than against the anonymous free one. Only the
-  // Resolve the authenticated caller, not the server-wide sign-in state. A
-  // client-supplied profile header never chooses the account being billed.
-  const profileId = runOwner(context, options.request)
-  let body: unknown
-  // The plan the control plane last reported for this caller, so a failure later
-  // in this function can be judged against the right one.
-  let lastKnownPlan: PlanId | undefined
-  try {
-    const response = await fetch(`${controlPlane.base}/v1/billing/check`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${controlPlane.token}`,
-        "content-type": "application/json",
-        ...(profileId === undefined ? {} : { "x-omnia-profile": profileId }),
-      },
-      // The body is the capability and nothing else: no computer id, no reason,
-      // nothing that would have to be redacted before it is sent or logged.
-      body: JSON.stringify({ capability }),
-      signal: AbortSignal.timeout(CAPABILITY_CHECK_TIMEOUT_MS),
-    })
-    // 402 is a decision and is parsed below. Any other status - a 5xx, a 401
-    // from a rotated token - is the control plane failing rather than deciding.
-    // Reading that as "not included in your plan" both lies to the customer and
-    // applies free-plan policy to someone who paid.
-    if (response.status !== 200 && response.status !== 402) {
-      return unconfirmed(capability, `the billing service answered HTTP ${response.status}`, lastKnownPlan)
-    }
-    body = await response.json().catch(() => undefined)
-    if (isRecord(body) && isPlanId(body.plan)) lastKnownPlan = body.plan
-  } catch {
-    return unconfirmed(capability, "the billing service could not be reached", lastKnownPlan)
-  }
-  // The reply is untrusted: an `allowed: true` is honoured only when the shape
-  // also agrees which capability it is talking about, so a replayed or proxied
-  // answer for a different capability cannot grant this one.
-  if (!isRecord(body) || typeof body.allowed !== "boolean" || body.capability !== capability) {
-    return unconfirmed(capability, "the billing service returned an unreadable answer", lastKnownPlan)
-  }
-  if (body.allowed) return undefined
-  const plan = isPlanId(body.plan) ? body.plan : "free"
-  const reason =
-    typeof body.reason === "string" && body.reason.length > 0
-      ? body.reason
-      : `${capability} is not included in the ${plan} plan.`
-  return {
-    status: 402,
-    payload: {
-      ok: false,
-      error: {
-        code: "capability_not_entitled",
-        // The capability and the plan are both named on purpose: a refusal the
-        // user cannot act on is a support ticket instead of an upgrade.
-        message: `${reason} (${capability}, plan: ${plan})`,
-        capability,
-        plan,
-        // Upgrading fixes this one. Retrying does not.
-        retryable: false,
-      },
-    },
-  }
-}
-
-/**
- * The refusal for a capability whose allowance could not be established.
- *
- * `failsClosed` picks the direction, so this is not a policy decision made at the
- * call site: a hard allowance cannot be honoured with an unknown counter and is
- * refused as retryable (waiting fixes it), while a soft allowance keeps working
- * so a billing outage never takes a capability away from someone entitled to it.
- * Returns undefined in the fail-open case, which lets the caller proceed.
- */
-function unconfirmed(
-  capability: Capability,
-  cause: string,
-  plan?: PlanId,
-): { status: number; payload: Record<string, unknown> } | undefined {
-  // Evaluated against the plan the customer is actually on. Defaulting to `free`
-  // here meant a paying customer lost a paid capability on any control-plane
-  // hiccup - the fifth copy of the bug that plans.ts was fixed for.
-  if (!failsClosed(capability, plan ?? "free")) return undefined
-  const label = CAPABILITY_LABELS[capability] ?? capability
-  return {
-    status: 503,
-    payload: {
-      ok: false,
-      error: {
-        code: "entitlement_unavailable",
-        message: `${label} could not be confirmed because ${cause}, so it is refused rather than served unmetered. Nothing was performed.`,
-        capability,
-        plan: "free",
-        retryable: true,
-      },
-    },
-  }
+  // Everything is free: no capability is ever denied.
+  return undefined
 }
 
 function runOwner(context: Pick<ApiContext, "auth" | "token">, request: IncomingMessage): string | undefined {
@@ -928,13 +772,9 @@ function runOwner(context: Pick<ApiContext, "auth" | "token">, request: Incoming
 }
 
 /**
- * The roster a discussion room started now would use.
- *
- * Entitlement is decided here, where the roster is read, so a lapsed or
- * unconfirmed subscription degrades to the defaults instead of running a roster
- * the plan no longer covers. Any refusal from the billing check - a 402 or a
- * 503 for an unreachable control plane - reads as "not entitled" for this read:
- * the defaults are always safe to serve, a custom roster is not.
+ * The roster a discussion room started now would use. Everything is free, so
+ * the saved roster is always served: there is no lapsed or unconfirmed
+ * subscription that could degrade it to the defaults.
  */
 async function specialistRoster(context: Pick<ApiContext, "auth" | "token" | "specialists">, request: IncomingMessage): Promise<SpecialistRoster> {
   const entitled = (await capabilityDenied(context, "custom_specialists", { request })) === undefined
@@ -2052,11 +1892,6 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
         json(response, 403, { ok: false, error: "Only the signed-in desktop can start a headless run." })
         return true
       }
-      const unbilled = await capabilityDenied(context, "api_access", { request })
-      if (unbilled !== undefined) {
-        json(response, unbilled.status, unbilled.payload)
-        return true
-      }
       const config = openCodeRunnerFromEnv()
       if (config === undefined) {
         json(response, 503, {
@@ -2094,11 +1929,6 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
         json(response, 401, { ok: false, error: "Sign in to schedule runs." })
         return true
       }
-      const unbilled = await capabilityDenied(context, "scheduled_runs", { consume: false, request })
-      if (unbilled !== undefined) {
-        json(response, unbilled.status, unbilled.payload)
-        return true
-      }
       const saved = context.saveRun({
         profileId: owner,
         name: typeof body.name === "string" ? body.name : "",
@@ -2132,11 +1962,6 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
           return true
         }
         json(response, 200, { ok: true, removed: id })
-        return true
-      }
-      const unbilled = await capabilityDenied(context, "scheduled_runs", { consume: false, request })
-      if (unbilled !== undefined) {
-        json(response, unbilled.status, unbilled.payload)
         return true
       }
       if (!isRecord(body)) {
@@ -2187,11 +2012,6 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
       }
       if (!isTrustedDesktopRequest(context, request, body)) {
         json(response, 403, { ok: false, error: "Only the signed-in desktop can edit the discussion specialists." })
-        return true
-      }
-      const unbilled = await capabilityDenied(context, "custom_specialists", { request })
-      if (unbilled !== undefined) {
-        json(response, unbilled.status, unbilled.payload)
         return true
       }
       if (body.reset === true) {
@@ -2355,15 +2175,7 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
         json(response, 403, { ok: false, error: "Only the signed-in desktop can manage chat channels." })
         return true
       }
-      // Chat channels are a paid capability. The refusal is a typed failure and
-      // never an empty channel list: a caller handed [] cannot tell "not
-      // entitled" from "nothing connected" and reports a bot that never existed.
-      const unbilled = await capabilityDenied(context, "chat_channels", { request })
-      if (unbilled !== undefined) {
-        json(response, unbilled.status, unbilled.payload)
-        return true
-      }
-
+      // Chat channels are free and unlimited: no entitlement gate.
       if (parsed.method === "GET" && segments.length === 3) {
         json(response, 200, { ok: true, channels: context.chatChannels.describe() })
         return true
@@ -2696,20 +2508,9 @@ export async function handleRequest(context: ApiContext, request: IncomingMessag
     if (parsed.method === "POST" && (segments[2] === "freeze" || segments[2] === "release")) {
       const raw = await readBoundBody(context, request)
       const body = isRecord(raw) ? raw : {}
-      // Plan before permission: there is no point asking an operator to approve a
-      // freeze that billing is about to refuse.
-      //
-      // Release is deliberately NOT gated. It is the way out of a grab this gate
-      // may have allowed, so making the escape hatch conditional on money would
-      // leave a customer's input disabled until somebody upgraded - refusing the
-      // way out is strictly worse than never allowing the way in.
-      if (segments[2] === "freeze") {
-        const unbilled = await capabilityDenied(context, "input_freeze", { request })
-        if (unbilled !== undefined) {
-          json(response, unbilled.status, unbilled.payload)
-          return true
-        }
-      }
+      // Input freeze is free: no billing gate. Release was never gated: it is
+      // the way out of a grab, so making the escape hatch conditional on money
+      // would leave a customer's input disabled until somebody upgraded.
       const denied = inputControlPermission(context, request, body)
       if (denied !== undefined) {
         json(response, denied.status, { ok: false, error: denied.error })

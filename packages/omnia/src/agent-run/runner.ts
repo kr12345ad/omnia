@@ -15,6 +15,7 @@ import {
   type OpenCodeRunnerConfig,
   type PromptPart,
 } from "./client.js"
+import { resolveAutoRun, type AutoCallTag, type AutoRunOptions } from "../agent/auto-router/index"
 
 /** A file carried by a prompt: a data: URL, already downloaded and bounded. */
 export interface RunFile {
@@ -33,6 +34,9 @@ export interface HeadlessRunInput {
   readonly timeoutMs?: number
   readonly pollMs?: number
   readonly model?: { readonly providerID: string; readonly modelID: string }
+  // Auto mode: the router picks the executor model from the catalog and tags
+  // the result for cost attribution. Absent or disabled means explicit-model.
+  readonly auto?: AutoRunOptions
   /** Called with the transcript on every poll, for a live progress view. */
   readonly onProgress?: (messages: readonly unknown[]) => void
   /** Aborting this ends the turn: the session is aborted and the run returns at once. */
@@ -46,6 +50,7 @@ export type HeadlessRunResult =
       readonly sessionId: string
       readonly text: string
       readonly elapsedMs: number
+      readonly auto?: AutoCallTag
     }
   | {
       readonly ok: false
@@ -55,6 +60,7 @@ export type HeadlessRunResult =
       /** A caller asked for the turn to stop, rather than the run failing. */
       readonly interrupted?: boolean
       readonly elapsedMs: number
+      readonly auto?: AutoCallTag
     }
 
 const DEFAULT_TIMEOUT_MS = 20 * 60 * 1000
@@ -110,7 +116,12 @@ export async function runHeadless(
       })),
       { type: "text" as const, text: prompt },
     ]
-    await promptAsync(config, session.id, parts, input.model)
+    // The single Auto hook: route the executor model before the turn starts
+    // and carry the routing tag onto every result for cost attribution.
+    const routed = await resolveAutoRun(prompt, input.model, input.auto)
+    const withAuto = (result: HeadlessRunResult): HeadlessRunResult =>
+      routed.tag === undefined ? result : { ...result, auto: routed.tag }
+    await promptAsync(config, session.id, parts, routed.model)
     // A session that has just been prompted is not in the status map yet, and an
     // absent entry does NOT mean finished: reading it as done returned an empty
     // answer while the turn was still starting. Wait until the session has been
@@ -121,8 +132,8 @@ export async function runHeadless(
     // finished run reported "no written answer" and hid the provider's reason.
     const finish = (answer: Awaited<ReturnType<typeof readAnswer>>): HeadlessRunResult =>
       answer.error === undefined
-        ? { ok: true, sessionId: session.id, text: answer.text, elapsedMs: now() - started }
-        : { ok: false, sessionId: session.id, error: answer.error, timedOut: false, elapsedMs: now() - started }
+        ? withAuto({ ok: true, sessionId: session.id, text: answer.text, elapsedMs: now() - started })
+        : withAuto({ ok: false, sessionId: session.id, error: answer.error, timedOut: false, elapsedMs: now() - started })
     for (;;) {
       if (input.signal?.aborted) return interrupted()
       // One transcript read per poll, shared by the progress view and the answer.
@@ -136,7 +147,7 @@ export async function runHeadless(
       const status = await sessionStatus(config)
       const current = status[session.id]?.type
       if (current === "error") {
-        return { ok: false, sessionId: session.id, error: "The session reported an error.", timedOut: false, elapsedMs: now() - started }
+        return withAuto({ ok: false, sessionId: session.id, error: "The session reported an error.", timedOut: false, elapsedMs: now() - started })
       }
       if (current === "busy" || current === "retry") seenRunning = true
       const fresh = (await load()).slice(baseline)
@@ -153,13 +164,13 @@ export async function runHeadless(
       }
       if (now() - started >= timeoutMs) {
         await abortSession(config, session.id)
-        return {
+        return withAuto({
           ok: false,
           sessionId: session.id,
           error: `The run exceeded its ${Math.round(timeoutMs / 60_000)} minute budget and was aborted.`,
           timedOut: true,
           elapsedMs: now() - started,
-        }
+        })
       }
       await new Promise((resolve) => setTimeout(resolve, pollMs))
     }

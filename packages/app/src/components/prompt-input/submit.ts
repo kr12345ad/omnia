@@ -27,7 +27,7 @@ import { Event } from "@opencode-ai/schema/event"
 import { blobDataUrl } from "@/utils/draft-store"
 import { isLocalProvider, sendGate, useOpsSettings } from "@/components/ops-settings"
 import { sessionRecipeSystem } from "@/components/session-recipes"
-import { modelKey, resolveSendModel } from "@/utils/model-routing"
+import { modelKey, resolveSendModel, AUTO_MODEL } from "@/utils/model-routing"
 
 type PendingPrompt = {
   abort: AbortController
@@ -362,8 +362,11 @@ export function createPromptSubmit(input: PromptSubmitInput) {
     const modelSelection = input.model ?? local.model
     const currentModel = modelSelection.current()
     const currentAgent = local.agent.current()
-    const variant = modelSelection.variant.current()
-    if (!currentModel || !currentAgent) {
+    // Auto names no catalog model, so there is no entry to resolve. The wire
+    // value goes to the core router as-is.
+    const autoSelected = !currentModel && (modelSelection.isAuto?.() === true)
+    const variant = autoSelected ? undefined : modelSelection.variant.current()
+    if ((!currentModel && !autoSelected) || !currentAgent) {
       showToast({
         title: language.t("prompt.toast.modelAgentRequired.title"),
         description: language.t("prompt.toast.modelAgentRequired.description"),
@@ -371,7 +374,9 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       return
     }
 
-    const composerModel = { providerID: currentModel.provider.id, modelID: currentModel.id }
+    const composerModel = currentModel
+      ? { providerID: currentModel.provider.id, modelID: currentModel.id }
+      : { ...AUTO_MODEL }
     const promptModel = prompt.model.current()
     // A model set directly on the prompt (a picker or a recipe) is explicit even
     // when the model selection does not track it.
@@ -403,7 +408,9 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       (item) => item.provider.id === decidedModel.providerID && item.id === decidedModel.modelID,
     )
     const sendModel = sendDecision.routed && !sendItem ? composerModel : decidedModel
-    const sendProvider = sendItem?.provider ?? currentModel.provider
+    // Auto has no catalog entry; the gate treats an unprovable provider as
+    // cloud, so local-only mode fails closed for it like for anything unknown.
+    const sendProvider = sendItem?.provider ?? currentModel?.provider ?? { id: "", name: "" }
     const sendVariant =
       sendModel.providerID === composerModel.providerID && sendModel.modelID === composerModel.modelID
         ? variant

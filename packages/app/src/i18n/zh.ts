@@ -115,14 +115,7 @@ export const dict = {
 
   "desktop.menu.account": "账户",
   "desktop.menu.plan": "套餐：{{plan}}",
-  "desktop.menu.upgradePro": "升级到 Pro",
-  "desktop.menu.upgradeBusiness": "升级到 Business",
-  "desktop.menu.manageBilling": "管理账单",
 
-  "desktop.billing.title": "账单",
-  "desktop.billing.notConfigured": "此服务器未配置账单功能。",
-  "desktop.billing.signedOut": "登录 Omnia 以查看您的套餐并升级。",
-  "desktop.billing.unreachable": "Omnia 无法连接到服务器以检查您的套餐。",
 
   "command.category.suggested": "建议",
   "command.category.view": "视图",
@@ -354,6 +347,9 @@ export const dict = {
 
   "model.tag.free": "免费",
   "model.tag.latest": "最新",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

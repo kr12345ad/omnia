@@ -216,6 +216,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "I modelli {{provider}} non sono più disponibili.",
   "model.tag.free": "Gratuito",
   "model.tag.latest": "Più recente",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",
@@ -1195,14 +1198,7 @@ export const dict = {
 
   "desktop.menu.account": "Account",
   "desktop.menu.plan": "Piano: {{plan}}",
-  "desktop.menu.upgradePro": "Passa a Pro",
-  "desktop.menu.upgradeBusiness": "Passa a Business",
-  "desktop.menu.manageBilling": "Gestisci fatturazione",
 
-  "desktop.billing.title": "Fatturazione",
-  "desktop.billing.notConfigured": "La fatturazione non è configurata su questo server.",
-  "desktop.billing.signedOut": "Accedi a Omnia per vedere il tuo piano e effettuare l'upgrade.",
-  "desktop.billing.unreachable": "Omnia non è riuscito a raggiungere il server per controllare il tuo piano.",
   "desktop.tray.show": "Apri Omnia...",
   "desktop.tray.quit": "Esci",
 }

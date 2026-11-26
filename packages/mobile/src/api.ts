@@ -1,7 +1,10 @@
 import { createOpencodeClient, type GlobalEvent, type OpencodeClient } from "@opencode-ai/sdk/v2/client"
 import type { FilePartInput, Message, Part, Session, SessionStatus, TextPartInput } from "@opencode-ai/sdk/v2/client"
 
-export const MOBILE_SERVER_URL = "https://omnia.openfoodpantry.org"
+// No cloud default: pairing is LAN or relay-per-QR only, so there is no
+// server URL until a pairing supplies one. The loopback placeholder keeps
+// request URLs well-formed without ever pointing at a cloud host.
+export const MOBILE_SERVER_URL = "http://127.0.0.1"
 export const MOBILE_SERVER_ORIGIN = new URL(MOBILE_SERVER_URL).origin
 
 export type MobileClient = OpencodeClient
@@ -39,6 +42,19 @@ export type ModelChoice = {
 export type ModelRef = {
   providerID: string
   modelID: string
+}
+
+/**
+ * The session-level Auto choice, shared with the desktop. The router picks a
+ * concrete model per task; the phone only stores and displays the choice. An
+ * empty providerID is what distinguishes it from any catalog model.
+ */
+export const AUTO_MODEL: ModelRef = { providerID: "", modelID: "auto" }
+
+export function isAutoModel(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false
+  const candidate = value as Partial<ModelRef>
+  return candidate.providerID === "" && candidate.modelID === "auto"
 }
 
 export function createMobileClient(fetchImpl: typeof fetch): MobileClient {
@@ -79,6 +95,9 @@ export function upsertSession(sessions: SessionSummary[], session: SessionSummar
 }
 
 export function resolveModel(models: ModelChoice[], saved?: ModelRef): ModelRef | undefined {
+  // Auto names no catalog model, so a saved Auto choice is kept as-is instead
+  // of falling back to the first desktop model.
+  if (saved && isAutoModel(saved)) return { ...AUTO_MODEL }
   if (models.length === 0) return
   const match = saved && models.find((model) => model.providerID === saved.providerID && model.modelID === saved.modelID)
   const choice = match ?? models[0]

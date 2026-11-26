@@ -112,13 +112,6 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "Izvēlētie pielikumi pārsniedz {{limit}} MB ierobežojumu",
   "desktop.menu.account": "Konts",
   "desktop.menu.plan": "Plāns: {{plan}}",
-  "desktop.menu.upgradePro": "Jaunākt uz Pro",
-  "desktop.menu.upgradeBusiness": "Jaunākt uz Business",
-  "desktop.menu.manageBilling": "Pārvaldīt rēķinus",
-  "desktop.billing.title": "Rēķini",
-  "desktop.billing.notConfigured": "Rēķini šajā serverī nav konfigurēti.",
-  "desktop.billing.signedOut": "Pierakstieties Omnia, lai skatītu jūsu plānu un pārietu uz augstāku plānu.",
-  "desktop.billing.unreachable": "Omnia nevarēja sasniegt serveri, lai pārbaudītu jūsu plānu.",
   "command.category.suggested": "Ieteikts",
   "command.category.view": "Skats",
   "command.category.project": "Projekts",
@@ -316,6 +309,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} modeļi vairs nav pieejami.",
   "model.tag.free": "Bezmaksas",
   "model.tag.latest": "Jaunākais",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

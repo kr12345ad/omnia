@@ -117,8 +117,13 @@ describe("native Account navigation", () => {
       "desktop.billing.signedOut",
       "desktop.billing.notConfigured",
       "desktop.billing.unreachable",
-    ] as const)
-      expect(labels).not.toContain(copy(key))
+    ] as const) {
+      // Removed billing copy resolves to undefined; it cannot appear in a
+      // menu either way, so only present labels are asserted absent.
+      const label = copy(key)
+      if (label === undefined) continue
+      expect(labels).not.toContain(label)
+    }
   })
 
   test("keeps the ordinary Settings command and platform accelerator", () => {

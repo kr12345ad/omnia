@@ -187,34 +187,25 @@ afterAll(() => {
 })
 
 describe.skipIf(isServer)("settings account", () => {
-  test("every finite allowance gets a real progress bar, unlimited rows get none", async () => {
+  test("every feature is entitled: no allowance bars and no purchase buttons", async () => {
     const surface = await mount()
-    const browser = surface.bar("Browser automation")
-    expect(browser?.getAttribute("aria-valuenow")).toBe("250")
-    expect(browser?.getAttribute("aria-valuemax")).toBe("500")
-    const vault = surface.bar("Vault sign-ins")
-    expect(vault?.getAttribute("aria-valuenow")).toBe("3")
-    // Unlimited allowances get no row at all, so there is no bar to mistake
-    // for spent and no "Unlimited" text burying the real ceilings.
-    expect(surface.text()).not.toContain("Local computer")
-    expect(surface.text()).not.toContain("Unlimited")
+    // The billing UI is gone: no allowance rows, no progress bars, and no
+    // upgrade or billing-management buttons.
+    expect(surface.container.querySelectorAll('[data-slot="account-limit"]')).toHaveLength(0)
+    expect(surface.container.querySelector('[role="progressbar"]')).toBeNull()
+    expect(surface.container.querySelectorAll("button")).toHaveLength(0)
+    expect(surface.text()).not.toContain("Upgrade to Pro")
+    expect(surface.text()).not.toContain("Upgrade to Business")
+    expect(surface.text()).not.toContain("Manage Billing")
+    // The account tab itself still renders with its title.
+    expect(surface.text()).toContain(en["desktop.menu.account"])
     surface.unmount()
   })
 
-  test("computers show registered against allowed", async () => {
+  test("the cost dashboard still renders without usage data", async () => {
     const surface = await mount()
-    expect(surface.text()).toContain("1 of 3 computers")
-    surface.unmount()
-  })
-
-  test("upgrade buttons follow the plan and manage stays subscriber-only", async () => {
-    const surface = await mount()
-    const buttons = [...surface.container.querySelectorAll("button")]
-    const named = (name: string) => buttons.find((button) => button.textContent?.includes(name))
-    // Free with billing configured: both upgrades enabled, portal disabled.
-    expect(named("Upgrade to Pro")?.hasAttribute("disabled")).toBe(false)
-    expect(named("Upgrade to Business")?.hasAttribute("disabled")).toBe(false)
-    expect(named("Manage Billing")?.hasAttribute("disabled")).toBe(true)
+    expect(surface.text()).toContain(en["settings.usage.cost.title"])
+    expect(surface.text()).toContain(en["settings.usage.cost.empty"])
     surface.unmount()
   })
 })

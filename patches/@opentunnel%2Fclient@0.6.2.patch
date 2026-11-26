@@ -1,0 +1,39 @@
+diff --git a/dist/effect/api.d.ts b/dist/effect/api.d.ts
+index 95b0ea93d61f0397155d33f405bd6f97a7ebea0e..93817c44542cb303b1317669f96dab9f479cd211 100644
+--- a/dist/effect/api.d.ts
++++ b/dist/effect/api.d.ts
+@@ -1,6 +1,6 @@
+ import { Effect, Layer, Context } from "effect";
+-import { HttpClient } from "effect/http";
+-import { HttpApiClient } from "effect/http-api";
++import { HttpClient } from "effect/unstable/http";
++import { HttpApiClient } from "effect/unstable/httpapi";
+ import { Api } from "@opentunnel/protocol/api/api";
+ import { Tunnel } from "@opentunnel/protocol/tunnel";
+ /** How the SDK identifies itself to the server, on API calls and the bridge. */
+diff --git a/dist/effect/api.js b/dist/effect/api.js
+index fa879487efff4fb016ac7773526ad1aa4a73bef8..4413ae05d87742c08dc82443daac175165088d45 100644
+--- a/dist/effect/api.js
++++ b/dist/effect/api.js
+@@ -1,8 +1,8 @@
+ import { Effect, Layer, Context } from "effect";
+-import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest, } from "effect/http";
++import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest, } from "effect/unstable/http";
+ import { ApiRetry } from "@opentunnel/protocol/api-retry";
+ import pkg from "../../package.json" with { type: "json" };
+-import { HttpApiClient } from "effect/http-api";
++import { HttpApiClient } from "effect/unstable/httpapi";
+ import { Api } from "@opentunnel/protocol/api/api";
+ import { Tunnel } from "@opentunnel/protocol/tunnel";
+ /** How the SDK identifies itself to the server, on API calls and the bridge. */
+diff --git a/dist/effect/client.js b/dist/effect/client.js
+index a781b2797e874ea0d0e8e2af27c6279367dd6cc3..69672d39e19127fdde6ca95c5e1e2cb369c21521 100644
+--- a/dist/effect/client.js
++++ b/dist/effect/client.js
+@@ -1,5 +1,5 @@
+ import { Cause, Effect, Layer, Queue, Context, Stream } from "effect";
+-import { HttpClientError } from "effect/http";
++import { HttpClientError } from "effect/unstable/http";
+ import { ApiRetry } from "@opentunnel/protocol/api-retry";
+ import { CSR } from "@opentunnel/protocol/csr";
+ import { Tunnel } from "@opentunnel/protocol/tunnel";

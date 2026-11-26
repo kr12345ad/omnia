@@ -1,13 +1,10 @@
-import { For, Show, createMemo, onMount } from "solid-js"
+import { For, Show, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
-import { isPlanId, PLANS, type CapabilityRule } from "@opencode-ai/omnia/billing/plans"
 import { Button } from "@opencode-ai/ui/button"
 import { Icon } from "@opencode-ai/ui/icon"
-import { Paywall } from "@opencode-ai/ui/paywall"
 import { Switch } from "@opencode-ai/ui/switch"
 import { TextField } from "@opencode-ai/ui/text-field"
 import { emptyCredentials, type ChatChannelSummary, type ChatPlatformSpec } from "@/chat"
-import { useEntitlement } from "@/context/entitlement"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 
@@ -18,18 +15,12 @@ import { usePlatform } from "@/context/platform"
  * fields a channel has set and never their values, so this panel can create a
  * connection and reconnect over it, and cannot read a bot token back out.
  *
- * The Pro gate reads the entitlement answer first and the plan matrix second,
- * because a control plane built before this capability existed does not name it
- * at all - and silence is not a refusal. Only an answer that names the
- * capability and denies it is a refusal; when the answer is silent the app falls
- * back to the same plan matrix the server enforces from, so a paying account is
- * never blocked by a stale server. With no answer at all (signed out, or no
- * billing configured) there is no gate, because enforcement is the server's job.
+ * Every chat platform is available: the platform list and editors render
+ * directly with no entitlement gate.
  */
 export function SettingsChatChannels() {
   const language = useLanguage()
   const platform = usePlatform()
-  const entitlement = useEntitlement()
   const [store, setStore] = createStore({
     platforms: [] as readonly ChatPlatformSpec[],
     channels: [] as readonly ChatChannelSummary[],
@@ -46,13 +37,6 @@ export function SettingsChatChannels() {
   })
 
   const api = () => platform.chat
-  const refused = createMemo(() => {
-    const account = entitlement.account()
-    if (account === undefined) return false
-    const state = account.capabilities.chat_channels
-    if (state !== undefined) return state.allowed !== true
-    return !planAllowsChatChannels(account.plan)
-  })
 
   const refresh = async () => {
     if (!api()) return
@@ -158,11 +142,7 @@ export function SettingsChatChannels() {
           </p>
         </Show>
 
-        <Show when={api() !== undefined && refused()}>
-          <Paywall capability="chat_channels" decision={{ code: "not_entitled" }} offer={entitlement.offer()} />
-        </Show>
-
-        <Show when={api() !== undefined && !refused()}>
+        <Show when={api() !== undefined}>
           <div class="flex flex-col gap-3">
             <Show when={store.unsupported}>
               <p class="text-[13px] font-[440] text-v2-text-text-muted">
@@ -313,18 +293,4 @@ export function SettingsChatChannels() {
       </div>
     </>
   )
-}
-
-/**
- * The plan matrix this build enforces, used only when the entitlement answer
- * does not name the capability at all.
- *
- * It reads the one shared matrix rather than repeating a number here, and an
- * unrecognised plan is left ungated: a plan this build cannot resolve is not a
- * reason to take a feature away from the account using it.
- */
-function planAllowsChatChannels(plan: string | undefined): boolean {
-  if (!isPlanId(plan)) return true
-  const rule = (PLANS[plan].capabilities as Record<string, CapabilityRule | undefined>).chat_channels
-  return rule === undefined ? true : rule.limit > 0
 }

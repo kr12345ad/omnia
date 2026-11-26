@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test"
 import type { GlobalEvent } from "@opencode-ai/sdk/v2/client"
 import {
   MOBILE_SERVER_ORIGIN,
+  MOBILE_SERVER_URL,
   abortSession,
   createMobileClient,
   createSession,
+  isAutoModel,
   listMessages,
   listProjects,
   listSessions,
@@ -121,6 +123,14 @@ describe("model fallback", () => {
   test("clears the model when the desktop returns none", () => {
     expect(resolveModel([], { providerID: "p1", modelID: "m1" })).toBeUndefined()
   })
+
+  test("keeps a saved Auto choice instead of falling back to the first model", () => {
+    expect(resolveModel(models, { providerID: "", modelID: "auto" })).toEqual({
+      providerID: "",
+      modelID: "auto",
+    })
+    expect(isAutoModel(resolveModel(models, { providerID: "", modelID: "auto" }))).toBe(true)
+  })
 })
 
 describe("SDK requests", () => {
@@ -217,11 +227,12 @@ describe("SDK requests", () => {
 })
 
 describe("client construction", () => {
-  test("uses the mobile server origin", () => {
+  test("has no cloud server origin by default", () => {
     const client: MobileClient = createMobileClient(
       (() => Promise.reject(new Error("unused"))) as unknown as typeof fetch,
     )
     expect(client).toBeDefined()
-    expect(MOBILE_SERVER_ORIGIN).toBe("https://omnia.openfoodpantry.org")
+    expect(MOBILE_SERVER_URL).toBe("http://127.0.0.1")
+    expect(MOBILE_SERVER_ORIGIN).toBe("http://127.0.0.1")
   })
 })

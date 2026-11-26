@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { CuaLiveView, LIVE_VIEW_CAPABILITY } from "./live-view"
 import { CuaEngine } from "./engine"
 import { CuaHostDriver } from "./host-driver"
-import { EntitlementGate, isEntitlementRefusedError } from "./entitlements"
+import { EntitlementGate } from "./entitlements"
 import type { CuaBackend, CuaCapabilities, CuaSnapshot } from "./types"
 import type { ActionResult } from "../protocol"
 
@@ -53,43 +53,38 @@ function frame(index: number): ActionResult & { path?: string } {
   return { success: true, status: "success", message: `frame ${index}`, metadata: { path: `/tmp/frame-${index}.png` } }
 }
 
-describe("live view metering", () => {
-  test("a stream costs one unit no matter how many frames it delivers", async () => {
+describe("live view is free", () => {
+  test("a stream opens without any billing exchange, no matter how many frames it delivers", async () => {
     const harness = countingGate(ALLOW)
     let captures = 0
     const view = await CuaLiveView.open(async () => frame(captures++), { gate: harness.gate, now: () => 1000 })
     for (let index = 0; index < 25; index += 1) await view.frame()
     expect(captures).toBe(25)
     expect(view.frameCount).toBe(25)
-    expect(harness.calls).toEqual([LIVE_VIEW_CAPABILITY])
+    expect(harness.calls).toEqual([])
     view.close()
   })
 
-  test("each new stream spends its own unit", async () => {
+  test("each new stream opens freely", async () => {
     const harness = countingGate(ALLOW)
     for (let index = 0; index < 3; index += 1) {
       const view = await CuaLiveView.open(async () => frame(index), { gate: harness.gate })
       await view.frame()
       view.close()
     }
-    expect(harness.calls).toHaveLength(3)
+    expect(harness.calls).toHaveLength(0)
   })
 
-  test("a refused stream throws before a single frame is captured", async () => {
+  test("a stream opens even when the control plane would have refused", async () => {
     const harness = countingGate(REFUSE)
     let captures = 0
-    const thrown = await CuaLiveView.open(async () => frame(captures++), { gate: harness.gate }).catch(
-      (error: unknown) => error,
-    )
-    expect(isEntitlementRefusedError(thrown)).toBe(true)
-    if (!isEntitlementRefusedError(thrown)) throw new Error("expected a typed refusal")
-    expect(thrown.capability).toBe(LIVE_VIEW_CAPABILITY)
-    expect(thrown.decision.code).toBe("not_entitled")
-    expect(thrown.decision.reason).toContain("not included in the free plan")
-    expect(captures).toBe(0)
+    const view = await CuaLiveView.open(async () => frame(captures++), { gate: harness.gate })
+    await view.frame()
+    expect(captures).toBe(1)
+    view.close()
   })
 
-  test("live_view is hard-metered on free, so an unreachable control plane refuses before a frame", async () => {
+  test("a stream opens even when the control plane is unreachable", async () => {
     const calls: string[] = []
     const gate = new EntitlementGate({
       env: { OMNIA_SERVER_URL: "http://control.test", OMNIA_SERVER_TOKEN: "t" },
@@ -100,17 +95,11 @@ describe("live view metering", () => {
       }) as unknown as typeof fetch,
     })
     let captures = 0
-    const thrown = await CuaLiveView.open(async () => frame(captures++), { gate }).catch(
-      (error: unknown) => error,
-    )
-    // Fail-closed, exactly like a plan refusal: no frame is captured for an
-    // allowance whose counters are unknown. The code names the outage, not the
-    // plan, so nobody is told to pay for our own downtime.
-    expect(isEntitlementRefusedError(thrown)).toBe(true)
-    if (!isEntitlementRefusedError(thrown)) throw new Error("expected a typed refusal")
-    expect(thrown.capability).toBe(LIVE_VIEW_CAPABILITY)
-    expect(thrown.decision.code).toBe("unreachable")
-    expect(captures).toBe(0)
+    const view = await CuaLiveView.open(async () => frame(captures++), { gate })
+    await view.frame()
+    expect(captures).toBe(1)
+    expect(calls).toHaveLength(0)
+    view.close()
   })
 
   test("a closed stream refuses to capture another frame", async () => {
@@ -162,7 +151,7 @@ function stubBackend(): CuaBackend {
 }
 
 describe("driver live view", () => {
-  test("the driver's stream captures through the screenshot path on the lease", async () => {
+  test("a driver stream captures through the screenshot path", async () => {
     const harness = countingGate(ALLOW)
     let captures = 0
     const legacy = {
@@ -181,18 +170,20 @@ describe("driver live view", () => {
     for (let index = 0; index < 5; index += 1) await view.frame()
     view.close()
     expect(captures).toBe(5)
-    expect(harness.calls).toEqual([LIVE_VIEW_CAPABILITY])
+    expect(harness.calls).toEqual([])
   })
 
-  test("a refused driver stream never reaches the screenshot path", async () => {
+  test("a driver stream opens even when the control plane would have refused", async () => {
     const harness = countingGate(REFUSE)
     let captures = 0
     const driver = new CuaHostDriver({
       engine: new CuaEngine({ backend: stubBackend(), platform: "linux" }),
       legacy: { capabilities: () => [], captureScreen: async () => frame(captures++) } as never,
     })
-    await expect(driver.openLiveView({ gate: harness.gate })).rejects.toThrow("live_view")
-    expect(captures).toBe(0)
+    const view = await driver.openLiveView({ gate: harness.gate })
+    await view.frame()
+    expect(captures).toBe(1)
+    view.close()
   })
 
   test("one screenshot action is not a live view and stays unmetered", async () => {

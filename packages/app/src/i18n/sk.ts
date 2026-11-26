@@ -112,14 +112,7 @@ export const dict = {
 
   "desktop.menu.account": "Konto",
   "desktop.menu.plan": "Plán: {{plan}}",
-  "desktop.menu.upgradePro": "Upgrade na Pro",
-  "desktop.menu.upgradeBusiness": "Upgrade na Business",
-  "desktop.menu.manageBilling": "Spravovať fakturáciu",
 
-  "desktop.billing.title": "Fakturácia",
-  "desktop.billing.notConfigured": "Fakturácia nie je nakonfigurovaná na tomto serveri.",
-  "desktop.billing.signedOut": "Prihláste sa do Omnia, ak chcete vidieť svoj plán a upgradovať.",
-  "desktop.billing.unreachable": "Omnia sa nepodarilo pripojiť k serverom na kontrolu vášho plánu.",
   "command.category.suggested": "Navrhované",
   "command.category.view": "Zobrazenie",
   "command.category.project": "Projekt",
@@ -316,6 +309,10 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "Modely {{provider}} už nie sú dostupné.",
   "model.tag.free": "Bezplatné",
   "model.tag.latest": "Najnovšie",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
+  "settings.usage.cost.days": "Spend by day", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",
@@ -1185,17 +1182,6 @@ export const dict = {
   "workspace.reset.archived.many": "{{count}} relácií bude archivovaných.",
   "workspace.reset.note": "Týmto sa pracovný priestor obnoví podľa predvolenej vetvy.",
   "dialog.usageExceeded.dontShowAgain": "Znova nezobrazovať",
-  "settings.usage.title": "Usage limits", // TODO(i18n): needs a native review
-  "settings.usage.description": "What your plan allows, before a limit stops you.", // TODO(i18n): needs a native review
-  "settings.usage.unavailable": "Sign in to see what your plan allows.", // TODO(i18n): needs a native review
-  "settings.usage.unlimited": "Unlimited", // TODO(i18n): needs a native review
-  "settings.usage.allowed": "{{limit}} allowed", // TODO(i18n): needs a native review
-  "settings.usage.used": "{{used}} of {{limit}} used", // TODO(i18n): needs a native review
-  "settings.usage.usedPerDay": "{{used}} of {{limit}} used per day", // TODO(i18n): needs a native review
-  "settings.usage.usedPerMonth": "{{used}} of {{limit}} used this month", // TODO(i18n): needs a native review
-  "settings.usage.sessionLength": "{{minutes}} minutes per remote session", // TODO(i18n): needs a native review
-  "settings.usage.computersUsed": "{{used}} of {{limit}} computers", // TODO(i18n): needs a native review
-  "settings.usage.resetsOn": "Resets {{date}}", // TODO(i18n): needs a native review,
   "settings.runs.title": "Scheduled runs", // TODO(i18n): needs a native review
   "settings.runs.description": "Let your AI employee run recurring work even when the app is closed.", // TODO(i18n): needs a native review
   "settings.runs.loading": "Loading scheduled runs...", // TODO(i18n): needs a native review

@@ -117,13 +117,6 @@ export const dict = {
 
   "desktop.menu.account": "Hesap",
   "desktop.menu.plan": "Plan: {{plan}}",
-  "desktop.menu.upgradePro": "Pro sürümüne yükselt",
-  "desktop.menu.upgradeBusiness": "Business sürümüne yükselt",
-  "desktop.menu.manageBilling": "Faturalandırmayı yönet",
-  "desktop.billing.title": "Faturalandırma",
-  "desktop.billing.notConfigured": "Bu sunucuda faturalandırma yapılandırılmamış.",
-  "desktop.billing.signedOut": "Planınızı görmek ve yükseltmek için Omnia'ya giriş yapın.",
-  "desktop.billing.unreachable": "Omnia, planınızı denetlemek için sunucuya ulaşamadı.",
 
   "command.category.suggested": "Önerilen",
   "command.category.view": "Görünüm",
@@ -338,6 +331,9 @@ export const dict = {
 
   "model.tag.free": "Ücretsiz",
   "model.tag.latest": "En yeni",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

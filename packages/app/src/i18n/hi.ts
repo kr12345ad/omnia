@@ -114,13 +114,6 @@ export const dict = {
 
   "desktop.menu.account": "खाता",
   "desktop.menu.plan": "प्लान: {{plan}}",
-  "desktop.menu.upgradePro": "Pro में अपग्रेड करें",
-  "desktop.menu.upgradeBusiness": "Business में अपग्रेड करें",
-  "desktop.menu.manageBilling": "बिलिंग प्रबंधित करें",
-  "desktop.billing.title": "बिलिंग",
-  "desktop.billing.notConfigured": "इस सर्वर पर बिलिंग कॉन्फ़िगर नहीं की गई है।",
-  "desktop.billing.signedOut": "अपना प्लान देखने और अपग्रेड करने के लिए Omnia में साइन इन करें।",
-  "desktop.billing.unreachable": "Omnia अपना प्लान जाँचने के लिए सर्वर तक नहीं पहुँच सका।",
 
   "command.category.suggested": "सुझाए गए",
   "command.category.view": "दृश्य",
@@ -319,6 +312,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} मॉडल अब उपलब्ध नहीं हैं।",
   "model.tag.free": "निःशुल्क",
   "model.tag.latest": "नवीनतम",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

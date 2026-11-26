@@ -1,13 +1,16 @@
-# Production phone pairing relay
+# Phone pairing relay (self-hosted)
 
 Omnia Mobile normally pairs over the LAN: the desktop runs a signaling server
 and the QR carries `omnia://pair?v=1&url=...&token=...`. That cannot work when
 the phone is on cellular or another network.
 
-The relay is a small, public, in-memory signaling exchange on the Omnia control
-plane. It carries only the two WebRTC session descriptions. Application traffic
-still goes directly between the phone and the desktop over the DTLS-encrypted
-data channel, so the relay never sees sessions, files, prompts, or credentials.
+There is no vendor-hosted relay. If both devices can join the same tailnet,
+use that instead (see "Phone access from anywhere" in the root README) — no
+server needed. The relay below is for the advanced case: a small, public,
+in-memory signaling exchange on your own Omnia server. It carries only the two
+WebRTC session descriptions. Application traffic still goes directly between
+the phone and the desktop over the DTLS-encrypted data channel, so the relay
+never sees sessions, files, prompts, or credentials.
 
 ## Public API
 
@@ -35,7 +38,7 @@ Response `200`:
 {
   "ok": true,
   "id": "b7Q1k...22-character-base64url",
-  "url": "https://omnia.openfoodpantry.org/pair/b7Q1k...",
+  "url": "https://<your-relay-host>/pair/b7Q1k...",
   "expiresAt": 1760000000000
 }
 ```
@@ -102,29 +105,38 @@ answer `404`; expired ids answer `410`.
   cookies and the unguessable id is the credential. Every other route keeps the
   existing explicit-origin and bearer rules.
 
-## Deployment
+## Deployment (operator-run)
 
-1. Deploy the updated `packages/omnia/src/server` (the same process that serves
-   `https://omnia.openfoodpantry.org`). The relay is part of
-   `startOmniaServer`; no separate service or database is needed.
-2. Set `OMNIA_PAIR_PUBLIC_URL=https://omnia.openfoodpantry.org` if the reverse
-   proxy does not forward `Host` / `X-Forwarded-Proto`. Without it the server
-   falls back to those headers, then to the request Host.
-3. No Cloudflare Access bypass is needed: the 401 currently returned by
-   `https://omnia.openfoodpantry.org/pair/...` is the Omnia server's own bearer
-   gate, and the updated server serves `/pair/:id` before that gate. Cloudflare
-   must continue to proxy `/pair/*` and `/v1/pair*` to the same origin.
-4. Rebuild the desktop app. It reads `OMNIA_PAIR_RELAY_URL`, defaults to
-   `https://omnia.openfoodpantry.org`, and falls back to the existing LAN QR
-   whenever the relay is missing, rejecting, or unreachable. A plaintext relay
-   URL is accepted only for loopback development.
-5. Rebuild Omnia Mobile. It accepts both `https://<relay>/pair/<id>` and
-   `omnia://pair/remote?id=<id>`.
+1. Run your own `packages/omnia/src/server` (`omnia-server`) reachable at a
+   public `https://<host>`. The relay is part of `startOmniaServer`; no
+   separate service or database is needed. Everything here is free; there is
+   no vendor-hosted relay to pay for or depend on.
+2. Set `OMNIA_PAIR_PUBLIC_URL=https://<host>` if the reverse proxy does not
+   forward `Host` / `X-Forwarded-Proto`. Without it the server falls back to
+   those headers, then to the request Host.
+3. Terminate TLS at your proxy and serve only HTTPS. The desktop accepts a
+   plaintext relay URL solely for loopback development.
+4. The server requires a non-empty bearer token (`omnia-server init` writes
+   it to a 0600 config file; `omnia-server token rotate` replaces it). The
+   API stays behind that bearer gate; only `GET /pair/:id` is public, and it
+   carries no offer, token, or account data — the unguessable pairing id is
+   the only credential.
+5. On each desktop, set `OMNIA_PAIR_RELAY_URL=https://<host>` (the built-in
+   default still points at a legacy vendor host; do not rely on it). Set it
+   to `off` to disable the relay and stay LAN-only. Rebuild the desktop app
+   after changing it. The desktop falls back to the LAN QR whenever the
+   relay is missing, rejecting, or unreachable.
+6. The phone accepts both `https://<host>/pair/<id>?link=...` and
+   `omnia://pair/remote?id=<id>&relay=https://<host>`.
+
+A tunnel works as the public front: Cloudflare Tunnel, Tailscale
+Serve/Funnel, ngrok, or port-forward plus a reverse proxy all present an
+HTTPS origin the app accepts as-is. The server derives its public link
+from `OMNIA_PAIR_PUBLIC_URL`, then `X-Forwarded-Proto`/`X-Forwarded-Host`,
+then `Host`, so set the explicit URL only when your proxy does not
+forward those headers. The tunnel carries pairing signaling only; the
+bearer token stays on the server.
 
 Because the store is in memory, all requests for one pairing must reach the
 same process. A multi-instance deployment needs sticky routing by pairing id (or
-a shared store); this implementation assumes the single Omnia server process
-that already serves the control plane.
-
-Until step 1 is deployed, the desktop relay probe receives the existing 401 and
-falls back to the LAN payload, so LAN pairing keeps working.
+a shared store); this implementation assumes a single Omnia server process.

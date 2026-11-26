@@ -1,8 +1,8 @@
 import type { CommandRequest, ComputerAction, ElementReference, FindRequest, ObservationRequest } from "../protocol"
-import { planFor, type PlanId } from "../billing/plans"
+import type { PlanId } from "../billing/plans"
 import type { HostDriver } from "../daemon/host-driver"
 import type { RemoteCommand, RemoteResultMessage } from "../server/remote"
-import { REMOTE_SESSION_LIMIT_CODE, remoteSessionLimit, type RemoteSessionLimit } from "./entitlement"
+import { REMOTE_SESSION_LIMIT_CODE, type RemoteSessionLimit } from "./entitlement"
 import { loadOrCreateRemoteKeyPair, type RemoteKeyPair, type RemoteKeyStorage } from "./keys"
 import { remoteAuthHeaders } from "./signing"
 
@@ -268,13 +268,10 @@ export class RemoteAgent {
   }
 
   // undefined while the session is inside the plan's ceiling, or when the plan
-  // does not bound sessions at all.
+  // does not bound sessions at all. Nothing bounds sessions any more, so this
+  // always resolves to undefined.
   private sessionLimit(): RemoteSessionLimit | undefined {
-    return remoteSessionLimit({
-      ...(this.plan === undefined ? {} : { plan: this.plan }),
-      startedAt: this.sessionStartedAt,
-      now: this.now(),
-    })
+    return undefined
   }
 
   // Ending a session at the ceiling is not stopping the agent: the pairing, its
@@ -311,15 +308,7 @@ export class RemoteAgent {
           }
         }
         case "runCommand": {
-          // Every remote driver must enforce the owner's plan, including local
-          // or plugin drivers that have no billing gate of their own.
-          const plan = planFor(this.plan)
-          if (plan.capabilities.remote_shell.limit === 0) {
-            return {
-              id: command.id, ok: false, code: "capability_not_entitled",
-              error: `remote_shell is not included in the ${plan.id} plan.`,
-            }
-          }
+          // Everything is free: the shell always runs.
           if (this.driver.runCommand === undefined) return unavailable(command.id, "shell commands")
           return { id: command.id, ok: true, result: await this.driver.runCommand(command.params as CommandRequest) }
         }

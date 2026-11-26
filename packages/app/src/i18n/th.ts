@@ -113,14 +113,7 @@ export const dict = {
 
   "desktop.menu.account": "บัญชี",
   "desktop.menu.plan": "แพ็กเกจ: {{plan}}",
-  "desktop.menu.upgradePro": "อัปเกรดเป็น Pro",
-  "desktop.menu.upgradeBusiness": "อัปเกรดเป็น Business",
-  "desktop.menu.manageBilling": "จัดการการเรียกเก็บเงิน",
 
-  "desktop.billing.title": "การเรียกเก็บเงิน",
-  "desktop.billing.notConfigured": "ยังไม่ได้ตั้งค่าการเรียกเก็บเงินบนเซิร์ฟเวอร์นี้",
-  "desktop.billing.signedOut": "เข้าสู่ระบบ Omnia เพื่อดูแพ็กเกจของคุณและอัปเกรด",
-  "desktop.billing.unreachable": "Omnia ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อตรวจสอบแพ็กเกจของคุณได้",
 
   "command.category.suggested": "แนะนำ",
   "command.category.view": "มุมมอง",
@@ -334,6 +327,9 @@ export const dict = {
 
   "model.tag.free": "ฟรี",
   "model.tag.latest": "ล่าสุด",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

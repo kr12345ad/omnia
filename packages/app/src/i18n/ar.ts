@@ -133,14 +133,7 @@ export const dict = {
 
   "desktop.menu.account": "الحساب",
   "desktop.menu.plan": "الخطة: {{plan}}",
-  "desktop.menu.upgradePro": "الترقية إلى Pro",
-  "desktop.menu.upgradeBusiness": "الترقية إلى Business",
-  "desktop.menu.manageBilling": "إدارة الفوترة",
 
-  "desktop.billing.title": "الفوترة",
-  "desktop.billing.notConfigured": "لم يتم إعداد الفوترة على هذا الخادم.",
-  "desktop.billing.signedOut": "سجّل الدخول إلى Omnia لعرض خطتك والترقية.",
-  "desktop.billing.unreachable": "لم يتمكن Omnia من الوصول إلى الخادم للتحقق من خطتك.",
 
   "command.category.suggested": "مقترح",
   "command.category.view": "عرض",
@@ -339,6 +332,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "لم تعد نماذج {{provider}} متاحة.",
   "model.tag.free": "مجاني",
   "model.tag.latest": "الأحدث",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

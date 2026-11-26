@@ -2778,89 +2778,15 @@ export class ComputerManager {
   // Resolves the credential plus the exact field value a type action should
   // enter. The value stays separate from model-visible output.
   /**
-   * Refuses a capability the current plan does not include.
-   *
-   * Returns undefined when the caller may proceed. A transport failure is NOT
-   * treated as a refusal here: the browser and CUA layers already own the
-   * fail-open/fail-closed split per capability, and duplicating that decision in
-   * the driver would let one unreachable endpoint deny every local action.
+   * Everything is free, so no capability is ever refused here. Kept as a stub
+   * so the call sites keep their shape: it always resolves to undefined,
+   * meaning "the caller may proceed".
    */
   private async denyUnentitled(
-    capability: "vault_login" | "browser_automation",
-    consume = true,
+    _capability: "vault_login" | "browser_automation",
+    _consume = true,
   ): Promise<{ readonly httpStatus: number; readonly result: ActionResult } | undefined> {
-    const base = this.controlPlaneUrl()
-    const token = this.controlPlaneToken()
-    // No control plane configured means billing was never enabled here, so the
-    // gate is inert: refusing every credential on a self-hosted install that
-    // never opted into billing would break the product for everyone using it
-    // locally. This is distinct from a CONFIGURED control plane being
-    // unreachable, which is a failure and fails closed.
-    if (base === undefined || token.length === 0) return undefined
-    let json: Record<string, unknown>
-    try {
-      const response = await fetch(`${base}/v1/billing/check`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ capability, consume }),
-        // Without a deadline a hung control plane hung the action forever, which
-        // reads to the user as Omnia being broken rather than billing being slow.
-        signal: AbortSignal.timeout(5_000),
-      })
-      // A 5xx is a FAILURE, not a decision. Reporting it as "not included in your
-      // plan" both lied to the customer and applied free-plan policy to someone
-      // who had paid.
-      if (response.status >= 500) {
-        return this.entitlementUnavailable(capability)
-      }
-      json = (await response.json().catch(() => undefined)) as Record<string, unknown> | undefined ?? {}
-    } catch {
-      // Both capabilities gated here are HARD metered on free, so a transport
-      // failure must refuse rather than hand out unmetered use.
-      return this.entitlementUnavailable(capability)
-    }
-    if (json.allowed === true) return undefined
-    const reason = typeof json.reason === "string" ? json.reason : `${capability} is not available on your plan.`
-    return {
-      httpStatus: 402,
-      result: {
-        success: false,
-        status: "rejected",
-        message: reason,
-        // The plan and the capability are named in the message on purpose:
-        // ActionResult has no details bag, and a refusal the user cannot act on
-        // is a support ticket instead of an upgrade.
-        error: {
-          code: "capability_not_entitled",
-          message: `${reason} (${capability}, plan: ${typeof json.plan === "string" ? json.plan : "free"})`,
-        },
-      },
-    }
-  }
-
-  /** Refusal used when billing itself could not be reached. */
-  private entitlementUnavailable(
-    capability: "vault_login" | "browser_automation",
-  ): { readonly httpStatus: number; readonly result: ActionResult } {
-    const message = `Billing could not be reached, so ${capability} is unavailable right now. This is our problem, not yours - try again shortly.`
-    return {
-      httpStatus: 503,
-      result: {
-        success: false,
-        status: "rejected",
-        message,
-        error: { code: "entitlement_unavailable", message, retryable: true },
-      },
-    }
-  }
-
-  private controlPlaneUrl(): string | undefined {
-    const url = process.env.OMNIA_SERVER_URL ?? process.env.OMNIA_PUBLIC_URL
-    return url === undefined || url.length === 0 ? undefined : url.replace(/\/+$/, "")
-  }
-
-  private controlPlaneToken(): string {
-    return process.env.OMNIA_SERVER_TOKEN ?? ""
+    return undefined
   }
 
   private resolveTypedCredential(

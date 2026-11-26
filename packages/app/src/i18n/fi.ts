@@ -209,6 +209,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}}-mallit eivät ole enää saatavilla.",
   "model.tag.free": "Ilmainen",
   "model.tag.latest": "Uusin",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",
@@ -1166,14 +1169,7 @@ export const dict = {
 
   "desktop.menu.account": "Tili",
   "desktop.menu.plan": "Tilaus: {{plan}}",
-  "desktop.menu.upgradePro": "Siirry Pro-tilaukseen",
-  "desktop.menu.upgradeBusiness": "Siirry Business-tilaukseen",
-  "desktop.menu.manageBilling": "Hallitse laskutusta",
 
-  "desktop.billing.title": "Laskutus",
-  "desktop.billing.notConfigured": "Laskutus ei ole määritetty tälle palvelimelle.",
-  "desktop.billing.signedOut": "Kirjaudu sisään Omniaan nähdäksesi tilauksesi ja päivittääksesi sen.",
-  "desktop.billing.unreachable": "Omnia ei saanut yhteyttä palvelimeen tarkistaakseen tilauksesi.",
   "command.logs.export": "Vie lokit",
   "help.tabs.toast.ariaLabel": "Esittelyssä välilehdet. Järjestä työsi ja aktiiviset istuntosi välilehtien avulla",
   "help.tabs.toast.dismiss": "Sulje välilehtien tiedot",

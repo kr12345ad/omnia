@@ -124,14 +124,7 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "Вибрані вкладення перевищують обмеження в {{limit}} МБ",
   "desktop.menu.account": "Обліковий запис",
   "desktop.menu.plan": "Тариф: {{plan}}",
-  "desktop.menu.upgradePro": "Перейти на Pro",
-  "desktop.menu.upgradeBusiness": "Перейти на Business",
-  "desktop.menu.manageBilling": "Керувати оплатою",
 
-  "desktop.billing.title": "Оплата",
-  "desktop.billing.notConfigured": "Оплату не налаштовано на цьому сервері.",
-  "desktop.billing.signedOut": "Увійдіть до Omnia, щоб побачити свій тариф і перейти на вищий.",
-  "desktop.billing.unreachable": "Omnia не зміг звернутися до сервера, щоб перевірити ваш тариф.",
 
   "command.category.suggested": "Рекомендовані",
   "command.category.view": "Вигляд",
@@ -346,6 +339,9 @@ export const dict = {
 
   "model.tag.free": "Безкоштовно",
   "model.tag.latest": "Остання",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

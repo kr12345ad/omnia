@@ -212,6 +212,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "Die {{provider}}-Modelle sind nicht mehr verfügbar.",
   "model.tag.free": "Kostenlos",
   "model.tag.latest": "Neueste",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",
@@ -1226,13 +1229,6 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "Die ausgewählten Anhänge überschreiten das Limit von {{limit}} MB",
   "desktop.menu.account": "Konto",
   "desktop.menu.plan": "Tarif: {{plan}}",
-  "desktop.menu.upgradePro": "Upgrade zu Pro",
-  "desktop.menu.upgradeBusiness": "Upgrade zu Business",
-  "desktop.menu.manageBilling": "Abrechnung verwalten",
-  "desktop.billing.title": "Abrechnung",
-  "desktop.billing.notConfigured": "Die Abrechnung ist auf diesem Server nicht konfiguriert.",
-  "desktop.billing.signedOut": "Melden Sie sich bei Omnia an, um Ihren Tarif zu sehen und ein Upgrade durchzuführen.",
-  "desktop.billing.unreachable": "Omnia konnte den Server nicht erreichen, um Ihren Tarif zu prüfen.",
   "command.logs.export": "Protokolle exportieren",
   "help.tabs.toast.ariaLabel": "Neu: Tabs. Organisieren Sie Ihre Arbeit und aktiven Sitzungen mithilfe von Tabs",
   "help.tabs.toast.dismiss": "Informationen zu Tabs schließen",

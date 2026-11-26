@@ -37,6 +37,15 @@ export type UsageSession = {
   share: number
 }
 
+export type UsageDay = {
+  /** Local-midnight timestamp starting the day. */
+  day: number
+  cost: number
+  tokens: number
+  turns: number
+  share: number
+}
+
 export type UsageSummary = {
   hasData: boolean
   total: UsageBucket
@@ -45,6 +54,8 @@ export type UsageSummary = {
   month: UsageBucket
   models: UsageModel[]
   sessions: UsageSession[]
+  /** Days with recorded turns, newest first, capped. Local data only. */
+  days: UsageDay[]
   local: UsageBucket & { share: number }
   cloud: UsageBucket & { share: number }
 }
@@ -116,6 +127,7 @@ export function summarizeUsage(input: {
   const monthStart = startOfLocalDayOffset(input.now, 29)
   const models = new Map<string, UsageModel>()
   const sessions = new Map<string, SessionSpend>()
+  const days = new Map<number, UsageBucket>()
 
   for (const record of records) {
     const bucket = { cost: amount(record.cost), tokens: amount(record.tokens), turns: 1 }
@@ -124,6 +136,11 @@ export function summarizeUsage(input: {
     if (record.at >= weekStart) add(week, bucket)
     if (record.at >= monthStart) add(month, bucket)
     add(record.local ? local : cloud, bucket)
+
+    const dayStart = startOfLocalDay(record.at)
+    const day = days.get(dayStart) ?? emptyBucket()
+    add(day, bucket)
+    days.set(dayStart, day)
 
     const key = modelKey({ providerID: record.providerID, modelID: record.modelID })
     const model = models.get(key) ?? {
@@ -178,6 +195,11 @@ export function summarizeUsage(input: {
     })
     .sort((a, b) => b.cost - a.cost || b.tokens - a.tokens || a.sessionID.localeCompare(b.sessionID))
 
+  const dayRows = [...days.entries()]
+    .map(([day, bucket]) => ({ day, ...bucket, share: shareOf(bucket, total) }))
+    .sort((a, b) => b.day - a.day)
+    .slice(0, 14)
+
   return {
     hasData: records.length > 0,
     total,
@@ -186,6 +208,7 @@ export function summarizeUsage(input: {
     month,
     models: modelRows,
     sessions: sessionRows,
+    days: dayRows,
     local: { ...local, share: shareOf(local, total) },
     cloud: { ...cloud, share: shareOf(cloud, total) },
   }

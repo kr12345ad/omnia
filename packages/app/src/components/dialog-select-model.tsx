@@ -24,6 +24,7 @@ import { createEventListener } from "@solid-primitives/event-listener"
 import { matchesModelSearch } from "./dialog-select-model-search"
 import { isLocalProvider, useOpsSettings } from "./ops-settings"
 import { showToast } from "@/utils/toast"
+import { AUTO_MODEL } from "@/utils/model-routing"
 
 const isFree = (provider: string, cost: { input: number } | undefined) =>
   provider === "opencode" && (!cost || cost.input === 0)
@@ -65,8 +66,30 @@ const ModelList: Component<{
       .filter((m) => !ops.state.localOnly || isLocalProvider(m.provider)),
   )
 
+  // Auto is provider-less, so it only belongs in the unscoped list. Selecting
+  // it stores the shared `auto` wire value; the router picks the model per task.
+  const autoActive = () => model.isAuto?.() === true
+  const selectAuto = () => {
+    model.set({ ...AUTO_MODEL }, { recent: true })
+    props.onSelect()
+  }
+
   return (
-    <List
+    <>
+      <Show when={!props.provider}>
+        <button
+          type="button"
+          data-option-key="auto"
+          data-selected-model={autoActive() ? true : undefined}
+          aria-current={autoActive() ? "true" : undefined}
+          onClick={selectAuto}
+          class="flex w-full items-center gap-x-2 px-3 py-2 text-left text-13-regular"
+        >
+          <span class="truncate">{language.t("model.auto.name")}</span>
+          <span class="truncate text-text-weak">{language.t("model.auto.description")}</span>
+        </button>
+      </Show>
+      <List
       class={`flex-1 px-3 min-h-0 [&_[data-slot=list-scroll]]:flex-1 [&_[data-slot=list-scroll]]:min-h-0 ${props.class ?? ""}`}
       search={{ placeholder: language.t("dialog.model.search.placeholder"), autofocus: true, action: props.action }}
       emptyMessage={
@@ -123,7 +146,8 @@ const ModelList: Component<{
           </Show>
         </div>
       )}
-    </List>
+      </List>
+    </>
   )
 }
 
@@ -261,6 +285,9 @@ export function ModelSelectorPopoverV2(props: {
       groups={controller.groups}
       current={controller.current}
       select={controller.select}
+      showAuto={controller.showAuto}
+      isAuto={controller.isAuto}
+      selectAuto={controller.selectAuto}
       onManage={() => {
         void import("./dialog-manage-models").then((module) => {
           void dialog.show(() => <module.DialogManageModelsV2 />)
@@ -295,6 +322,16 @@ function createModelSelectorController(input: {
         : allModels()
       return [...filtered].sort((a, b) => a.name.localeCompare(b.name))
     },
+    showAuto: (search: string) => {
+      if (input.provider()) return false
+      const query = search.trim().toLowerCase()
+      return query === "" || "auto".includes(query)
+    },
+    isAuto: () => model.isAuto?.() === true,
+    selectAuto: () => {
+      model.set({ ...AUTO_MODEL }, { recent: true })
+      input.onSelect({ ...AUTO_MODEL })
+    },
     groups: (models: ModelItem[]) => {
       const byProvider = new Map<string, ModelItem[]>()
       for (const item of models) {
@@ -327,6 +364,9 @@ function ModelSelectorPopoverV2View(props: {
   groups: (models: ModelItem[]) => { category: string; items: ModelItem[] }[]
   current: () => string | undefined
   select: (item: ModelItem) => void
+  showAuto: (search: string) => boolean
+  isAuto: () => boolean
+  selectAuto: () => void
   onManage: () => void
   onClose: () => void
 }) {
@@ -339,8 +379,10 @@ function ModelSelectorPopoverV2View(props: {
 
   const models = createMemo(() => props.models(store.search))
   const groups = createMemo(() => props.groups(models()))
-  const keys = () => [...models().map(modelKey), manageKey]
+  const showAuto = () => props.showAuto(store.search)
+  const keys = () => [...(showAuto() ? ["auto"] : []), ...models().map(modelKey), manageKey]
   const initialActive = () => {
+    if (props.isAuto() && showAuto()) return "auto"
     const selected = props.current()
     const options = keys()
     if (selected && options.includes(selected)) return selected
@@ -367,12 +409,21 @@ function ModelSelectorPopoverV2View(props: {
     setOpen(false)
     dismiss.afterClose(() => props.select(item))
   }
+  const selectAutoModel = () => {
+    dismiss.preventTriggerRestore()
+    setOpen(false)
+    dismiss.afterClose(props.selectAuto)
+  }
   const manage = () => {
     dismiss.preventTriggerRestore()
     setOpen(false)
     dismiss.afterClose(props.onManage)
   }
   const selectActive = () => {
+    if (store.active === "auto" && showAuto()) {
+      selectAutoModel()
+      return
+    }
     const item = models().find((item) => modelKey(item) === store.active)
     if (item) {
       selectModel(item)
@@ -468,6 +519,30 @@ function ModelSelectorPopoverV2View(props: {
             </div>
           </div>
           <div class="h-px bg-v2-border-border-muted" />
+          <Show when={showAuto()}>
+            <div class="flex flex-col p-0.5">
+              <MenuV2.RadioGroup value={props.isAuto() ? "auto" : props.current()}>
+                <MenuV2.RadioItem
+                  value="auto"
+                  data-option-key="auto"
+                  data-selected-model={props.isAuto() ? true : undefined}
+                  class="scroll-my-6 w-full"
+                  classList={{ "!bg-v2-overlay-simple-overlay-hover": store.active === "auto" }}
+                  onMouseEnter={() => {
+                    setStore("active", "auto")
+                    setTimeout(() => searchRef?.focus())
+                  }}
+                  onSelect={selectAutoModel}
+                >
+                  <span class="min-w-0 flex-1 truncate leading-5">{language.t("model.auto.name")}</span>
+                  <span class="shrink-0 truncate text-[11px] font-[440] text-v2-text-text-faint">
+                    {language.t("model.auto.description")}
+                  </span>
+                </MenuV2.RadioItem>
+              </MenuV2.RadioGroup>
+            </div>
+            <div class="h-px bg-v2-border-border-muted" />
+          </Show>
           <ScrollView data-slot="model-selector-scroll" class="max-h-[220px] min-h-0">
             <div class="flex flex-col p-0.5 pt-0">
               <Show

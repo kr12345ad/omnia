@@ -27,6 +27,7 @@ import {
 import {
   getDefaultServerUrl,
   preferAppEnv,
+  resolveOmniaServerConfig,
   setDefaultServerUrl,
   spawnLocalServer,
   type SidecarListener,
@@ -70,7 +71,8 @@ import {
 } from "./omnia/remote-agent"
 import { createLegalController } from "./legal"
 import { registerWslIpcHandlers } from "./wsl/ipc"
-import { controlPlaneFingerprint } from "./omnia/control-plane"
+import { controlPlaneFingerprint, setLocalControlPlaneAuth } from "./omnia/control-plane"
+import { BUNDLED_OMNIA_URL } from "./omnia/bundled-server"
 import { readSessionProfileEmail } from "./omnia/auth-session"
 import { enterprisePolicy, enterpriseProfile } from "./omnia/enterprise"
 import { watchControlPlaneSession, type ControlPlaneSessionWatch } from "./omnia/control-plane-session"
@@ -100,12 +102,13 @@ let sidecarTarget: SidecarTarget | null = null
 let controlPlaneSession: ControlPlaneSessionWatch | null = null
 let webrtcHost: Promise<WebRtcHost> | undefined
 
-// The sidecar is forked with the control-plane credentials the Omnia computer
-// tools need (see createSidecarEnv) and nothing re-reads them, so a sign-in that
-// lands while the app is already running has to re-fork it. The restart reuses
-// the same port and password so the renderer keeps the ServerReadyData it
-// resolved, and the reload is what makes its event stream reconnect to the new
-// process.
+// The sidecar is forked with the credentials the Omnia computer tools need
+// (see createSidecarEnv) and nothing re-reads them, so a credential change
+// that lands while the app is already running has to re-fork it. The restart
+// reuses the same port and password so the renderer keeps the ServerReadyData
+// it resolved, and the reload is what makes its event stream reconnect to the
+// new process. Unsigned is the normal case: the bundled loopback server
+// answers to the per-launch operator credential set below.
 const CONTROL_PLANE_SESSION_POLL_MS = 5_000
 const SIDECAR_RESTART_HEALTH_TIMEOUT_MS = 30_000
 
@@ -563,6 +566,9 @@ const main = Effect.gen(function* () {
     if (SIDECAR_VERSION === "v2") {
       logger.log("spawning v2 sidecar")
       const sidecar = yield* Effect.promise(() => startBackgroundCli(logger, shellEnv?.XDG_STATE_HOME))
+      // No sign-in required: point the control-plane client at the bundled
+      // loopback server under its operator credential from here on.
+      setLocalControlPlaneAuth({ url: BUNDLED_OMNIA_URL, clientToken: sidecar.password })
       yield* Deferred.succeed(serverReady, {
         url: sidecar.url,
         username: sidecar.username,
@@ -603,10 +609,14 @@ const main = Effect.gen(function* () {
     const hostname = "127.0.0.1"
     const url = `http://${hostname}:${port}`
     const password = randomUUID()
+    // No sign-in required: point the control-plane client at the bundled
+    // loopback server under its operator credential from here on.
+    setLocalControlPlaneAuth({ url: BUNDLED_OMNIA_URL, clientToken: password })
 
     logger.log("spawning sidecar", { url })
     const options = {
       userDataPath: app.getPath("userData"),
+      omnia: resolveOmniaServerConfig(app.getPath("userData")),
       onStdout: (message: string) => writeLog("server", "stdout", { message }),
       onStderr: (message: string) => writeLog("server", "stderr", { message }, "warn"),
       onExit: (code: number) => writeLog("utility", "sidecar exited", { code }, "warn"),

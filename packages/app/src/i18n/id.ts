@@ -115,14 +115,7 @@ export const dict = {
 
   "desktop.menu.account": "Akun",
   "desktop.menu.plan": "Paket: {{plan}}",
-  "desktop.menu.upgradePro": "Upgrade ke Pro",
-  "desktop.menu.upgradeBusiness": "Upgrade ke Business",
-  "desktop.menu.manageBilling": "Kelola tagihan",
 
-  "desktop.billing.title": "Tagihan",
-  "desktop.billing.notConfigured": "Tagihan tidak dikonfigurasi di server ini.",
-  "desktop.billing.signedOut": "Masuk ke Omnia untuk melihat paket dan melakukan upgrade.",
-  "desktop.billing.unreachable": "Omnia tidak dapat menghubungi server untuk memeriksa paket Anda.",
 
   "command.category.suggested": "Disarankan",
   "command.category.view": "Tampilan",
@@ -336,6 +329,9 @@ export const dict = {
 
   "model.tag.free": "Gratis",
   "model.tag.latest": "Terbaru",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

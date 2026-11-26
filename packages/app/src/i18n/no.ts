@@ -115,14 +115,7 @@ export const dict = {
 
   "desktop.menu.account": "Konto",
   "desktop.menu.plan": "Plan: {{plan}}",
-  "desktop.menu.upgradePro": "Oppgrader til Pro",
-  "desktop.menu.upgradeBusiness": "Oppgrader til Business",
-  "desktop.menu.manageBilling": "Administrer fakturering",
 
-  "desktop.billing.title": "Fakturering",
-  "desktop.billing.notConfigured": "Fakturering er ikke konfigurert på denne serveren.",
-  "desktop.billing.signedOut": "Logg inn på Omnia for å se planen din og oppgradere.",
-  "desktop.billing.unreachable": "Omnia fikk ikke kontakt med serveren for å sjekke planen din.",
 
   "command.category.suggested": "Foreslått",
   "command.category.view": "Visning",
@@ -333,6 +326,9 @@ export const dict = {
 
   "model.tag.free": "Gratis",
   "model.tag.latest": "Nyeste",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

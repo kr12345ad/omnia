@@ -5,7 +5,7 @@ The phone is a renderer, not a second agent. Sessions, tools, files, permissions
 ## Stack
 
 - SolidJS + Vite, wrapped by Capacitor Android.
-- WebRTC data channel with QR pairing. LAN pairing uses a short-lived signaling token; production pairing uses `https://omnia.openfoodpantry.org/pair/<id>` when the relay is deployed.
+- WebRTC data channel with QR pairing. LAN pairing uses a short-lived signaling token; remote pairing uses a relay URL supplied by the desktop QR (`relay-per-QR`). There is no cloud relay default.
 - On-device voice transcription with the bundled Whistle/Cactus WASM. No cloud STT.
 - Design contract: `DESIGN.md`; QA notes: `DESIGN_QA.md`.
 
@@ -34,9 +34,9 @@ The debug APK is `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 The pairing is stored on the phone. Reopening the app reconnects to the same desktop without showing the QR setup screen. If the desktop restarts and rotates its pairing token, unlink and pair again.
 
-## Production relay
+## Relay pairing
 
-The relay endpoints live in `packages/omnia/src/server/pair-relay.ts`. The public server at `https://omnia.openfoodpantry.org` must be redeployed with that change before production links work. Until then the desktop falls back to the LAN QR. See `docs/pair-relay.md` for the contract.
+The relay endpoints live in `packages/omnia/src/server/pair-relay.ts`. Remote pairing links always name their own relay (`https://<relay>/pair/...` or `omnia://pair/remote?id=<id>&relay=<relay>`); the phone has no cloud default and falls back to the LAN QR. See `docs/pair-relay.md` for the contract.
 
 ## Settings
 

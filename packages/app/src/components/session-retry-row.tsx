@@ -12,21 +12,23 @@ export function SessionRetryRow(props: { status: SessionStatus; show?: boolean; 
   const language = useLanguage()
   const local = useLocal()
   const params = useParams()
-  const details = createMemo(() =>
-    [
+  const details = createMemo(() => {
+    const auto = local.model.isAuto?.() === true
+    const current = local.model.current()
+    return [
       language.t("ops.settings.recovery.details.session", { id: params.id ?? language.t("common.unknown") }),
       language.t("ops.settings.recovery.details.message", { id: props.userMessageID }),
       language.t("ops.settings.recovery.details.attempt", {
         attempt: String(props.status.type === "retry" ? props.status.attempt : language.t("common.unknown")),
       }),
       language.t("ops.settings.recovery.details.model", {
-        provider: local.model.current()?.provider.name ?? language.t("common.unknown"),
-        model: local.model.current()?.name ?? language.t("common.unknown"),
+        provider: auto ? language.t("model.auto.name") : (current?.provider.name ?? language.t("common.unknown")),
+        model: auto ? "auto" : (current?.name ?? language.t("common.unknown")),
       }),
       "",
       props.status.type === "retry" ? props.status.message : "",
-    ].join("\n"),
-  )
+    ].join("\n")
+  })
   const recovery = useTurnRecovery({ userMessageID: () => props.userMessageID, details })
   return (
     <SessionRetry

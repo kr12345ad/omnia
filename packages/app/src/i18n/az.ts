@@ -109,13 +109,6 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "Seçilmiş əlavələr {{limit}} MB limitini aşır",
   "desktop.menu.account": "Hesab",
   "desktop.menu.plan": "Plan: {{plan}}",
-  "desktop.menu.upgradePro": "Pro-ya yüksəlt",
-  "desktop.menu.upgradeBusiness": "Business-ə yüksəlt",
-  "desktop.menu.manageBilling": "Fakturani idarə et",
-  "desktop.billing.title": "Faktura",
-  "desktop.billing.notConfigured": "Faktura bu serverdə konfiqurasiya edilməyib.",
-  "desktop.billing.signedOut": "Planınızı görmək və yüksəltmək üçün Omnia-ya daxil ol.",
-  "desktop.billing.unreachable": "Omnia planınızı yoxlamaq üçün serverə çata bilmədi.",
   "command.category.suggested": "Təklif olunan",
   "command.category.view": "Görünüş",
   "command.category.project": "Layihə",
@@ -314,6 +307,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} modelləri artıq mövcud deyil.",
   "model.tag.free": "Pulsuz",
   "model.tag.latest": "Ən son",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

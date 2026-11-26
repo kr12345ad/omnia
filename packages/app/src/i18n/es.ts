@@ -120,13 +120,6 @@ export const dict = {
 
   "desktop.menu.account": "Cuenta",
   "desktop.menu.plan": "Plan: {{plan}}",
-  "desktop.menu.upgradePro": "Actualizar a Pro",
-  "desktop.menu.upgradeBusiness": "Actualizar a Business",
-  "desktop.menu.manageBilling": "Gestionar facturación",
-  "desktop.billing.title": "Facturación",
-  "desktop.billing.notConfigured": "La facturación no está configurada en este servidor.",
-  "desktop.billing.signedOut": "Inicia sesión en Omnia para ver tu plan y actualizarlo.",
-  "desktop.billing.unreachable": "Omnia no pudo conectarse al servidor para comprobar tu plan.",
 
   "command.category.suggested": "Sugerido",
   "command.category.view": "Ver",
@@ -341,6 +334,9 @@ export const dict = {
 
   "model.tag.free": "Gratis",
   "model.tag.latest": "Más reciente",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

@@ -223,6 +223,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "Modeller fra {{provider}} er ikke længere tilgængelige.",
   "model.tag.free": "Gratis",
   "model.tag.latest": "Nyeste",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
 
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
@@ -1244,13 +1247,6 @@ export const dict = {
 
   "desktop.menu.account": "Konto",
   "desktop.menu.plan": "Plan: {{plan}}",
-  "desktop.menu.upgradePro": "Opgradér til Pro",
-  "desktop.menu.upgradeBusiness": "Opgradér til Business",
-  "desktop.menu.manageBilling": "Administrer fakturering",
-  "desktop.billing.title": "Fakturering",
-  "desktop.billing.notConfigured": "Fakturering er ikke konfigureret på denne server.",
-  "desktop.billing.signedOut": "Log ind på Omnia for at se din plan og opgradere den.",
-  "desktop.billing.unreachable": "Omnia kunne ikke nå serveren for at kontrollere din plan.",
 
   "command.logs.export": "Eksportér logfiler",
 

@@ -50,6 +50,7 @@ import { DialogSelectModelUnpaidV2 } from "@/components/dialog-select-model-unpa
 import { useCommand } from "@/context/command"
 import { usePermission } from "@/context/permission"
 import { useLanguage } from "@/context/language"
+import { useModels } from "@/context/models"
 import { usePlatform } from "@/context/platform"
 import { createSessionTabs } from "@/pages/session/helpers"
 import { createTextFragment, getCursorPosition, setCursorPosition, setRangeEdge } from "./prompt-input/editor-dom"
@@ -77,12 +78,11 @@ import { createPromptSubmit } from "./prompt-input/submit"
 import { PromptPopover, type AtOption, type SlashCommand } from "./prompt-input/slash-popover"
 import { PromptContextItems } from "./prompt-input/context-items"
 import { PromptImageAttachments } from "./prompt-input/image-attachments"
-import { RemoteShellNotice } from "./prompt-input/entitlement-notice"
 import { PromptDragOverlay } from "./prompt-input/drag-overlay"
 import { promptPlaceholder } from "./prompt-input/placeholder"
-import { useEntitlement, useEntitlementDecision } from "@/context/entitlement"
 import { useSettings } from "@/context/settings"
 import { resolveSessionMode } from "@/utils/session-mode"
+import { AUTO_MODEL, routedModelOf } from "@/utils/model-routing"
 import { createPromptInputTransientState } from "./prompt-input/transient-state"
 import { showToast } from "@/utils/toast"
 import { ImagePreview } from "@opencode-ai/ui/image-preview"
@@ -132,11 +132,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const permission = usePermission()
   const language = useLanguage()
   const platform = usePlatform()
-  // One owner of the entitlement snapshot feeds every capability notice in the
-  // composer, so an image that costs vision explains itself here instead of
-  // rendering nothing for want of a decision.
-  const entitlement = useEntitlement()
-  const vision = useEntitlementDecision("cloud_vision")
+  const models = useModels()
   const tabs = () => props.controls.session.tabs
   let editorRef!: HTMLDivElement
   let fileInputRef: HTMLInputElement | undefined
@@ -1242,7 +1238,29 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
   const variants = createMemo(() => ["default", ...props.controls.model.selection.variant.list()])
   // Check provider variants directly: `variants` also includes the UI-only default option.
-  const showVariantControl = createMemo(() => props.controls.model.selection.variant.list().length > 0)
+  // The router decides effort per subtask in Auto, so there is no effort control.
+  const autoSelected = createMemo(() => props.controls.model.selection.isAuto?.() === true)
+  const showVariantControl = createMemo(
+    () => !autoSelected() && props.controls.model.selection.variant.list().length > 0,
+  )
+  // Which model actually did the work on the latest turn. The core tags each
+  // routed turn with the concrete model on the message; when it differs from
+  // the selection (Auto, or a per-task routed send) the pill says "via X".
+  const routedLabel = createMemo(() => {
+    const id = props.controls.session.id
+    const messages = id ? sync().data.message[id] : undefined
+    const current = props.controls.model.selection.current()
+    const selected = autoSelected()
+      ? { ...AUTO_MODEL }
+      : current
+        ? { providerID: current.provider.id, modelID: current.id }
+        : undefined
+    const routed = routedModelOf(messages, selected)
+    if (!routed) return undefined
+    const found = models.find(routed)
+    const name = found ? `${found.provider.name} · ${found.name}` : `${routed.providerID}/${routed.modelID}`
+    return language.t("model.auto.via", { model: name })
+  })
   const accepting = createMemo(() => {
     const id = props.controls.session.id
     if (!id) return permission.isAutoAcceptingDirectory(sdk().directory)
@@ -1548,7 +1566,6 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
           newLayoutDesigns={false}
           t={(key) => language.t(key as Parameters<typeof language.t>[0])}
         />
-        <RemoteShellNotice />
         <PromptImageAttachments
           attachments={imageAttachments()}
           onOpen={(attachment) =>
@@ -1558,9 +1575,6 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
           removeLabel={language.t("prompt.attachment.remove")}
           fileLabel={language.t("ui.common.file")}
           newLayoutDesigns={false}
-          vision={entitlement.dismissed("cloud_vision") ? undefined : vision()}
-          visionOffer={entitlement.offer()}
-          onDismissVision={() => entitlement.dismiss("cloud_vision")}
         />
         <div
           class="relative"
@@ -1771,7 +1785,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                                 dialog.show(() => <DialogSelectModelUnpaid model={props.controls.model.selection} />)
                               }}
                             >
-                              <Show when={props.controls.model.selection.current()?.provider?.id}>
+                              <Show when={!autoSelected() && props.controls.model.selection.current()?.provider?.id}>
                                 <ProviderIcon
                                   id={props.controls.model.selection.current()?.provider?.id ?? ""}
                                   class="size-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity duration-150"
@@ -1779,9 +1793,14 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                                 />
                               </Show>
                               <span class="truncate">
-                                {props.controls.model.selection.current()?.name ??
-                                  language.t("dialog.model.select.title")}
+                                {autoSelected()
+                                  ? language.t("model.auto.name")
+                                  : (props.controls.model.selection.current()?.name ??
+                                    language.t("dialog.model.select.title"))}
                               </span>
+                              <Show when={routedLabel()}>
+                                {(via) => <span class="shrink-0 text-text-weak">{via()}</span>}
+                              </Show>
                               <Icon name="chevron-down" size="small" class="shrink-0" />
                             </Button>
                           </TooltipKeybind>
@@ -1804,7 +1823,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                                 class="min-w-0 max-w-[320px] text-13-regular text-text-base group"
                                 data-action="prompt-model"
                               >
-                                <Show when={props.controls.model.selection.current()?.provider?.id}>
+                                <Show when={!autoSelected() && props.controls.model.selection.current()?.provider?.id}>
                                   <ProviderIcon
                                     id={props.controls.model.selection.current()?.provider?.id ?? ""}
                                     class="size-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity duration-150"
@@ -1812,9 +1831,14 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                                   />
                                 </Show>
                                 <span class="truncate">
-                                  {props.controls.model.selection.current()?.name ??
-                                    language.t("dialog.model.select.title")}
+                                  {autoSelected()
+                                    ? language.t("model.auto.name")
+                                    : (props.controls.model.selection.current()?.name ??
+                                      language.t("dialog.model.select.title"))}
                                 </span>
+                                <Show when={routedLabel()}>
+                                  {(via) => <span class="shrink-0 text-text-weak">{via()}</span>}
+                                </Show>
                                 <Icon name="chevron-down" size="small" class="shrink-0" />
                               </Button>
                             )}

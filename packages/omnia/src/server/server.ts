@@ -11,8 +11,6 @@ import { SpecialistStore } from "../specialists/store"
 import { ScheduledRunStore } from "../agent-run/store"
 import { RunScheduler } from "../agent-run/scheduler"
 import { openCodeRunnerFromEnv } from "../agent-run/client"
-import { check as billingCheck, readBillingState, billingStateReadable, writeBillingState } from "../billing/store"
-import { failsClosed } from "../billing/plans"
 import { CredentialStore } from "../credentials"
 import { PairingManager, startPairingDiscovery } from "../pairing"
 import { PairRelay, handlePairPage, isPairRelayPath } from "./pair-relay"
@@ -298,31 +296,8 @@ export async function startOmniaServer(options: OmniaServerOptions = {}): Promis
       scheduler = new RunScheduler({
         config: runnerConfig,
         store: runs,
-        gate: async (run) => {
-          // Every execution is billed on its own, against the CURRENT store:
-          // a lapsed plan stops firing even when the entry predates the lapse,
-          // and a hard allowance cannot be honored while the counter is unknown.
-          const file = process.env.OMNIA_BILLING_FILE
-          if (file === undefined || !billingStateReadable(file)) {
-            return failsClosed("scheduled_runs", "free")
-              ? { allowed: false, reason: "Billing is not configured, so scheduled runs are refused." }
-              : { allowed: true }
-          }
-          const state = readBillingState(file)
-          // Each queued run stays bound to its creator, even when the control
-          // plane hosts several profiles. Never charge or authorize the first
-          // subscription in the store for somebody else's unattended work.
-          const result = billingCheck(state, run.profileId, "scheduled_runs")
-          if (!result.decision.allowed) {
-            return { allowed: false, reason: result.decision.reason ?? "Scheduled runs are not included in this plan." }
-          }
-          if (result.consumed) {
-            try {
-              writeBillingState(file, result.state)
-            } catch {
-              return { allowed: false, reason: "Scheduled run usage could not be stored, so the run was not started." }
-            }
-          }
+        gate: async (_run) => {
+          // Everything is free: every scheduled run executes.
           return { allowed: true }
         },
       })

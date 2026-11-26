@@ -1,5 +1,6 @@
-// All computer-control API calls now go to the hosted control plane with the
-// authenticated client token; the embedded local server no longer exists.
+// All computer-control API calls go to the bundled loopback server with the
+// active credential: the signed-in client token when there is a session,
+// otherwise the per-launch operator credential. No sign-in is required.
 import { controlPlaneCall } from "./control-plane"
 
 export async function serverCall(

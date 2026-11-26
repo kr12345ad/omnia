@@ -113,14 +113,7 @@ export const dict = {
 
   "desktop.menu.account": "アカウント",
   "desktop.menu.plan": "プラン: {{plan}}",
-  "desktop.menu.upgradePro": "Pro にアップグレード",
-  "desktop.menu.upgradeBusiness": "Business にアップグレード",
-  "desktop.menu.manageBilling": "請求を管理",
 
-  "desktop.billing.title": "請求",
-  "desktop.billing.notConfigured": "このサーバーでは請求が設定されていません。",
-  "desktop.billing.signedOut": "プランの確認やアップグレードには、Omnia にサインインしてください。",
-  "desktop.billing.unreachable": "プランを確認するため、Omnia はサーバーに接続できませんでした。",
 
   "command.category.suggested": "おすすめ",
   "command.category.view": "表示",
@@ -318,6 +311,9 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}}のモデルは利用できなくなりました。",
   "model.tag.free": "無料",
   "model.tag.latest": "最新",
+  "model.auto.name": "Auto", // TODO(i18n): needs a native review
+  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
+  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

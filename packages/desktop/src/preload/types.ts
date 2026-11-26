@@ -227,14 +227,6 @@ export type OpsPlatform = {
 }
 
 export type ElectronAPI = {
-  /** Plan, allowance and per-capability decisions. Absent meant the renderer
-   *  could never learn its entitlements, so the paywall rendered nothing. */
-  billing: {
-    entitlement: () => Promise<unknown>
-    check: (capability: string) => Promise<unknown>
-    checkout: (plan: string) => Promise<unknown>
-    portal: () => Promise<unknown>
-  }
   omnia: OmniaAPI
   superskills: SuperskillPlatform
   memory: MemoryPlatform
@@ -266,6 +258,12 @@ export type ElectronAPI = {
         link: string
         qr: string
       }
+      /** Every address a phone can pair with, so the Mobile tab can offer them all. */
+      addresses?: ReadonlyArray<{
+        kind: "loopback" | "lan" | "tailscale" | "public"
+        url: string
+        link: string
+      }>
     } | null>
   }
   killSidecar: () => Promise<void>

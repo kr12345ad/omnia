@@ -402,8 +402,9 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     const sessionID = params.id
     if (!sessionID) return
 
+    const auto = local.model.isAuto?.() === true
     const model = local.model.current()
-    if (!model) {
+    if (!model && !auto) {
       showToast({
         title: language.t("toast.model.none.title"),
         description: language.t("toast.model.none.description"),
@@ -413,7 +414,9 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
 
     await sdk().api.session.compact({
       sessionID,
-      model: { providerID: model.provider.id, modelID: model.id },
+      model: model
+        ? { providerID: model.provider.id, modelID: model.id }
+        : { providerID: "", modelID: "auto" },
     })
   }
 

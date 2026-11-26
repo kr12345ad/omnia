@@ -1,0 +1,89 @@
+diff --git a/dist/api/api.d.ts b/dist/api/api.d.ts
+index f46543567e5f0be02982b4e564f5f2fac99cd1ef..1ebf3b98e0ab8e22ec42174f0e6122bb442e57c2 100644
+--- a/dist/api/api.d.ts
++++ b/dist/api/api.d.ts
+@@ -1,12 +1,12 @@
+-import { HttpApi } from "effect/http-api";
+-export declare const Api: HttpApi.HttpApi<"opentunnel", import("effect/http-api/HttpApiGroup").HttpApiGroup<"tunnel", import("effect/http-api/HttpApiEndpoint").HttpApiEndpoint<"tunnel.create", "POST", "/api/tunnel", never, never, import("effect/Schema").toCodecJson<import("effect/Schema").Struct<{
++import { HttpApi } from "effect/unstable/httpapi";
++export declare const Api: HttpApi.HttpApi<"opentunnel", import("effect/unstable/httpapi/HttpApiGroup").HttpApiGroup<"tunnel", import("effect/unstable/httpapi/HttpApiEndpoint").HttpApiEndpoint<"tunnel.create", "POST", "/api/tunnel", never, never, import("effect/Schema").toCodecJson<import("effect/Schema").Struct<{
+     readonly name: import("effect/Schema").optional<import("effect/Schema").String>;
+ }>>, never, import("effect/Schema").toCodecJson<import("effect/Schema").Struct<{
+     readonly tunnel: typeof import("../tunnel.js").Info;
+     readonly token: import("effect/Schema").brand<import("effect/Schema").String, "TunnelToken">;
+-}>>, import("effect/Schema").toCodecJson<typeof import("./errors.js").InvalidRequestError | typeof import("./errors.js").HostnameUnavailableError | typeof import("./errors.js").ServiceUnavailableError>, never, never> | import("effect/http-api/HttpApiEndpoint").HttpApiEndpoint<"tunnel.get", "GET", "/api/tunnel/:id", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
++}>>, import("effect/Schema").toCodecJson<typeof import("./errors.js").InvalidRequestError | typeof import("./errors.js").HostnameUnavailableError | typeof import("./errors.js").ServiceUnavailableError>, never, never> | import("effect/unstable/httpapi/HttpApiEndpoint").HttpApiEndpoint<"tunnel.get", "GET", "/api/tunnel/:id", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
+     readonly id: typeof import("../tunnel.js").ID;
+-}>>, never, never, never, import("effect/Schema").toCodecJson<typeof import("../tunnel.js").Info>, import("effect/Schema").toCodecJson<typeof import("./errors.js").TunnelNotFoundError | typeof import("./errors.js").ServiceUnavailableError>, import("./auth.js").OpenTunnelAuthorization, never> | import("effect/http-api/HttpApiEndpoint").HttpApiEndpoint<"tunnel.bindCertificate", "POST", "/api/tunnel/:id/certificate", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
++}>>, never, never, never, import("effect/Schema").toCodecJson<typeof import("../tunnel.js").Info>, import("effect/Schema").toCodecJson<typeof import("./errors.js").TunnelNotFoundError | typeof import("./errors.js").ServiceUnavailableError>, import("./auth.js").OpenTunnelAuthorization, never> | import("effect/unstable/httpapi/HttpApiEndpoint").HttpApiEndpoint<"tunnel.bindCertificate", "POST", "/api/tunnel/:id/certificate", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
+     readonly id: typeof import("../tunnel.js").ID;
+ }>>, never, import("effect/Schema").toCodecJson<import("effect/Schema").Struct<{
+     readonly csr: import("effect/Schema").brand<import("effect/Schema").String, "CSR.Raw">;
+@@ -50,10 +50,10 @@ export declare const Api: HttpApi.HttpApi<"opentunnel", import("effect/http-api/
+ }>, import("effect/Schema").Struct<{
+     readonly id: typeof import("../certificate.js").ID;
+     readonly state: import("effect/Schema").Union<readonly [typeof import("../certificate.js").StateChallenge, typeof import("../certificate.js").StateIssuing, typeof import("../certificate.js").StateReady, typeof import("../certificate.js").StateFailed]>;
+-}>, never, never>>, import("effect/Schema").toCodecJson<typeof import("./errors.js").InvalidRequestError | typeof import("./errors.js").TunnelNotFoundError | typeof import("./errors.js").InvalidHostnameError | typeof import("./errors.js").CertificateInProgressError | typeof import("./errors.js").ServiceUnavailableError>, import("./auth.js").OpenTunnelAuthorization, never> | import("effect/http-api/HttpApiEndpoint").HttpApiEndpoint<"tunnel.getCertificate", "GET", "/api/tunnel/:id/certificate", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
++}>, never, never>>, import("effect/Schema").toCodecJson<typeof import("./errors.js").InvalidRequestError | typeof import("./errors.js").TunnelNotFoundError | typeof import("./errors.js").InvalidHostnameError | typeof import("./errors.js").CertificateInProgressError | typeof import("./errors.js").ServiceUnavailableError>, import("./auth.js").OpenTunnelAuthorization, never> | import("effect/unstable/httpapi/HttpApiEndpoint").HttpApiEndpoint<"tunnel.getCertificate", "GET", "/api/tunnel/:id/certificate", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
+     readonly id: typeof import("../tunnel.js").ID;
+-}>>, never, never, never, import("effect/Schema").toCodecJson<typeof import("../certificate.js").Info>, import("effect/Schema").toCodecJson<typeof import("./errors.js").TunnelNotFoundError | typeof import("./errors.js").CertificateNotFoundError | typeof import("./errors.js").ServiceUnavailableError>, import("./auth.js").OpenTunnelAuthorization, never> | import("effect/http-api/HttpApiEndpoint").HttpApiEndpoint<"tunnel.remove", "DELETE", "/api/tunnel/:id", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
++}>>, never, never, never, import("effect/Schema").toCodecJson<typeof import("../certificate.js").Info>, import("effect/Schema").toCodecJson<typeof import("./errors.js").TunnelNotFoundError | typeof import("./errors.js").CertificateNotFoundError | typeof import("./errors.js").ServiceUnavailableError>, import("./auth.js").OpenTunnelAuthorization, never> | import("effect/unstable/httpapi/HttpApiEndpoint").HttpApiEndpoint<"tunnel.remove", "DELETE", "/api/tunnel/:id", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
+     readonly id: typeof import("../tunnel.js").ID;
+-}>>, never, never, never, import("effect/Schema").toCodecJson<import("effect/http-api/HttpApiSchema").NoContent>, import("effect/Schema").toCodecJson<typeof import("./errors.js").TunnelNotFoundError | typeof import("./errors.js").ServiceUnavailableError>, import("./auth.js").OpenTunnelAuthorization, never> | import("effect/http-api/HttpApiEndpoint").HttpApiEndpoint<"tunnel.connect", "GET", "/api/tunnel/:id/connect", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
++}>>, never, never, never, import("effect/Schema").toCodecJson<import("effect/unstable/httpapi/HttpApiSchema").NoContent>, import("effect/Schema").toCodecJson<typeof import("./errors.js").TunnelNotFoundError | typeof import("./errors.js").ServiceUnavailableError>, import("./auth.js").OpenTunnelAuthorization, never> | import("effect/unstable/httpapi/HttpApiEndpoint").HttpApiEndpoint<"tunnel.connect", "GET", "/api/tunnel/:id/connect", import("effect/Schema").toCodecStringTree<import("effect/Schema").Struct<{
+     readonly id: typeof import("../tunnel.js").ID;
+ }>>, never, never, never, import("effect/Schema").toCodecJson<import("effect/Schema").Boolean>, import("effect/Schema").toCodecJson<typeof import("./errors.js").TunnelNotFoundError>, never, never>, false>>;
+diff --git a/dist/api/api.js b/dist/api/api.js
+index 82b428aba555e36d5dc5d03623fae678400c8aa7..81f36737f1cfe3c9df6e365c231d0c2a3f14db94 100644
+--- a/dist/api/api.js
++++ b/dist/api/api.js
+@@ -1,4 +1,4 @@
+-import { HttpApi, OpenApi } from "effect/http-api";
++import { HttpApi, OpenApi } from "effect/unstable/httpapi";
+ import { TunnelGroup } from "./tunnel.js";
+ export const Api = HttpApi.make("opentunnel")
+     .add(TunnelGroup)
+diff --git a/dist/api/auth.d.ts b/dist/api/auth.d.ts
+index cdc1b5e0ef01943292cf2635714be391285d99ea..896c5e925b41d5ad9f639b134c91947ce22ccde5 100644
+--- a/dist/api/auth.d.ts
++++ b/dist/api/auth.d.ts
+@@ -1,5 +1,5 @@
+ import { Context } from "effect";
+-import { HttpApiMiddleware, HttpApiSecurity } from "effect/http-api";
++import { HttpApiMiddleware, HttpApiSecurity } from "effect/unstable/httpapi";
+ import { UnauthorizedError } from "./errors.js";
+ declare const OpenTunnelAuthorizationToken_base: Context.ServiceClass<OpenTunnelAuthorizationToken, "@opentunnel/protocol/OpenTunnelAuthorizationToken", string & import("effect/Brand").Brand<"TunnelToken">>;
+ export declare class OpenTunnelAuthorizationToken extends OpenTunnelAuthorizationToken_base {
+diff --git a/dist/api/auth.js b/dist/api/auth.js
+index 596ffb1973a71f71a8c23407a6a524736c169812..42dbd27cb3f92edc03be6ab153de43b1ec9f472d 100644
+--- a/dist/api/auth.js
++++ b/dist/api/auth.js
+@@ -1,5 +1,5 @@
+ import { Context } from "effect";
+-import { HttpApiMiddleware, HttpApiSecurity } from "effect/http-api";
++import { HttpApiMiddleware, HttpApiSecurity } from "effect/unstable/httpapi";
+ import { Tunnel } from "../tunnel.js";
+ import { UnauthorizedError } from "./errors.js";
+ export class OpenTunnelAuthorizationToken extends Context.Service()("@opentunnel/protocol/OpenTunnelAuthorizationToken") {
+diff --git a/dist/api/tunnel.d.ts b/dist/api/tunnel.d.ts
+index 2f985c15521e48de9682a056c418a797606cc60b..d4d9753ff2251fee8aa8b9034dec2cc99a235ec5 100644
+--- a/dist/api/tunnel.d.ts
++++ b/dist/api/tunnel.d.ts
+@@ -1,5 +1,5 @@
+ import { Schema } from "effect";
+-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
++import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/unstable/httpapi";
+ import { Certificate } from "../certificate.js";
+ import { Tunnel } from "../tunnel.js";
+ import { CertificateInProgressError, CertificateNotFoundError, HostnameUnavailableError, InvalidHostnameError, InvalidRequestError, ServiceUnavailableError, TunnelNotFoundError } from "./errors.js";
+diff --git a/dist/api/tunnel.js b/dist/api/tunnel.js
+index 9626e1c0bbf37a07ac5c1996900a158e8993cdaa..40dd77ce87fdf8d36832ae891fbbded7ded77363 100644
+--- a/dist/api/tunnel.js
++++ b/dist/api/tunnel.js
+@@ -1,5 +1,5 @@
+ import { Schema } from "effect";
+-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api";
++import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/unstable/httpapi";
+ import { Certificate } from "../certificate.js";
+ import { CSR } from "../csr.js";
+ import { Tunnel } from "../tunnel.js";
