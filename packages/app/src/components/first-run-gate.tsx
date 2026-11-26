@@ -1,8 +1,6 @@
 import { createResource, createSignal, onCleanup, onMount, Show, type ParentProps } from "solid-js"
-import { Logo } from "@opencode-ai/ui/logo"
 import { ButtonV2 } from "@opencode-ai/ui/v2/button-v2"
 import { LoaderV2 } from "@opencode-ai/ui/v2/loader-v2"
-import { useLanguage } from "@/context/language"
 import {
   usePlatform,
   type EnterpriseBranding,
@@ -10,18 +8,20 @@ import {
   type GitHubAuthStatus,
 } from "@/context/platform"
 import { useEnterprise } from "@/context/enterprise"
-import { createErrorDetailsCopy, friendlyErrorMessage } from "@/utils/error-message"
-import { GITHUB_AUTH_CHANGED_EVENT, SignInOptions } from "./github-auth"
+import { createErrorDetailsCopy } from "@/utils/error-message"
+import { GITHUB_AUTH_CHANGED_EVENT } from "./github-auth"
 
 /**
- * Blocks the app until a GitHub session exists. The gate mounts at the app root
- * and never renders its children while the platform reports signed out, so the
- * rest of the UI cannot be reached, skipped, or dismissed before sign-in.
+ * Tenant-only gate. Public builds have no enterprise identity and render
+ * children straight away: there is no sign-in page and no account is needed.
+ * Managed builds keep the work-account gate below and never show social
+ * sign-in.
  */
 export function FirstRunGate(props: ParentProps) {
   const platform = usePlatform()
   const auth = platform.auth
-  if (auth === undefined) return <>{props.children}</>
+  // No enterprise identity, no gate: the app opens without an account.
+  if (auth?.enterprise === undefined) return <>{props.children}</>
 
   const [error, setError] = createSignal<unknown>()
   const [status, { refetch, mutate }] = createResource(async () => {
@@ -80,58 +80,16 @@ function GateScreen(props: {
   onSignedIn: (status: GitHubAuthStatus) => void
   onError: (error: unknown) => void
 }) {
-  const language = useLanguage()
-  const details = createErrorDetailsCopy()
-
-  if (props.managed || props.profile !== undefined) {
-    return (
-      <EnterpriseGate
-        profile={props.profile}
-        loading={props.loading}
-        error={props.error}
-        onSignedIn={props.onSignedIn}
-        onError={props.onError}
-      />
-    )
-  }
-
+  // The public sign-in page was removed: without a tenant identity the gate
+  // never mounts (see FirstRunGate). This screen only serves managed builds.
   return (
-    <div
-      data-component="first-run-gate"
-      class="fixed inset-0 z-[9998] flex flex-col items-center justify-center gap-6 bg-v2-background-bg-base p-6"
-    >
-      <Logo class="w-36" />
-      <div class="flex max-w-sm flex-col items-center gap-2 text-center">
-        <h1 class="text-[15px] font-[640] leading-5 text-v2-text-text-base">{language.t("ui.github.signInTitle")}</h1>
-        <p class="text-[13px] font-[440] leading-5 text-v2-text-text-muted">
-          {language.t("ui.github.signInDescription")}
-        </p>
-      </div>
-      <Show when={!props.loading} fallback={<LoaderV2 width={20} height={20} />}>
-        <div class="flex flex-col items-center gap-3">
-          <SignInOptions onSignedIn={props.onSignedIn} onError={props.onError} />
-          <Show when={props.error}>
-            <ButtonV2 variant="outline" size="large" class="min-w-48 justify-center" onClick={props.onRetry}>
-              {language.t("ui.github.retry")}
-            </ButtonV2>
-          </Show>
-        </div>
-      </Show>
-      <Show when={props.error}>
-        <div class="flex max-w-sm flex-col items-center gap-1 text-center">
-          <p class="text-[13px] font-[440] leading-5 text-v2-state-fg-danger">
-            {friendlyErrorMessage(props.error, language.t, "ui.github.error")}
-          </p>
-          <button
-            type="button"
-            class="text-[11px] font-[440] text-v2-text-text-muted underline underline-offset-2 hover:text-v2-text-text-base"
-            onClick={() => void details.copy(props.error)}
-          >
-            {details.copied() ? language.t("error.common.detailsCopied") : language.t("error.common.copyDetails")}
-          </button>
-        </div>
-      </Show>
-    </div>
+    <EnterpriseGate
+      profile={props.profile}
+      loading={props.loading}
+      error={props.error}
+      onSignedIn={props.onSignedIn}
+      onError={props.onError}
+    />
   )
 }
 
