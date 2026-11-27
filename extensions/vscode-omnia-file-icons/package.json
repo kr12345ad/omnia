@@ -9,7 +9,9 @@
   "engines": {
     "vscode": "^1.5.0"
   },
-  "categories": ["Themes"],
+  "categories": [
+    "Themes"
+  ],
   "contributes": {
     "iconThemes": [
       {
@@ -21,11 +23,6 @@
         "id": "omnia-file-icons",
         "label": "Omnia File Icons (Colour)",
         "path": "./icons/file-icons-icon-theme.json"
-      },
-      {
-        "id": "omnia-file-icons-colourless",
-        "label": "Omnia File Icons (Colourless)",
-        "path": "./icons/file-icons-colourless-icon-theme.json"
       }
     ]
   }

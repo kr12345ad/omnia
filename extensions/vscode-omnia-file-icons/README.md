@@ -10,7 +10,6 @@ default file glyphs — while keeping the full ~2000-icon mapping.
 
 - **Omnia File Icons (Monochrome)** — default, single colour.
 - **Omnia File Icons (Colour)** — upstream colours.
-- **Omnia File Icons (Colourless)** — upstream's reduced colourless set.
 
 ## Omnia additions
 
