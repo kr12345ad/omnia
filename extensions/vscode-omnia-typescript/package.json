@@ -1,0 +1,62 @@
+{
+  "name": "omnia-typescript",
+  "displayName": "Omnia TypeScript/JavaScript",
+  "description": "TypeScript and JavaScript IntelliSense for Omnia workspaces, powered by tsserver through typescript-language-server (the same engine VS Code uses).",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "omnia",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Programming Languages", "Linters"],
+  "activationEvents": [
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Omnia TypeScript",
+      "properties": {
+        "omnia.typescript.serverPath": {
+          "type": "string",
+          "default": "",
+          "description": "Absolute path to typescript-language-server. Empty uses PATH."
+        },
+        "omnia.typescript.trace": {
+          "type": "string",
+          "enum": ["off", "messages", "verbose"],
+          "default": "off",
+          "description": "Language server trace level."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "omnia.typescript.restart",
+        "title": "Omnia: Restart TypeScript Language Server"
+      },
+      {
+        "command": "omnia.open",
+        "title": "Omnia: Open Desktop App"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=out/extension.js",
+    "watch": "bun run build -- --watch",
+    "package": "vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.0"
+  }
+}

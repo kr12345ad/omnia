@@ -66,6 +66,22 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{4C8B2E61-7
 		docs\pair-relay.md = docs\pair-relay.md
 	EndProjectSection
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Extensions", "Extensions", "{A6E3C914-2F87-4B0D-9E5A-7C1D4B8F2E10}"
+	ProjectSection(SolutionItems) = preProject
+		extensions\README.md = extensions\README.md
+		extensions\vscode-omnia-typescript\package.json = extensions\vscode-omnia-typescript\package.json
+		extensions\vscode-omnia-typescript\src\extension.ts = extensions\vscode-omnia-typescript\src\extension.ts
+		extensions\vscode-omnia-typescript\README.md = extensions\vscode-omnia-typescript\README.md
+		extensions\vsmac-typescript\Omnia.TypeScript.LanguageServer.Client.csproj = extensions\vsmac-typescript\Omnia.TypeScript.LanguageServer.Client.csproj
+		extensions\vsmac-typescript\OmniaTypeScriptLanguageClient.cs = extensions\vsmac-typescript\OmniaTypeScriptLanguageClient.cs
+		extensions\vsmac-typescript\Properties\AddinInfo.cs = extensions\vsmac-typescript\Properties\AddinInfo.cs
+		extensions\vsmac-typescript\Properties\Omnia.TypeScript.addin.xml = extensions\vsmac-typescript\Properties\Omnia.TypeScript.addin.xml
+		extensions\vsmac-typescript\README.md = extensions\vsmac-typescript\README.md
+		extensions\vscode-omnia-file-icons\package.json = extensions\vscode-omnia-file-icons\package.json
+		extensions\vscode-omnia-file-icons\README.md = extensions\vscode-omnia-file-icons\README.md
+		extensions\vscode-omnia-file-icons\icons\file-icons-mono-icon-theme.json = extensions\vscode-omnia-file-icons\icons\file-icons-mono-icon-theme.json
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU

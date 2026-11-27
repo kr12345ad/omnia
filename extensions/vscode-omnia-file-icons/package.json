@@ -1,0 +1,32 @@
+{
+  "name": "omnia-file-icons",
+  "displayName": "Omnia File Icons",
+  "description": "Monochrome file icons for every filetype, adapted from file-icons/vscode (MIT). Includes Omnia-specific names and extensions.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "omnia",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.5.0"
+  },
+  "categories": ["Themes"],
+  "contributes": {
+    "iconThemes": [
+      {
+        "id": "omnia-file-icons-mono",
+        "label": "Omnia File Icons (Monochrome)",
+        "path": "./icons/file-icons-mono-icon-theme.json"
+      },
+      {
+        "id": "omnia-file-icons",
+        "label": "Omnia File Icons (Colour)",
+        "path": "./icons/file-icons-icon-theme.json"
+      },
+      {
+        "id": "omnia-file-icons-colourless",
+        "label": "Omnia File Icons (Colourless)",
+        "path": "./icons/file-icons-colourless-icon-theme.json"
+      }
+    ]
+  }
+}
