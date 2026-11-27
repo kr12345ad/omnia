@@ -18,7 +18,7 @@ import { usePlatform } from "@/context/platform"
  * Every chat platform is available: the platform list and editors render
  * directly with no entitlement gate.
  */
-export function SettingsChatChannels() {
+export function SettingsChatChannels(props: { embedded?: boolean } = {}) {
   const language = useLanguage()
   const platform = usePlatform()
   const [store, setStore] = createStore({
@@ -124,18 +124,20 @@ export function SettingsChatChannels() {
 
   return (
     <>
-      <div class="settings-v2-tab-header">
-        <div class="flex items-start justify-between gap-4">
-          <div class="flex flex-col gap-1">
-            <h2 class="settings-v2-tab-title">{language.t("settings.chatChannels.title")}</h2>
-            <p class="text-[13px] font-[440] text-v2-text-text-muted">
-              {language.t("settings.chatChannels.description")}
-            </p>
+      <Show when={!props.embedded}>
+        <div class="settings-v2-tab-header">
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <h2 class="settings-v2-tab-title">{language.t("settings.chatChannels.title")}</h2>
+              <p class="text-[13px] font-[440] text-v2-text-text-muted">
+                {language.t("settings.chatChannels.description")}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+      </Show>
 
-      <div class="settings-v2-tab-body">
+      <div class={props.embedded ? "flex flex-col gap-3" : "settings-v2-tab-body"}>
         <Show when={api() === undefined}>
           <p class="text-[13px] font-[440] text-v2-text-text-muted">
             {language.t("settings.chatChannels.unavailable")}

@@ -159,7 +159,7 @@ function GoogleChatConnector() {
           {language.t("settings.connectors.googleChat.description")}
         </p>
       </div>
-      <SettingsChatChannels />
+      <SettingsChatChannels embedded />
     </section>
   )
 }
