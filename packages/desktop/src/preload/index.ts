@@ -99,20 +99,6 @@ const api: ElectronAPI = {
       reportUsage: (event) => ipcRenderer.invoke("omnia-enterprise-report-usage", event),
     },
   },
-  /**
-   * Optional third-party connections (the user's own OAuth tokens). Tokens
-   * never cross this bridge: status answers carry profile metadata only.
-   */
-  connections: {
-    google: {
-      start: (input?: { clientId?: string; scopes?: string[] }) =>
-        ipcRenderer.invoke("connections-google-start", input),
-      poll: (input?: { timeoutMs?: number }) => ipcRenderer.invoke("connections-google-poll", input),
-      cancel: () => ipcRenderer.invoke("connections-google-cancel"),
-      status: () => ipcRenderer.invoke("connections-google-status"),
-      disconnect: () => ipcRenderer.invoke("connections-google-disconnect"),
-    },
-  },
   computers: {
     list: () => ipcRenderer.invoke("computers-list"),
     registerLocal: () => ipcRenderer.invoke("computers-register-local"),

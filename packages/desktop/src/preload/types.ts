@@ -1,7 +1,7 @@
 import type { DesktopMenuAction } from "@opencode-ai/app/desktop-menu"
 import type { BrowserPanelPlatform, GitHubAuthPlatform, SpecialistsPlatform, RunsPlatform } from "@opencode-ai/app/context/platform"
-import type { ChatPlatform } from "@opencode-ai/app/chat"
 import type { ComputerPlatform } from "@opencode-ai/app/computers"
+import type { ChatPlatform } from "@opencode-ai/app/chat"
 import type { ComputerUsePlatform } from "@opencode-ai/app/computer-use"
 import type { WslServersPlatform } from "@opencode-ai/app/wsl/types"
 import type { UpdaterState } from "@opencode-ai/app/updater"
@@ -190,12 +190,6 @@ export type TitlebarTheme = {
   mode: "light" | "dark"
   scheme?: "system" | "light" | "dark"
 }
-/** Token-free Google connection status: profile metadata only, never credentials. */
-export type GoogleConnectionStatus = {
-  connected: boolean
-  handle?: string
-  scopes?: readonly string[]
-}
 export type FatalRendererError = {
   error: string
   url: string
@@ -242,20 +236,6 @@ export type ElectronAPI = {
   auth: GitHubAuthPlatform
   computers: ComputerPlatform
   chat: ChatPlatform
-  /** Optional user-owned OAuth connections (profile metadata only, never tokens). */
-  connections: {
-    google: {
-      start: (input?: { clientId?: string; scopes?: string[] }) => Promise<{
-        state: string
-        authorizeUrl: string
-        redirectUri: string
-      }>
-      poll: (input?: { timeoutMs?: number }) => Promise<GoogleConnectionStatus>
-      cancel: () => Promise<void>
-      status: () => Promise<GoogleConnectionStatus>
-      disconnect: () => Promise<GoogleConnectionStatus & { revoked: boolean }>
-    }
-  }
   /** Terms acceptance and ban enforcement; absent in browser builds. */
   legal: {
     status: () => Promise<LegalStatus>
