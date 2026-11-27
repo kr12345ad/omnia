@@ -174,7 +174,17 @@ or, from the build output:
 
 Do not use the legacy project against 17.6 and expect a net472 addin to load in the .NET 7 host; use the modern project there.
 
-## Install
+## Install (verified)
+
+```sh
+./pack.sh
+"/Applications/Visual Studio.app/Contents/MacOS/vstool" setup install "$PWD/bin/Release/net7.0/Omnia.BunNodeTests.0.1.mpack"
+```
+
+Restart Visual Studio for Mac afterwards. `vstool setup list` should show
+`[Enabled] Omnia.BunNodeTests`.
+
+## Install (manual)
 
 ```sh
 "/Applications/Visual Studio.app/Contents/MacOS/vstool" \

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    Legacy AddinMaker project for MonoDevelop 8.1 / Mono-era Visual Studio for
+    Mac. This is the shape requested by the Omnia extension bridge.
+
+    MDBinDir must contain MonoDevelop.Core.dll, MonoDevelop.Ide.dll, Xwt.dll and
+    Mono.Addins.dll. Override it for a source build or a non-default install:
+      msbuild Omnia.FileIcons.csproj /p:MDBinDir=/path/to/MonoBundle
+
+    The 17.6.14 install on this machine ships .NET 7 assemblies; use
+    Omnia.FileIcons.Net7.csproj for that host. See README.md.
+  -->
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{FB2BB228-B7B1-43CA-8355-1877FDB77019}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Omnia.FileIcons</RootNamespace>
+    <AssemblyName>Omnia.FileIcons</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <MDBinDir Condition=" '$(MDBinDir)' == '' ">/Applications/Visual Studio.app/Contents/MonoBundle</MDBinDir>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug</OutputPath>
+    <DefineConstants>DEBUG;</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release</OutputPath>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="Mono.Addins">
+      <HintPath>$(MDBinDir)/Mono.Addins.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="MonoDevelop.Core">
+      <HintPath>$(MDBinDir)/MonoDevelop.Core.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="MonoDevelop.Ide">
+      <HintPath>$(MDBinDir)/MonoDevelop.Ide.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="Xwt">
+      <HintPath>$(MDBinDir)/Xwt.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="FileIconNodeBuilderExtension.cs" />
+    <Compile Include="Properties\AddinInfo.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Properties\Manifest.addin.xml">
+      <LogicalName>Manifest.addin.xml</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\omnia-file-16.png">
+      <LogicalName>omnia-file-16.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\omnia-file-16%402x.png">
+      <LogicalName>omnia-file-16@2x.png</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <Import Project="$(MSBuildBinPath)\Microsoft.CSharp.targets" />
+</Project>

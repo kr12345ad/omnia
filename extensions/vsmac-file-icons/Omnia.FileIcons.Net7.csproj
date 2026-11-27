@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Optional project for the 17.6.14 install actually present on this machine.
+    Its MonoDevelop.Ide.dll targets .NET 7.0, so the legacy net472 project cannot
+    reference it. This project uses the official AddinMaker SDK, which resolves
+    MonoDevelop.Core/MonoDevelop.Ide from the installed app bundle and targets
+    the host runtime. Build with:
+      dotnet build Omnia.FileIcons.Net7.csproj -c Release
+  -->
+  <PropertyGroup>
+    <TargetFramework>net7.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Omnia.FileIcons</RootNamespace>
+    <AssemblyName>Omnia.FileIcons</AssemblyName>
+    <Version>0.1</Version>
+    <AddinNamespace>Omnia</AddinNamespace>
+    <AddinName>Omnia File Icons</AddinName>
+    <CreatePackage Condition="'$(Configuration)' == 'Release'">true</CreatePackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudioMac.Sdk" Version="17.5.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\omnia-file-16.png">
+      <LogicalName>omnia-file-16.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\omnia-file-16%402x.png">
+      <LogicalName>omnia-file-16@2x.png</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>
