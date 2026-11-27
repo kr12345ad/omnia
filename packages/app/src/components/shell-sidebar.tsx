@@ -85,7 +85,6 @@ export function ShellSidebar() {
   const params = useParams<{ serverKey?: string; dir?: string; id?: string }>()
   const [search] = useSearchParams<{ draftId?: string }>()
   const openSettings = useSettingsDialog()
-  const openChatChannels = useSettingsDialog("chat-channels")
   const [searching, setSearching] = createSignal(false)
   const [query, setQuery] = createSignal("")
   let searchBox: HTMLDivElement | undefined
@@ -142,7 +141,6 @@ export function ShellSidebar() {
     const active = directory()
     if (active) dirs.add(active)
     for (const tab of tabs.store) {
-      if (tab.type === "mobile") continue
       if (tab.server !== server.key) continue
       const remembered = tabs.info[tabKey(tab)]?.directory
       if (remembered) dirs.add(remembered)
@@ -392,14 +390,6 @@ export function ShellSidebar() {
           label={language.t("sidebar.settings")}
           onSelect={() => openSettings()}
         />
-        <Show when={enterprise.granted("chatChannels")}>
-          <SidebarAction
-            collapsed={collapsed()}
-            icon={<IconV2 name="message" size="small" />}
-            label={language.t("settings.chatChannels.title")}
-            onSelect={() => openChatChannels()}
-          />
-        </Show>
         <SidebarAction
           collapsed={collapsed()}
           icon={<IconV2 name="help" size="small" />}

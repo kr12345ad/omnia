@@ -113,7 +113,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "檔案選擇器未選取檔案",
   "desktop.picker.error.sizeLimit": "所選附件超過 {{limit}} MB 的限制",
 
-  "desktop.menu.account": "帳號",
   "desktop.menu.plan": "方案：{{plan}}",
 
   "command.category.suggested": "建議",

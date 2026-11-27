@@ -100,7 +100,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Dështoi në marrjen e portit",
   "desktop.picker.error.notSelected": "Skedari nuk u zgjodh nga zgjedhësi",
   "desktop.picker.error.sizeLimit": "Bashkëngjitjet e zgjedhura tejkalojnë kufirin {{limit}} MB",
-  "desktop.menu.account": "Llogaria",
   "desktop.menu.plan": "Plan: {{plan}}",
   "command.category.suggested": "Sugjeruar",
   "command.category.view": "Shiko",

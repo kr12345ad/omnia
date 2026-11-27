@@ -110,7 +110,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Súbor nebol vybraný v dialógu",
   "desktop.picker.error.sizeLimit": "Vybrané prílohy presahujú limit {{limit}} MB",
 
-  "desktop.menu.account": "Konto",
   "desktop.menu.plan": "Plán: {{plan}}",
 
   "command.category.suggested": "Navrhované",

@@ -1167,7 +1167,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Tiedostovalitsimessa ei valittu tiedostoa",
   "desktop.picker.error.sizeLimit": "Valitut liitteet ylittävät {{limit}} Mt:n rajan",
 
-  "desktop.menu.account": "Tili",
   "desktop.menu.plan": "Tilaus: {{plan}}",
 
   "command.logs.export": "Vie lokit",

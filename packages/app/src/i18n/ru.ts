@@ -122,7 +122,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "В средстве выбора не выбран файл",
   "desktop.picker.error.sizeLimit": "Размер выбранных вложений превышает лимит {{limit}} МБ",
 
-  "desktop.menu.account": "Аккаунт",
   "desktop.menu.plan": "Тариф: {{plan}}",
 
 

@@ -107,7 +107,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Неуспешно получаване на порт",
   "desktop.picker.error.notSelected": "Файлът не е избран от инструмента за избор",
   "desktop.picker.error.sizeLimit": "Избраните прикачени файлове надхвърлят ограничението от {{limit}} MB",
-  "desktop.menu.account": "Акаунт",
   "desktop.menu.plan": "План: {{plan}}",
   "command.category.suggested": "Предложено",
   "command.category.view": "Преглед",

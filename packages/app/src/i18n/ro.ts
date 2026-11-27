@@ -104,7 +104,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Nu s-a putut obține portul",
   "desktop.picker.error.notSelected": "Fișierul nu a fost selectat din selector",
   "desktop.picker.error.sizeLimit": "Atașamentele selectate depășesc limita de {{limit}} MB",
-  "desktop.menu.account": "Cont",
   "desktop.menu.plan": "Plan: {{plan}}",
   "command.category.suggested": "Sugerat",
   "command.category.view": "Vizualizare",

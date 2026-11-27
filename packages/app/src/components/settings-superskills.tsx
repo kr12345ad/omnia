@@ -15,7 +15,7 @@ import { emptySuperskill, type Superskill, type SuperskillSummary } from "@/supe
 import { buildSuperskillPack } from "./superskill-marketplace"
 import { copyPackJSON, downloadPackJSON, packFilename } from "./marketplace-share"
 import { byteLength, PACK_MAX_BYTES, PACK_MAX_ITEMS } from "./marketplace-pack"
-import { CommunitySuperskillPacks, TeamSuperskillLibrary } from "./marketplace-superskill-packs"
+import { TeamSuperskillLibrary } from "./marketplace-superskill-packs"
 
 export const SettingsSuperskills = () => {
   const language = useLanguage()
@@ -483,7 +483,6 @@ export const SettingsSuperskills = () => {
           </Show>
         </div>
 
-        <CommunitySuperskillPacks existing={store.skills} onInstall={installSkills} />
         <TeamSuperskillLibrary existing={store.skills} onInstall={installSkills} />
       </Show>
       </div>

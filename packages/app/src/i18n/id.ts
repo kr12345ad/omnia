@@ -113,7 +113,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Berkas tidak dipilih melalui pemilih",
   "desktop.picker.error.sizeLimit": "Lampiran yang dipilih melebihi batas {{limit}} MB",
 
-  "desktop.menu.account": "Akun",
   "desktop.menu.plan": "Paket: {{plan}}",
 
 

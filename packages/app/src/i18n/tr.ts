@@ -115,7 +115,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Dosya seçici tarafından dosya seçilmedi",
   "desktop.picker.error.sizeLimit": "Seçilen ekler {{limit}} MB sınırını aşıyor",
 
-  "desktop.menu.account": "Hesap",
   "desktop.menu.plan": "Plan: {{plan}}",
 
   "command.category.suggested": "Önerilen",

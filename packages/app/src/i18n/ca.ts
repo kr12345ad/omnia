@@ -113,7 +113,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "El selector no ha seleccionat el fitxer",
   "desktop.picker.error.sizeLimit": "Els fitxers adjunts seleccionats superen el límit de {{limit}} MB",
 
-  "desktop.menu.account": "Compte",
   "desktop.menu.plan": "Pla: {{plan}}",
 
   "command.category.suggested": "Suggerit",

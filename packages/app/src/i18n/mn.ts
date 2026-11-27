@@ -101,9 +101,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Портыг авч чадсангүй",
   "desktop.picker.error.notSelected": "Файлыг сонгогч сонгоогүй",
   "desktop.picker.error.sizeLimit": "Сонгосон хавсралтууд {{limit}} МБ хязгаараас хэтэрсэн",
-  "desktop.menu.account": "Account", // TODO(i18n): needs a native review
-  "desktop.menu.plan": "Plan: {{plan}}", // TODO(i18n): needs a native review
-  "command.category.suggested": "Санал болгосон",
   "command.category.view": "Харах",
   "command.category.project": "Төсөл",
   "command.category.provider": "Үйлчилгээ үзүүлэгч",

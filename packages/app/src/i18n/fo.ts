@@ -106,10 +106,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Fíla varð ikki vald av veljaranum",
   "desktop.picker.error.sizeLimit": "Valdar viðheftir fara upp um {{limit}} MB markið",
 
-  "desktop.menu.account": "Account", // TODO(i18n): needs a native review
-  "desktop.menu.plan": "Plan: {{plan}}", // TODO(i18n): needs a native review
-
-  "command.category.suggested": "Tillagað",
   "command.category.view": "Vís",
   "command.category.project": "Verkætlan",
   "command.category.provider": "Veitari",

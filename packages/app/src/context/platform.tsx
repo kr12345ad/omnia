@@ -26,6 +26,24 @@ export type GitHubProfile = {
   htmlUrl?: string
 }
 
+export type GoogleConnectionStatus = {
+  readonly connected: boolean
+  readonly handle?: string
+  readonly scopes?: readonly string[]
+}
+
+export type GoogleConnectionsPlatform = {
+  start(input?: { clientId?: string; scopes?: string[] }): Promise<{
+    state: string
+    authorizeUrl: string
+    redirectUri: string
+  }>
+  poll(input?: { timeoutMs?: number }): Promise<GoogleConnectionStatus>
+  cancel(): Promise<void>
+  status(): Promise<GoogleConnectionStatus>
+  disconnect(): Promise<GoogleConnectionStatus & { revoked: boolean }>
+}
+
 export type GitHubAuthStatus = {
   authenticated: boolean
   profile?: GitHubProfile
@@ -496,8 +514,13 @@ type PlatformBase = {
   /** Connected computers and their stored credentials (desktop only) */
   computers?: ComputerPlatform
 
-  /** Messaging platforms Omnia answers on, on Pro and above (desktop only) */
+  /** Messaging platforms Omnia answers on, via the Connectors tab (desktop only) */
   chat?: ChatPlatform
+
+  /** User-owned OAuth connections for the Connectors tab (desktop only; profile metadata only) */
+  connections?: {
+    google?: GoogleConnectionsPlatform
+  }
 
   /** Local computer-use models: download, load, and remove them on demand (desktop only) */
   computerUse?: ComputerUsePlatform

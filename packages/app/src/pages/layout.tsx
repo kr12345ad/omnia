@@ -940,12 +940,6 @@ export default function LegacyLayout(props: ParentProps) {
         onSelect: () => openSettings(),
       },
       {
-        id: "settings.account",
-        title: language.t("desktop.menu.account"),
-        category: language.t("command.category.settings"),
-        onSelect: () => openSettings("account"),
-      },
-      {
         id: "session.previous",
         title: language.t("command.session.previous"),
         category: language.t("command.category.session"),
@@ -2222,18 +2216,6 @@ export default function LegacyLayout(props: ParentProps) {
             keybind={command.keybind("settings.open")}
             onSelect={() => openSettings()}
           />
-          <SidebarFooterItem
-            icon="workspace"
-            label={language.t("desktop.menu.account")}
-            onSelect={() => openSettings("account")}
-          />
-          <Show when={enterprise.granted("chatChannels")}>
-            <SidebarFooterItem
-              icon="message"
-              label={language.t("settings.chatChannels.title")}
-              onSelect={() => openSettings("chat-channels")}
-            />
-          </Show>
           <SidebarFooterItem
             icon="help"
             label={language.t("sidebar.help")}

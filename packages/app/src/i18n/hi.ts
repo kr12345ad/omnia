@@ -112,7 +112,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "पिकर में फ़ाइल नहीं चुनी गई",
   "desktop.picker.error.sizeLimit": "चुने गए अटैचमेंट {{limit}} MB की सीमा से अधिक हैं",
 
-  "desktop.menu.account": "खाता",
   "desktop.menu.plan": "प्लान: {{plan}}",
 
   "command.category.suggested": "सुझाए गए",

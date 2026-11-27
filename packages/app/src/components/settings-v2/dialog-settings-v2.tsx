@@ -5,17 +5,17 @@ import { Icon } from "@opencode-ai/ui/icon"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 import { SettingsGeneralV2 } from "./general"
-import { SettingsAccount } from "../settings-account"
 import { SettingsKeybinds } from "../settings-keybinds"
 import { SettingsProvidersV2 } from "./providers"
 import { SettingsModelsV2 } from "./models"
 import "./settings-v2.css"
 import { SettingsServersV2 } from "./servers"
+import { ConnectPhonePanel } from "../connect-phone-panel"
+import { SettingsConnectors } from "../settings-connectors"
 import { SettingsSuperskills } from "../settings-superskills"
 import { SettingsMcpMarketplace } from "../settings-mcp-marketplace"
 import { SettingsMemory } from "../settings-memory"
 import { SettingsComputers } from "../settings-computers"
-import { SettingsChatChannels } from "../settings-chat-channels"
 import { SettingsComputerUse } from "../settings-computer-use"
 import { SettingsSessions } from "../settings-sessions"
 import { SettingsRecipes } from "../settings-recipes"
@@ -53,7 +53,6 @@ export const DialogSettings: Component<{
   // A managed client only offers the surfaces its distribution enables.
   const enterprise = useEnterprise()
   const visible = (value: string) => {
-    if (value === "chat-channels") return enterprise.granted("chatChannels")
     if (value === "superskills") return enterprise.feature("superskills")
     if (value === "marketplace") return enterprise.feature("mcpMarketplace")
     if (value === "memory") return enterprise.feature("memory")
@@ -100,16 +99,6 @@ export const DialogSettings: Component<{
                       <Icon name="sliders" />
                       {language.t("settings.tab.general")}
                     </TabsV2.Trigger>
-                    <TabsV2.Trigger value="account">
-                      <Icon name="shield" />
-                      {language.t("desktop.menu.account")}
-                    </TabsV2.Trigger>
-                    <Show when={visible("chat-channels")}>
-                      <TabsV2.Trigger value="chat-channels">
-                        <Icon name="comment" />
-                        {language.t("settings.chatChannels.title")}
-                      </TabsV2.Trigger>
-                    </Show>
                     <TabsV2.Trigger value="shortcuts">
                       <Icon name="keyboard" />
                       {language.t("settings.tab.shortcuts")}
@@ -168,6 +157,14 @@ export const DialogSettings: Component<{
                       <Icon name="server" />
                       {language.t("status.popover.tab.servers")}
                     </TabsV2.Trigger>
+                    <TabsV2.Trigger value="connect-phone">
+                      <Icon name="phone" />
+                      {language.t("mobile.connect.title")}
+                    </TabsV2.Trigger>
+                    <TabsV2.Trigger value="connectors">
+                      <Icon name="link" />
+                      {language.t("settings.connectors.title")}
+                    </TabsV2.Trigger>
                     <TabsV2.Trigger value="providers">
                       <Icon name="providers" />
                       {language.t("settings.providers.title")}
@@ -189,12 +186,6 @@ export const DialogSettings: Component<{
         <TabsV2.Content value="general" class="settings-v2-panel">
           <SettingsGeneralV2 sessionID={props.sessionID} />
         </TabsV2.Content>
-        <TabsV2.Content value="account" class="settings-v2-panel">
-          <SettingsAccount />
-        </TabsV2.Content>
-        <TabsV2.Content value="chat-channels" class="settings-v2-panel">
-          <SettingsChatChannels />
-        </TabsV2.Content>
         <TabsV2.Content value="shortcuts" class="settings-v2-panel">
           <SettingsKeybinds v2 />
         </TabsV2.Content>
@@ -208,6 +199,14 @@ export const DialogSettings: Component<{
         </TabsV2.Content>
         <TabsV2.Content value="servers" class="settings-v2-panel">
           <SettingsServersV2 />
+        </TabsV2.Content>
+        <TabsV2.Content value="connect-phone" class="settings-v2-panel">
+          <div class="mx-auto w-full max-w-[440px] py-2">
+            <ConnectPhonePanel />
+          </div>
+        </TabsV2.Content>
+        <TabsV2.Content value="connectors" class="settings-v2-panel">
+          <SettingsConnectors />
         </TabsV2.Content>
         <TabsV2.Content value="providers" class="settings-v2-panel">
           <SettingsProvidersV2 directory={directory} onBack={showProviders} />

@@ -28,8 +28,8 @@ describe("tab migration", () => {
     expect(migrateTabs({}, server)).toEqual([])
   })
 
-  test("preserves the mobile tab without a server", () => {
-    expect(migrateTabs([{ type: "mobile" }], server)).toEqual([{ type: "mobile" }])
+  test("drops persisted mobile tabs", () => {
+    expect(migrateTabs([{ type: "mobile" }], server)).toEqual([])
   })
 
   test("defaults the mode of legacy drafts and preserves recorded modes", () => {
@@ -76,12 +76,10 @@ describe("closed tab stack", () => {
     expect(stack).toEqual([{ tab: sessionTab("a"), index: 2 }])
   })
 
-  test("ignores draft and mobile tabs", () => {
+  test("ignores draft tabs", () => {
     const draft: Tab = { type: "draft", draftID: "d1", server, directory: "/tmp", mode: "work" }
-    const mobile: Tab = { type: "mobile" }
 
     expect(pushClosedTab([], draft, 0)).toEqual([])
-    expect(pushClosedTab([], mobile, 0)).toEqual([])
   })
 
   test("caps the stack size", () => {

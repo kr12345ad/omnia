@@ -111,11 +111,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "چونکار ولوں فائل نئیں چنی گئی",
   "desktop.picker.error.sizeLimit": "چنیاں منسلک فائلاں {{limit}} MB دی حد توں ودھ نیں",
 
-  "desktop.menu.account": "Account", // TODO(i18n): needs a native review
-  "desktop.menu.plan": "Plan: {{plan}}", // TODO(i18n): needs a native review
-
-
-  "command.category.suggested": "تجویز کیتا گیا",
   "command.category.view": "نظارہ",
   "command.category.project": "پروجیکٹ",
   "command.category.provider": "پرووائیڈر",

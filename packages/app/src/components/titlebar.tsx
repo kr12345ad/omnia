@@ -37,7 +37,6 @@ import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/comp
 import { useGlobal } from "@/context/global"
 import { useNotification } from "@/context/notification"
 import { DialogNeedsYou } from "@/components/needs-you-dialog"
-import { DialogConnectPhone } from "@/components/dialog-connect-phone"
 import { ServerConnection, useServer } from "@/context/server"
 import { useServerSync } from "@/context/server-sync"
 import { tabKey, useTabs, type DraftTab } from "@/context/tabs"
@@ -225,18 +224,6 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
         dialog.show(() => <DialogNeedsYou />)
       },
     },
-    {
-      id: "mobile.connect",
-      title: language.t("mobile.connect.title"),
-      category: language.t("command.category.view"),
-      onSelect: () => {
-        if (settings.general.newLayoutDesigns()) {
-          tabs.openMobileTab()
-          return
-        }
-        dialog.show(() => <DialogConnectPhone />)
-      },
-    },
   ])
 
   return (
@@ -285,9 +272,6 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
 
             const matchRoute = (route: LayoutRoute) => {
               if (route.type === "home") return
-              if (route.type === "mobile") {
-                return tabsStore.find((item) => item.type === "mobile")
-              }
               if (route.type === "draft") {
                 return tabsStore.find((item) => item.type === "draft" && item.draftID === route.draftID)
               }
@@ -316,11 +300,6 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
               const tab = currentTab()
               if (tab) {
                 tabs.remember(tab)
-                return
-              }
-
-              if (route.type === "mobile") {
-                tabsStoreActions.addMobileTab()
                 return
               }
 
@@ -624,7 +603,6 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
               data-tauri-drag-region
             >
               <div id="opencode-titlebar-right" class="flex shrink-0 items-center justify-end gap-1" />
-              <MobileConnectButton />
               <Show when={windows()}>
                 <div class="shrink-0" style={{ width: windowsControlsWidth() }} />
               </Show>
@@ -647,36 +625,6 @@ type TitlebarUpdatePillState = {
 
 type TitlebarV2RightState = {
   update: TitlebarUpdatePillState
-}
-
-function MobileConnectButton() {
-  const language = useLanguage()
-  const platform = usePlatform()
-  const settings = useSettings()
-  const tabs = useTabs()
-  const dialog = useDialog()
-  if (!platform.webrtcPairing) return null
-
-  const open = () => {
-    if (settings.general.newLayoutDesigns()) {
-      tabs.openMobileTab()
-      return
-    }
-    dialog.show(() => <DialogConnectPhone />)
-  }
-
-  return (
-    <button
-      type="button"
-      class="flex h-7 min-w-6 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-[530] text-v2-icon-icon-muted outline-none transition-colors duration-150 ease-out hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] motion-reduce:transition-none"
-      aria-label={language.t("mobile.connect.title")}
-      title={language.t("mobile.connect.title")}
-      onClick={open}
-    >
-      <IconV2 name="phone" size="small" />
-      <span>{language.t("mobile.connect.title")}</span>
-    </button>
-  )
 }
 
 function NeedsYouButton() {
@@ -711,7 +659,6 @@ function TitlebarV2Right(props: { state: TitlebarV2RightState }) {
       data-slot="titlebar-v2-right"
       class="relative z-20 ml-auto flex min-w-6 shrink-0 items-center justify-end gap-1.5 overflow-visible"
     >
-      <MobileConnectButton />
       <NeedsYouButton />
       <Show when={props.state.update.visible}>
         <TitlebarUpdateIconButton state={props.state.update} />

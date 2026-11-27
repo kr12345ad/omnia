@@ -109,7 +109,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Vrat ni bilo mogoče pridobiti",
   "desktop.picker.error.notSelected": "Izbirnik ni izbral datoteke",
   "desktop.picker.error.sizeLimit": "Izbrane priloge presegajo omejitev {{limit}} MB",
-  "desktop.menu.account": "Račun",
   "desktop.menu.plan": "Načrt: {{plan}}",
   "command.category.suggested": "Predlagano",
   "command.category.view": "Pogled",

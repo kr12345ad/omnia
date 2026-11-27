@@ -100,9 +100,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Port alyp bilmedi",
   "desktop.picker.error.notSelected": "Faýl saýlaýjy tarapyndan saýlanmady",
   "desktop.picker.error.sizeLimit": "Saýlanan goşundylar {{limit}} MB çäginden ýokary",
-  "desktop.menu.account": "Account", // TODO(i18n): needs a native review
-  "desktop.menu.plan": "Plan: {{plan}}", // TODO(i18n): needs a native review
-  "command.category.suggested": "Teklip edilýär",
   "command.category.view": "Gör",
   "command.category.project": "Taslama",
   "command.category.provider": "Üpjün ediji",

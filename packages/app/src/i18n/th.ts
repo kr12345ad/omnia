@@ -111,7 +111,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "ไม่ได้เลือกไฟล์จากตัวเลือกไฟล์",
   "desktop.picker.error.sizeLimit": "ไฟล์แนบที่เลือกมีขนาดเกินขีดจำกัด {{limit}} MB",
 
-  "desktop.menu.account": "บัญชี",
   "desktop.menu.plan": "แพ็กเกจ: {{plan}}",
 
 

@@ -107,7 +107,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Portu əldə etmək mümkün olmadı",
   "desktop.picker.error.notSelected": "Seçim vasitəsində fayl seçilməyib",
   "desktop.picker.error.sizeLimit": "Seçilmiş əlavələr {{limit}} MB limitini aşır",
-  "desktop.menu.account": "Hesab",
   "desktop.menu.plan": "Plan: {{plan}}",
   "command.category.suggested": "Təklif olunan",
   "command.category.view": "Görünüş",

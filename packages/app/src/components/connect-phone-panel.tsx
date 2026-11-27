@@ -4,7 +4,7 @@ import { Button } from "@opencode-ai/ui/button"
 import { useLanguage } from "@/context/language"
 import { usePlatform, type WebRtcPairing } from "@/context/platform"
 
-export function ConnectPhonePanel(props: { onClose: () => void; closeLabel?: string }) {
+export function ConnectPhonePanel(props: { onClose?: () => void; closeLabel?: string }) {
   const language = useLanguage()
   const platform = usePlatform()
   const [copied, setCopied] = createSignal(false)
@@ -167,9 +167,11 @@ export function ConnectPhonePanel(props: { onClose: () => void; closeLabel?: str
             {copied() ? language.t("mobile.connect.copied") : language.t("mobile.connect.copy")}
           </Button>
         </Show>
-        <Button variant="ghost" size="large" onClick={props.onClose}>
-          {props.closeLabel ?? language.t("mobile.pair.cancel")}
-        </Button>
+        <Show when={props.onClose}>
+          <Button variant="ghost" size="large" onClick={() => props.onClose?.()}>
+            {props.closeLabel ?? language.t("mobile.pair.cancel")}
+          </Button>
+        </Show>
       </div>
     </div>
   )

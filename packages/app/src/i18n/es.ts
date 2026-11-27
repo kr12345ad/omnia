@@ -118,7 +118,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "No se seleccionó ningún archivo en el selector",
   "desktop.picker.error.sizeLimit": "Los adjuntos seleccionados superan el límite de {{limit}} MB",
 
-  "desktop.menu.account": "Cuenta",
   "desktop.menu.plan": "Plan: {{plan}}",
 
   "command.category.suggested": "Sugerido",

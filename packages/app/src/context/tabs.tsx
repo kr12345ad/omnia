@@ -32,11 +32,7 @@ export type DraftTab = {
   mode: SessionMode
 }
 
-export type MobileTab = {
-  type: "mobile"
-}
-
-export type Tab = SessionTab | DraftTab | MobileTab
+export type Tab = SessionTab | DraftTab
 
 export type TabInfo = {
   title?: string
@@ -50,12 +46,10 @@ type RecentTab = {
 export const draftHref = (draftID: string) => `/new-session?draftId=${encodeURIComponent(draftID)}`
 
 export const tabHref = (tab: Tab) => {
-  if (tab.type === "mobile") return "/mobile"
   return tab.type === "draft" ? draftHref(tab.draftID) : sessionHref(tab.server, tab.sessionId)
 }
 
 export const tabKey = (tab: Tab) => {
-  if (tab.type === "mobile") return "mobile"
   return tab.type === "draft" ? `draft:${tab.draftID}` : `${tab.server}\n${tabHref(tab)}`
 }
 
@@ -135,10 +129,9 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
     createEffect(() => {
       if (!ready() || !recentReady()) return
       const servers = new Set(server.list.map(ServerConnection.key))
-      const next = store.filter((tab) => tab.type === "mobile" || servers.has(tab.server))
+      const next = store.filter((tab) => servers.has(tab.server))
       if (next.length !== store.length) {
         for (const tab of store) {
-          if (tab.type === "mobile") continue
           if (!servers.has(tab.server)) {
             const key = tabKey(tab)
             memory.remove(key)
@@ -214,25 +207,6 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
           )
         })
         return next
-      },
-      addMobileTab() {
-        const existing = store.find((item): item is MobileTab => item.type === "mobile")
-        if (existing) return existing
-        const next: MobileTab = { type: "mobile" }
-        void startTransition(() => {
-          setStore(
-            produce((tabs) => {
-              if (tabs.some((item) => item.type === "mobile")) return
-              tabs.push(next)
-            }),
-          )
-        })
-        return next
-      },
-      openMobileTab() {
-        const tab = actions.addMobileTab()
-        navigateTab(tab)
-        return tab
       },
       reorder(keys: string[]) {
         setStore(
@@ -337,8 +311,8 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
       removeServer(key: ServerConnection.Key) {
         updateClosed((stack) => stack.filter((entry) => entry.tab.server !== key))
         const drafts = store.flatMap((tab) => (tab.type === "draft" && tab.server === key ? [tab.draftID] : []))
-        const removed = store.filter((tab) => tab.type !== "mobile" && tab.server === key).map(tabKey)
-        setStore((tabs) => tabs.filter((tab) => tab.type === "mobile" || tab.server !== key))
+        const removed = store.filter((tab) => tab.server === key).map(tabKey)
+        setStore((tabs) => tabs.filter((tab) => tab.server !== key))
         for (const key of removed) memory.remove(key)
         for (const key of removed) removeInfo(key)
         if (recent.key && removed.includes(recent.key)) setRecentKey(undefined)

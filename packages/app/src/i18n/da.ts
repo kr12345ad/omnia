@@ -1245,7 +1245,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Filen blev ikke valgt i filvælgeren",
   "desktop.picker.error.sizeLimit": "De valgte vedhæftede filer overskrider grænsen på {{limit}} MB",
 
-  "desktop.menu.account": "Konto",
   "desktop.menu.plan": "Plan: {{plan}}",
 
   "command.logs.export": "Eksportér logfiler",

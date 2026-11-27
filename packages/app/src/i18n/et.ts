@@ -105,9 +105,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Pordi hankimine ebaõnnestus",
   "desktop.picker.error.notSelected": "Valija ei valinud faili",
   "desktop.picker.error.sizeLimit": "Valitud manused ületavad {{limit}} MB piirangut",
-  "desktop.menu.account": "Account", // TODO(i18n): needs a native review
-  "desktop.menu.plan": "Plan: {{plan}}", // TODO(i18n): needs a native review
-  "command.category.suggested": "Soovitatud",
   "command.category.view": "Vaade",
   "command.category.project": "Projekt",
   "command.category.provider": "Pakkuja",

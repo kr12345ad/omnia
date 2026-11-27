@@ -6,16 +6,16 @@ import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { SettingsGeneral } from "./settings-general"
-import { SettingsAccount } from "./settings-account"
 import { SettingsKeybinds } from "./settings-keybinds"
 import { SettingsProviders } from "./settings-providers"
 import { SettingsModels } from "./settings-models"
 import { SettingsServers } from "./settings-servers"
+import { ConnectPhonePanel } from "./connect-phone-panel"
+import { SettingsConnectors } from "./settings-connectors"
 import { SettingsSuperskills } from "./settings-superskills"
 import { SettingsMcpMarketplace } from "./settings-mcp-marketplace"
 import { SettingsMemory } from "./settings-memory"
 import { SettingsComputers } from "./settings-computers"
-import { SettingsChatChannels } from "./settings-chat-channels"
 import { useEnterprise } from "@/context/enterprise"
 import { SettingsComputerUse } from "./settings-computer-use"
 import { useLayout } from "@/context/layout"
@@ -33,7 +33,6 @@ export const DialogSettings: Component<{ defaultValue?: string }> = (props) => {
   // A managed client only offers the surfaces its distribution enables.
   const enterprise = useEnterprise()
   const visible = (value: string) => {
-    if (value === "chat-channels") return enterprise.granted("chatChannels")
     if (value === "superskills") return enterprise.feature("superskills")
     if (value === "marketplace") return enterprise.feature("mcpMarketplace")
     if (value === "memory") return enterprise.feature("memory")
@@ -76,16 +75,6 @@ export const DialogSettings: Component<{ defaultValue?: string }> = (props) => {
                       <Icon name="sliders" />
                       {language.t("settings.tab.general")}
                     </Tabs.Trigger>
-                    <Tabs.Trigger value="account">
-                      <Icon name="shield" />
-                      {language.t("desktop.menu.account")}
-                    </Tabs.Trigger>
-                    <Show when={visible("chat-channels")}>
-                      <Tabs.Trigger value="chat-channels">
-                        <Icon name="comment" />
-                        {language.t("settings.chatChannels.title")}
-                      </Tabs.Trigger>
-                    </Show>
                     <Tabs.Trigger value="shortcuts">
                       <Icon name="keyboard" />
                       {language.t("settings.tab.shortcuts")}
@@ -93,6 +82,14 @@ export const DialogSettings: Component<{ defaultValue?: string }> = (props) => {
                     <Tabs.Trigger value="servers">
                       <Icon name="server" />
                       {language.t("status.popover.tab.servers")}
+                    </Tabs.Trigger>
+                    <Tabs.Trigger value="connect-phone">
+                      <Icon name="phone" />
+                      {language.t("mobile.connect.title")}
+                    </Tabs.Trigger>
+                    <Tabs.Trigger value="connectors">
+                      <Icon name="link" />
+                      {language.t("settings.connectors.title")}
                     </Tabs.Trigger>
                   </div>
                 </div>
@@ -157,17 +154,19 @@ export const DialogSettings: Component<{ defaultValue?: string }> = (props) => {
         <Tabs.Content value="general" class="no-scrollbar">
           <SettingsGeneral />
         </Tabs.Content>
-        <Tabs.Content value="account" class="no-scrollbar">
-          <SettingsAccount />
-        </Tabs.Content>
-        <Tabs.Content value="chat-channels" class="no-scrollbar">
-          <SettingsChatChannels />
-        </Tabs.Content>
         <Tabs.Content value="shortcuts" class="no-scrollbar">
           <SettingsKeybinds />
         </Tabs.Content>
         <Tabs.Content value="servers" class="no-scrollbar">
           <SettingsServers />
+        </Tabs.Content>
+        <Tabs.Content value="connect-phone" class="no-scrollbar">
+          <div class="mx-auto w-full max-w-[440px] py-2">
+            <ConnectPhonePanel />
+          </div>
+        </Tabs.Content>
+        <Tabs.Content value="connectors" class="no-scrollbar">
+          <SettingsConnectors />
         </Tabs.Content>
         <Tabs.Content value="providers" class="no-scrollbar">
           <SettingsProviders onBack={showProviders} />

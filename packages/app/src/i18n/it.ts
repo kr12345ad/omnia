@@ -1196,7 +1196,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Il file non è stato selezionato nella finestra di selezione",
   "desktop.picker.error.sizeLimit": "Gli allegati selezionati superano il limite di {{limit}} MB",
 
-  "desktop.menu.account": "Account",
   "desktop.menu.plan": "Piano: {{plan}}",
 
   "desktop.tray.show": "Apri Omnia...",

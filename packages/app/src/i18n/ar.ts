@@ -131,7 +131,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "لم يحدد منتقي الملفات ملفًا",
   "desktop.picker.error.sizeLimit": "تتجاوز المرفقات المحددة الحد البالغ {{limit}} MB",
 
-  "desktop.menu.account": "الحساب",
   "desktop.menu.plan": "الخطة: {{plan}}",
 
 

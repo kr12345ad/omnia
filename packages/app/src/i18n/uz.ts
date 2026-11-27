@@ -101,7 +101,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Port olinmadi",
   "desktop.picker.error.notSelected": "Fayl tanlovchi tomonidan tanlanmagan",
   "desktop.picker.error.sizeLimit": "Tanlangan biriktirmalar {{limit}} MB chegarasidan oshib ketadi",
-  "desktop.menu.account": "Hisob",
   "desktop.menu.plan": "Reja: {{plan}}",
   "command.category.suggested": "Tavsiya etilgan",
   "command.category.view": "Ko'rish",

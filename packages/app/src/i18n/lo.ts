@@ -105,9 +105,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "ລົ້ມເຫລວໃນການເອົາພອດ",
   "desktop.picker.error.notSelected": "ໄຟລ໌ບໍ່ໄດ້ຖືກເລືອກໂດຍຕົວເລືອກ",
   "desktop.picker.error.sizeLimit": "ໄຟລ໌ແນບທີ່ເລືອກເກີນຂີດຈຳກັດ {{limit}} MB",
-  "desktop.menu.account": "Account", // TODO(i18n): needs a native review
-  "desktop.menu.plan": "Plan: {{plan}}", // TODO(i18n): needs a native review
-  "command.category.suggested": "ແນະນຳ",
   "command.category.view": "ເບິ່ງ",
   "command.category.project": "ໂຄງການ",
   "command.category.provider": "ຜູ້ໃຫ້ບໍລິການ",

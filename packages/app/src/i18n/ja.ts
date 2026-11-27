@@ -111,7 +111,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "ピッカーでファイルが選択されませんでした",
   "desktop.picker.error.sizeLimit": "選択した添付ファイルが上限の{{limit}} MBを超えています",
 
-  "desktop.menu.account": "アカウント",
   "desktop.menu.plan": "プラン: {{plan}}",
 
 

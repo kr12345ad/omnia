@@ -12,7 +12,6 @@ import { usePlatform } from "@/context/platform"
 import { SettingsListV2 } from "./settings-v2/parts/list"
 import { SettingsRowV2 } from "./settings-v2/parts/row"
 import {
-  COMMUNITY_RECIPE_PACKS,
   parseRecipePackJSON,
   planRecipePackImport,
   type RecipePack,
@@ -240,128 +239,6 @@ const RecipePackPanel = (props: RecipePackPanelProps) => {
         </ButtonV2>
       </div>
     </div>
-  )
-}
-
-const DialogRecipePack = (props: RecipePackPanelProps) => {
-  const language = useLanguage()
-  const dialog = useDialog()
-  return (
-    <Dialog fit>
-      <DialogHeader>
-        <DialogTitle>
-          <span class="flex min-w-0 items-center gap-2">
-            <span class="truncate">{props.pack.name}</span>
-            <Tag>{props.pack.version}</Tag>
-          </span>
-        </DialogTitle>
-      </DialogHeader>
-      <DividerV2 />
-      <DialogBody class="flex max-h-[min(600px,calc(100vh-160px))] w-full flex-col gap-5 overflow-y-auto! px-5 py-5">
-        <RecipePackPanel {...props} onDone={() => dialog.close()} />
-      </DialogBody>
-      <DividerV2 />
-      <DialogFooter>
-        <ButtonV2 size="normal" variant="ghost-muted" onClick={() => dialog.close()}>
-          {language.t("common.close")}
-        </ButtonV2>
-      </DialogFooter>
-    </Dialog>
-  )
-}
-
-export const CommunityRecipePacks = (props: {
-  existing: readonly Recipe[]
-  directory?: string
-  currentScopes?: readonly string[]
-  onInstall: Install
-}) => {
-  const language = useLanguage()
-  const dialog = useDialog()
-
-  const open = (pack: RecipePack, preselect: boolean) =>
-    void dialog.push(() => (
-      <DialogRecipePack
-        pack={pack}
-        existing={props.existing}
-        directory={props.directory}
-        currentScopes={props.currentScopes}
-        preselect={preselect}
-        onInstall={props.onInstall}
-      />
-    ))
-
-  return (
-    <section class="settings-v2-section">
-      <div class="flex flex-col gap-1">
-        <h3 class="settings-v2-section-title flex items-center gap-2">
-          <Icon name="grid-plus" size="small" />
-          {language.t("ops.marketplace.community.title")}
-        </h3>
-        <p class="text-[13px] font-[440] leading-[1.5] text-v2-text-text-muted">
-          {language.t("ops.marketplace.community.recipeDescription")}
-        </p>
-        <Show when={!props.directory}>
-          <p class="text-[11px] font-[440] text-v2-state-fg-warning">
-            {language.t("ops.marketplace.pack.noProject")}
-          </p>
-        </Show>
-      </div>
-      <SettingsListV2>
-        <For each={COMMUNITY_RECIPE_PACKS}>
-          {(pack) => (
-            <SettingsRowV2
-              title={
-                <span class="flex flex-wrap items-center gap-2 break-words">
-                  {pack.name}
-                  <Tag>{pack.version}</Tag>
-                </span>
-              }
-              description={
-                <div class="flex flex-col gap-1">
-                  <span>{pack.description}</span>
-                  <span class="text-[11px] font-[440] text-v2-text-text-faint">
-                    {language.t("ops.marketplace.pack.by", { author: pack.author })}
-                    <span aria-hidden="true"> · </span>
-                    {language.t("ops.marketplace.pack.itemCount", { count: String(pack.recipes.length) })}
-                  </span>
-                  <span class="flex flex-wrap items-center gap-2">
-                    <span class="text-[11px] font-[440] text-v2-text-text-faint">
-                      {language.t("ops.marketplace.pack.permissions")}
-                    </span>
-                    <Show
-                      when={pack.permissions.scopes.length > 0}
-                      fallback={
-                        <span class="text-[11px] font-[440] text-v2-text-text-muted">
-                          {language.t("ops.marketplace.pack.noPermissions")}
-                        </span>
-                      }
-                    >
-                      <For each={pack.permissions.scopes}>{(scope) => <Tag>{scope}</Tag>}</For>
-                    </Show>
-                  </span>
-                </div>
-              }
-            >
-              <div class="flex shrink-0 items-center gap-1">
-                <ButtonV2 variant="ghost-muted" size="small" onClick={() => open(pack, false)}>
-                  {language.t("ops.marketplace.pack.preview")}
-                </ButtonV2>
-                <ButtonV2
-                  variant="neutral"
-                  size="small"
-                  icon="plus"
-                  disabled={!props.directory}
-                  onClick={() => open(pack, true)}
-                >
-                  {language.t("ops.marketplace.pack.install")}
-                </ButtonV2>
-              </div>
-            </SettingsRowV2>
-          )}
-        </For>
-      </SettingsListV2>
-    </section>
   )
 }
 

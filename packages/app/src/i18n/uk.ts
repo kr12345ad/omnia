@@ -122,7 +122,6 @@ export const dict = {
 
   "desktop.picker.error.notSelected": "Засіб вибору не повернув вибраний файл",
   "desktop.picker.error.sizeLimit": "Вибрані вкладення перевищують обмеження в {{limit}} МБ",
-  "desktop.menu.account": "Обліковий запис",
   "desktop.menu.plan": "Тариф: {{plan}}",
 
 

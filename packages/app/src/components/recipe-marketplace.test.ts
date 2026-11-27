@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
   buildRecipePack,
-  COMMUNITY_RECIPE_PACKS,
   parseRecipePack,
   parseRecipePackJSON,
   planRecipePackImport,
@@ -344,16 +343,6 @@ describe("recipe pack export", () => {
     expect(parseRecipePack(exported).ok).toBe(true)
   })
 
-  test("bundles a small, valid community catalog", () => {
-    expect(COMMUNITY_RECIPE_PACKS).toHaveLength(2)
-    const items = COMMUNITY_RECIPE_PACKS.flatMap((entry) => entry.recipes)
-    expect(items.length).toBeGreaterThanOrEqual(3)
-    expect(items.length).toBeLessThanOrEqual(6)
-    for (const entry of COMMUNITY_RECIPE_PACKS) {
-      expect(parseRecipePack(entry).ok).toBe(true)
-      expect(entry.author).toBe("Omnia")
-    }
-  })
 })
 
 describe("team source", () => {

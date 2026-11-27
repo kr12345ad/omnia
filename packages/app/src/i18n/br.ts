@@ -128,7 +128,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "O arquivo não foi selecionado pelo seletor",
   "desktop.picker.error.sizeLimit": "Os anexos selecionados excedem o limite de {{limit}} MB",
 
-  "desktop.menu.account": "Conta",
   "desktop.menu.plan": "Plano: {{plan}}",
 
 

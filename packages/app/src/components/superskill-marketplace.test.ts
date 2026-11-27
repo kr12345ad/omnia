@@ -3,7 +3,6 @@ import type { Superskill, SuperskillSummary } from "@/superskills"
 import {
   buildSuperskillFromPack,
   buildSuperskillPack,
-  COMMUNITY_SUPERSKILL_PACKS,
   parseSuperskillPack,
   parseSuperskillPackJSON,
   planSuperskillPackImport,
@@ -151,16 +150,6 @@ describe("superskill pack schema", () => {
     expect(duplicate.ok ? [] : duplicate.issues.map((issue) => issue.code)).toContain("duplicate-name")
   })
 
-  test("bundles a small, valid community catalog", () => {
-    expect(COMMUNITY_SUPERSKILL_PACKS).toHaveLength(1)
-    const items = COMMUNITY_SUPERSKILL_PACKS.flatMap((entry) => entry.superskills)
-    expect(items.length).toBeGreaterThanOrEqual(1)
-    expect(items.length).toBeLessThanOrEqual(3)
-    for (const entry of COMMUNITY_SUPERSKILL_PACKS) {
-      expect(parseSuperskillPack(entry).ok).toBe(true)
-      expect(entry.author).toBe("Omnia")
-    }
-  })
 })
 
 describe("superskill pack import", () => {

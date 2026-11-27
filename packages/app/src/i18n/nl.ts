@@ -106,7 +106,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Er is geen bestand geselecteerd in de bestandskiezer",
   "desktop.picker.error.sizeLimit": "De geselecteerde bijlagen overschrijden de limiet van {{limit}} MB",
 
-  "desktop.menu.account": "Account",
   "desktop.menu.plan": "Abonnement: {{plan}}",
 
   "command.category.suggested": "Voorgesteld",

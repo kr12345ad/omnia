@@ -106,7 +106,6 @@ export const dict = {
   "desktop.wsl.error.failedPort": "Αποτυχία λήψης θύρας",
   "desktop.picker.error.notSelected": "Το αρχείο δεν επιλέχθηκε από τον επιλογέα",
   "desktop.picker.error.sizeLimit": "Τα επιλεγμένα συνημμένα υπερβαίνουν το όριο των {{limit}} MB",
-  "desktop.menu.account": "Λογαριασμός",
   "desktop.menu.plan": "Πλάνο: {{plan}}",
   "command.category.suggested": "Προτεινόμενο",
   "command.category.view": "Προβολή",

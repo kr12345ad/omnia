@@ -101,7 +101,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Датотеката не беше избрана од избирачот",
   "desktop.picker.error.sizeLimit": "Избраните прилози ја надминуваат границата {{limit}} MB",
 
-  "desktop.menu.account": "Натчина",
   "desktop.menu.plan": "План: {{plan}}",
 
   "command.category.suggested": "Предложено",

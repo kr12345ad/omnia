@@ -1182,7 +1182,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "선택기에서 파일을 선택하지 않았습니다",
   "desktop.picker.error.sizeLimit": "선택한 첨부 파일이 {{limit}} MB 제한을 초과합니다",
 
-  "desktop.menu.account": "계정",
   "desktop.menu.plan": "요금제: {{plan}}",
 
   "desktop.tray.show": "Omnia 열기...",

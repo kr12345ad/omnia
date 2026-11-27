@@ -100,10 +100,6 @@ export function WindowsAppMenu(props: {
                   )}
               </DesktopMenuSubmenu>
             ))}
-            <DesktopMenuItem
-              label={language.t("desktop.menu.account")}
-              onSelect={() => props.command.trigger("settings.account")}
-            />
           </DropdownMenu.Group>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

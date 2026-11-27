@@ -15,7 +15,6 @@ import { SettingsListV2 } from "./settings-v2/parts/list"
 import { SettingsRowV2 } from "./settings-v2/parts/row"
 import { SelectField } from "./select-field"
 import {
-  COMMUNITY_SUPERSKILL_PACKS,
   buildSuperskillFromPack,
   parseSuperskillPackJSON,
   planSuperskillPackImport,
@@ -263,113 +262,6 @@ const SuperskillPackPanel = (props: SuperskillPackPanelProps) => {
         </ButtonV2>
       </div>
     </div>
-  )
-}
-
-const DialogSuperskillPack = (props: SuperskillPackPanelProps) => {
-  const language = useLanguage()
-  const dialog = useDialog()
-  return (
-    <Dialog fit>
-      <DialogHeader>
-        <DialogTitle>
-          <span class="flex min-w-0 items-center gap-2">
-            <span class="truncate">{props.pack.name}</span>
-            <Tag>{props.pack.version}</Tag>
-          </span>
-        </DialogTitle>
-      </DialogHeader>
-      <DividerV2 />
-      <DialogBody class="flex max-h-[min(600px,calc(100vh-160px))] w-full flex-col gap-5 overflow-y-auto! px-5 py-5">
-        <SuperskillPackPanel {...props} onDone={() => dialog.close()} />
-      </DialogBody>
-      <DividerV2 />
-      <DialogFooter>
-        <ButtonV2 size="normal" variant="ghost-muted" onClick={() => dialog.close()}>
-          {language.t("common.close")}
-        </ButtonV2>
-      </DialogFooter>
-    </Dialog>
-  )
-}
-
-export const CommunitySuperskillPacks = (props: {
-  existing: readonly SuperskillSummary[]
-  onInstall: Install
-}) => {
-  const language = useLanguage()
-  const dialog = useDialog()
-
-  const open = (pack: SuperskillPack, preselect: boolean) =>
-    void dialog.push(() => (
-      <DialogSuperskillPack
-        pack={pack}
-        existing={props.existing}
-        preselect={preselect}
-        onInstall={props.onInstall}
-      />
-    ))
-
-  return (
-    <section class="settings-v2-section">
-      <div class="flex flex-col gap-1">
-        <h3 class="settings-v2-section-title flex items-center gap-2">
-          <Icon name="users" size="small" class="shrink-0 text-v2-icon-icon-muted" />
-          {language.t("ops.marketplace.community.title")}
-        </h3>
-        <p class="text-[13px] font-[440] leading-[1.5] text-v2-text-text-muted">
-          {language.t("ops.marketplace.community.superskillDescription")}
-        </p>
-      </div>
-      <SettingsListV2>
-        <For each={COMMUNITY_SUPERSKILL_PACKS}>
-          {(pack) => (
-            <SettingsRowV2
-              title={
-                <span class="flex flex-wrap items-center gap-2 break-words">
-                  {pack.name}
-                  <Tag>{pack.version}</Tag>
-                </span>
-              }
-              description={
-                <div class="flex flex-col gap-1">
-                  <span>{pack.description}</span>
-                  <span class="text-[11px] font-[440] text-v2-text-text-faint">
-                    {language.t("ops.marketplace.pack.by", { author: pack.author })}
-                    <span aria-hidden="true"> · </span>
-                    {language.t("ops.marketplace.pack.itemCount", { count: String(pack.superskills.length) })}
-                  </span>
-                  <span class="flex flex-wrap items-center gap-2">
-                    <span class="text-[11px] font-[440] text-v2-text-text-faint">
-                      {language.t("ops.marketplace.pack.permissions")}
-                    </span>
-                    <Show
-                      when={pack.permissions.scopes.length > 0}
-                      fallback={
-                        <span class="text-[11px] font-[440] text-v2-text-text-muted">
-                          {language.t("ops.marketplace.pack.noPermissions")}
-                        </span>
-                      }
-                    >
-                      <For each={pack.permissions.scopes}>{(scope) => <Tag>{scope}</Tag>}</For>
-                    </Show>
-                  </span>
-                </div>
-              }
-            >
-              <div class="flex shrink-0 items-center gap-1">
-                <ButtonV2 variant="ghost-muted" size="small" onClick={() => open(pack, false)}>
-                  {language.t("ops.marketplace.pack.preview")}
-                </ButtonV2>
-                <ButtonV2 variant="neutral" size="small" onClick={() => open(pack, true)}>
-                  {language.t("ops.marketplace.pack.install")}
-                </ButtonV2>
-              </div>
-            </SettingsRowV2>
-          )}
-        </For>
-      </SettingsListV2>
-    </section>
   )
 }
 

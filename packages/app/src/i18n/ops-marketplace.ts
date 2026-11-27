@@ -1,11 +1,6 @@
 // Marketplace, portable pack, and team library copy. Keys are spread into
 // `dict` in en.ts so the typed language layer sees them.
 export const OPS_MARKETPLACE = {
-  "ops.marketplace.community.title": "Community",
-  "ops.marketplace.community.recipeDescription":
-    "Example packs bundled with Omnia. Preview a pack before installing; nothing is downloaded.",
-  "ops.marketplace.community.superskillDescription":
-    "Example packs bundled with Omnia. Installing one adds a skill definition; you supply its bridge.",
 
   "ops.marketplace.pack.by": "By {{author}}",
   "ops.marketplace.pack.itemCount": "{{count}} in pack",

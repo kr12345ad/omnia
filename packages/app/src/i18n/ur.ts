@@ -113,7 +113,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "فائل چنندہ میں کوئی فائل منتخب نہیں کی گئی",
   "desktop.picker.error.sizeLimit": "منتخب منسلکات {{limit}} MB کی حد سے زیادہ ہیں",
 
-  "desktop.menu.account": "اکاؤنٹ",
   "desktop.menu.plan": "پلان: {{plan}}",
 
 

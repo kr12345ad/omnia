@@ -36,7 +36,7 @@ import { MAX_SESSION_RECIPES, useSessionRecipes } from "./session-recipes"
 import { buildRecipePack } from "./recipe-marketplace"
 import { copyPackJSON, downloadPackJSON, packFilename } from "./marketplace-share"
 import { byteLength, PACK_MAX_BYTES, PACK_MAX_ITEMS } from "./marketplace-pack"
-import { CommunityRecipePacks, TeamRecipeLibrary } from "./marketplace-recipe-packs"
+import { TeamRecipeLibrary } from "./marketplace-recipe-packs"
 
 const layoutLabels = {
   showFileTree: "ops.recipes.layout.fileTree",
@@ -748,12 +748,6 @@ export const SettingsRecipes = (props: { sessionID?: string }) => {
         </Show>
       </div>
 
-      <CommunityRecipePacks
-        existing={recipes.list()}
-        directory={projectDirectory()}
-        currentScopes={props.sessionID ? observedScopes() : undefined}
-        onInstall={installRecipes}
-      />
 
       <TeamRecipeLibrary
         existing={recipes.list()}

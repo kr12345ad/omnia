@@ -112,7 +112,6 @@ export const dict = {
   "desktop.picker.error.notSelected": "Không có tệp nào được chọn trong bộ chọn tệp",
   "desktop.picker.error.sizeLimit": "Các tệp đính kèm đã chọn vượt quá giới hạn {{limit}} MB",
 
-  "desktop.menu.account": "Tài khoản",
   "desktop.menu.plan": "Gói: {{plan}}",
 
 
