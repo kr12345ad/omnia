@@ -1,0 +1,149 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Visual Studio wrapper for the Omnia monorepo.
+
+    This project contains no .NET code. Visual Studio cannot build a Bun /
+    Electron / Capacitor workspace natively, so this project's targets shell
+    out to the real toolchain and surface its output in the VS build window.
+    Debug maps to the dev channel, Release to prod.
+
+    Requirements: Visual Studio 2022 (MSBuild + .NET SDK), Bun 1.3+ on PATH.
+    Android builds additionally need JDK 21 and the Android SDK.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS2008</NoWarn>
+
+    <!-- Repository root: build/Omnia.Build/ -> build/ -> repo root -->
+    <RepoRoot>$(MSBuildThisFileDirectory)..\..\</RepoRoot>
+
+    <!-- What a normal Build runs. Flip these in the VS property grid or on the
+         command line, e.g. msbuild /p:BuildMobile=true -->
+    <BuildApp Condition="'$(BuildApp)' == ''">true</BuildApp>
+    <BuildDesktop Condition="'$(BuildDesktop)' == ''">true</BuildDesktop>
+    <BuildOmnia Condition="'$(BuildOmnia)' == ''">true</BuildOmnia>
+    <BuildOpenCode Condition="'$(BuildOpenCode)' == ''">false</BuildOpenCode>
+    <BuildMobile Condition="'$(BuildMobile)' == ''">false</BuildMobile>
+    <BunRestore Condition="'$(BunRestore)' == ''">true</BunRestore>
+    <RunTests Condition="'$(RunTests)' == ''">false</RunTests>
+
+    <!-- Debug -> dev channel, Release -> prod channel -->
+    <OmniaChannel Condition="'$(OmniaChannel)' == '' and '$(Configuration)' == 'Release'">prod</OmniaChannel>
+    <OmniaChannel Condition="'$(OmniaChannel)' == ''">dev</OmniaChannel>
+
+    <Bun Condition="'$(Bun)' == ''">bun</Bun>
+
+    <!-- cmd needs `set "X=Y" && ...`; POSIX shells take an inline assignment. -->
+    <ChannelEnv Condition="'$(OS)' == 'Windows_NT'">set "OPENCODE_CHANNEL=$(OmniaChannel)" &amp;&amp; </ChannelEnv>
+    <ChannelEnv Condition="'$(OS)' != 'Windows_NT'">OPENCODE_CHANNEL=$(OmniaChannel) </ChannelEnv>
+    <Gradle Condition="'$(OS)' == 'Windows_NT'">gradlew.bat</Gradle>
+    <Gradle Condition="'$(OS)' != 'Windows_NT'">./gradlew</Gradle>
+  </PropertyGroup>
+
+  <!-- Restore: one install for the whole workspace. -->
+  <Target Name="BunRestore" BeforeTargets="Build" Condition="'$(BunRestore)' == 'true'">
+    <Message Importance="high" Text="Omnia: bun install" />
+    <Exec Command="$(Bun) install" WorkingDirectory="$(RepoRoot)" />
+  </Target>
+
+  <!--
+    The SDK's own Build target compiles nothing here. Everything real runs
+    after it, so a failed Bun step fails the solution build and lands in the
+    Error List.
+  -->
+  <Target Name="OmniaBuild" AfterTargets="Build">
+    <Message Importance="high" Text="Omnia: building $(Configuration) ($(OmniaChannel) channel)" />
+
+    <Exec
+      Condition="'$(BuildApp)' == 'true'"
+      Command="$(Bun) run typecheck"
+      WorkingDirectory="$(RepoRoot)packages\app"
+      ContinueOnError="false" />
+    <Exec
+      Condition="'$(BuildApp)' == 'true'"
+      Command="$(Bun) run build"
+      WorkingDirectory="$(RepoRoot)packages\app"
+      ContinueOnError="false" />
+
+    <Exec
+      Condition="'$(BuildOmnia)' == 'true'"
+      Command="$(Bun) run typecheck"
+      WorkingDirectory="$(RepoRoot)packages\omnia"
+      ContinueOnError="false" />
+
+    <Exec
+      Condition="'$(BuildDesktop)' == 'true'"
+      Command="$(ChannelEnv)$(Bun) run --cwd packages/desktop build"
+      WorkingDirectory="$(RepoRoot)"
+      ContinueOnError="false" />
+
+    <Exec
+      Condition="'$(BuildOpenCode)' == 'true'"
+      Command="$(ChannelEnv)$(Bun) run script/build-node.ts"
+      WorkingDirectory="$(RepoRoot)packages\opencode"
+      ContinueOnError="false" />
+
+    <Exec
+      Condition="'$(BuildMobile)' == 'true'"
+      Command="$(Bun) run build"
+      WorkingDirectory="$(RepoRoot)packages\mobile"
+      ContinueOnError="false" />
+    <Exec
+      Condition="'$(BuildMobile)' == 'true' and '$(OS)' == 'Windows_NT'"
+      Command="$(Bun) run copy &amp;&amp; $(Bun)x cap sync android &amp;&amp; cd android &amp;&amp; $(Gradle) assembleDebug"
+      WorkingDirectory="$(RepoRoot)packages\mobile"
+      ContinueOnError="false" />
+
+    <Exec
+      Condition="'$(RunTests)' == 'true'"
+      Command="$(Bun) test"
+      WorkingDirectory="$(RepoRoot)packages\app"
+      ContinueOnError="false" />
+  </Target>
+
+  <!-- Clean removes the real outputs, not just .NET intermediates. -->
+  <Target Name="OmniaClean" AfterTargets="Clean">
+    <RemoveDir Directories="$(RepoRoot)packages\desktop\out" ContinueOnError="true" />
+    <RemoveDir Directories="$(RepoRoot)packages\app\dist" ContinueOnError="true" />
+    <RemoveDir Directories="$(RepoRoot)packages\mobile\dist" ContinueOnError="true" />
+    <RemoveDir Directories="$(RepoRoot)packages\mobile\www" ContinueOnError="true" />
+    <RemoveDir Directories="$(RepoRoot)packages\opencode\dist" ContinueOnError="true" />
+  </Target>
+
+  <!--
+    Extra entry points for the VS command line:
+      msbuild Omnia.Build.csproj /t:RunDesktop
+      msbuild Omnia.Build.csproj /t:PackageDesktop
+      msbuild Omnia.Build.csproj /t:TestAll
+  -->
+  <Target Name="RunDesktop">
+    <Exec Command="$(ChannelEnv)$(Bun) run dev:desktop" WorkingDirectory="$(RepoRoot)" />
+  </Target>
+
+  <Target Name="PackageDesktop" DependsOnTargets="BunRestore">
+    <Exec
+      Condition="'$(OS)' == 'Windows_NT'"
+      Command="$(ChannelEnv)$(Bun) run --cwd packages/desktop package:win"
+      WorkingDirectory="$(RepoRoot)"
+      ContinueOnError="false" />
+    <Exec
+      Condition="'$(OS)' != 'Windows_NT'"
+      Command="$(ChannelEnv)$(Bun) run --cwd packages/desktop package"
+      WorkingDirectory="$(RepoRoot)"
+      ContinueOnError="false" />
+  </Target>
+
+  <Target Name="TestAll">
+    <Exec Command="$(Bun) test" WorkingDirectory="$(RepoRoot)packages\app" ContinueOnError="false" />
+    <Exec Command="$(Bun) test" WorkingDirectory="$(RepoRoot)packages\omnia" ContinueOnError="false" />
+    <Exec Command="$(Bun) test" WorkingDirectory="$(RepoRoot)packages\desktop" ContinueOnError="false" />
+  </Target>
+
+</Project>

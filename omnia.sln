@@ -1,0 +1,86 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Omnia.Build", "build\Omnia.Build\Omnia.Build.csproj", "{B7C2F4A1-3D6E-4B2A-9C5F-1E8D7A0B3C42}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Build", "Build", "{2E4A1C11-9B77-4D5A-8C2F-0F6D3B1A7E01}"
+	ProjectSection(SolutionItems) = preProject
+		build\Omnia.Build\Omnia.Build.csproj = build\Omnia.Build\Omnia.Build.csproj
+		build\Omnia.Build\README.md = build\Omnia.Build\README.md
+		package.json = package.json
+		bun.lock = bun.lock
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Desktop", "Desktop", "{5C7E2A34-1D88-4F0B-A6E3-9B2C4D8F1A02}"
+	ProjectSection(SolutionItems) = preProject
+		packages\desktop\package.json = packages\desktop\package.json
+		packages\desktop\electron.vite.config.ts = packages\desktop\electron.vite.config.ts
+		packages\desktop\electron-builder.config.ts = packages\desktop\electron-builder.config.ts
+		packages\desktop\src\main\index.ts = packages\desktop\src\main\index.ts
+		packages\desktop\src\main\sidecar.ts = packages\desktop\src\main\sidecar.ts
+		packages\desktop\src\main\server.ts = packages\desktop\src\main\server.ts
+		packages\desktop\src\main\omnia\webrtc-host.ts = packages\desktop\src\main\omnia\webrtc-host.ts
+		packages\desktop\src\main\omnia\bundled-server.ts = packages\desktop\src\main\omnia\bundled-server.ts
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "App", "App", "{8A1F6B52-4C39-4E7D-B2A0-3D5E9C7F4B03}"
+	ProjectSection(SolutionItems) = preProject
+		packages\app\package.json = packages\app\package.json
+		packages\app\src\app.tsx = packages\app\src\app.tsx
+		packages\app\src\components\settings-connectors.tsx = packages\app\src\components\settings-connectors.tsx
+		packages\app\src\components\connect-phone-panel.tsx = packages\app\src\components\connect-phone-panel.tsx
+		packages\app\src\context\platform.tsx = packages\app\src\context\platform.tsx
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Mobile", "Mobile", "{3D9B7E14-6A25-4C8F-9E1B-7F0A2C6D5B04}"
+	ProjectSection(SolutionItems) = preProject
+		packages\mobile\package.json = packages\mobile\package.json
+		packages\mobile\src\state.ts = packages\mobile\src\state.ts
+		packages\mobile\src\screens\setup.tsx = packages\mobile\src\screens\setup.tsx
+		packages\mobile\android\app\src\main\AndroidManifest.xml = packages\mobile\android\app\src\main\AndroidManifest.xml
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Omnia", "Omnia", "{6F2C8D41-2B97-4A5E-8D3C-1A4B7E9F6C05}"
+	ProjectSection(SolutionItems) = preProject
+		packages\omnia\package.json = packages\omnia\package.json
+		packages\omnia\src\server\server.ts = packages\omnia\src\server\server.ts
+		packages\omnia\src\server\api.ts = packages\omnia\src\server\api.ts
+		packages\omnia\src\agent\auto-router\index.ts = packages\omnia\src\agent\auto-router\index.ts
+		packages\omnia\src\billing\plans.ts = packages\omnia\src\billing\plans.ts
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "OpenCode", "OpenCode", "{9B4E1A72-5D38-4F6C-A2B9-8E3D1C7A4F06}"
+	ProjectSection(SolutionItems) = preProject
+		packages\opencode\package.json = packages\opencode\package.json
+		packages\opencode\src\node.ts = packages\opencode\src\node.ts
+		packages\opencode\script\build-node.ts = packages\opencode\script\build-node.ts
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{4C8B2E61-7A39-4D5F-B1E0-2C9F6A3D8E08}"
+	ProjectSection(SolutionItems) = preProject
+		README.md = README.md
+		AGENTS.md = AGENTS.md
+		CONTRIBUTING.md = CONTRIBUTING.md
+		SECURITY.md = SECURITY.md
+		docs\pair-relay.md = docs\pair-relay.md
+	EndProjectSection
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B7C2F4A1-3D6E-4B2A-9C5F-1E8D7A0B3C42}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7C2F4A1-3D6E-4B2A-9C5F-1E8D7A0B3C42}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7C2F4A1-3D6E-4B2A-9C5F-1E8D7A0B3C42}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B7C2F4A1-3D6E-4B2A-9C5F-1E8D7A0B3C42}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {D4F1A6B3-8C27-4E59-9A1D-6B3F2C8E7A09}
+	EndGlobalSection
+EndGlobal
