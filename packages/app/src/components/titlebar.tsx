@@ -29,7 +29,6 @@ import { useLanguage } from "@/context/language"
 import { useSettings } from "@/context/settings"
 import { WindowsAppMenu } from "./windows-app-menu"
 import { ModeToggle } from "./mode-toggle"
-import { GitHubAuthButton } from "./github-auth"
 import { applyPath, backPath, forwardPath } from "./titlebar-history"
 import { TitlebarTabStrip } from "@/components/titlebar-tab-strip"
 import { makeEventListener } from "@solid-primitives/event-listener"
@@ -625,9 +624,7 @@ export function Titlebar(props: { update?: TitlebarUpdate; debugTools?: { visibl
               data-tauri-drag-region
             >
               <div id="opencode-titlebar-right" class="flex shrink-0 items-center justify-end gap-1" />
-              {/* Keep the account last among app controls; native Windows
-                  caption buttons remain outside this row. */}
-              <GitHubAuthButton />
+              <MobileConnectButton />
               <Show when={windows()}>
                 <div class="shrink-0" style={{ width: windowsControlsWidth() }} />
               </Show>
@@ -669,16 +666,16 @@ function MobileConnectButton() {
   }
 
   return (
-    <TooltipV2 placement="bottom" value={language.t("mobile.connect.title")}>
-      <button
-        type="button"
-        class="relative flex size-7 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted outline-none transition-colors duration-150 ease-out hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] motion-reduce:transition-none"
-        aria-label={language.t("mobile.connect.title")}
-        onClick={open}
-      >
-        <IconV2 name="phone" size="small" />
-      </button>
-    </TooltipV2>
+    <button
+      type="button"
+      class="flex h-7 min-w-6 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-[530] text-v2-icon-icon-muted outline-none transition-colors duration-150 ease-out hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] motion-reduce:transition-none"
+      aria-label={language.t("mobile.connect.title")}
+      title={language.t("mobile.connect.title")}
+      onClick={open}
+    >
+      <IconV2 name="phone" size="small" />
+      <span>{language.t("mobile.connect.title")}</span>
+    </button>
   )
 }
 
@@ -722,7 +719,6 @@ function TitlebarV2Right(props: { state: TitlebarV2RightState }) {
       {/* Session-header actions mount to the left of the account so the avatar
           remains the right anchor even while those actions appear. */}
       <div id="opencode-titlebar-right" class="flex shrink-0 items-center justify-end gap-0" />
-      <GitHubAuthButton />
     </div>
   )
 }
