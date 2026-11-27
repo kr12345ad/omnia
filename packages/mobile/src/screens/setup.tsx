@@ -111,6 +111,10 @@ export function SetupScreen(props: AppScreenProps) {
 
   const stopDeepLinks = onDeepLink((detail) => {
     if (working()) return
+    // Only pairing links reach the setup flow. Other app links (OAuth
+    // callbacks, shared content) arrive here too and must not surface as
+    // pairing errors.
+    if (parsePairingPayload(detail.url) === undefined) return
     setUI("manual", detail.url)
     void connect(detail.url, "manual")
   })

@@ -73,37 +73,30 @@ afterEach(() => {
   Object.defineProperty(process, "platform", { value: platform, configurable: true })
 })
 
-describe("native Account navigation", () => {
-  test("macOS places a direct Account action immediately after Settings", () => {
-    const template = render()
-    const app = submenu(template.find((item) => item.label === copy("desktop.menu.app")))
-    const settings = app.findIndex((item) => item.label === copy("desktop.menu.settings"))
-    const account = app[settings + 1]
-
-    expect(account.label).toBe(copy("desktop.menu.account"))
-    expect(account.enabled).toBe(true)
-    expect(account.submenu).toBeUndefined()
-    expect(template.map((item) => item.label)).not.toContain(copy("desktop.menu.account"))
-    click(account)
-    expect(trigger.mock.calls).toEqual([["settings.account"]])
+describe("no Account navigation", () => {
+  test("omits the Account entry and its command on every platform", () => {
+    for (const os of ["darwin", "win32", "linux"]) {
+      trigger.mockClear()
+      const template = render(os)
+      const labels = template.flatMap(entries).map((item) => item.label)
+      expect(labels).not.toContain("Account")
+      for (const item of template.flatMap(entries)) {
+        if (item.click === undefined) continue
+        click(item)
+      }
+      expect(trigger.mock.calls.map((call) => call[0])).not.toContain("settings.account")
+    }
   })
 
-  for (const os of ["win32", "linux"]) {
-    test(`${os} has an enabled Account action as the first entry in its top-level submenu`, () => {
-      const template = render(os)
-      const group = template.at(-1)
-      expect(group?.label).toBe(copy("desktop.menu.account"))
-      expect(group?.enabled).not.toBe(false)
-      const items = submenu(group)
-      expect(items).toHaveLength(1)
-      expect(items[0].label).toBe(copy("desktop.menu.account"))
-      expect(items[0].enabled).toBe(true)
-      expect(items[0].submenu).toBeUndefined()
-      click(items[0])
-      expect(trigger.mock.calls).toEqual([["settings.account"]])
-      expect(template.find((item) => item.label === copy("desktop.menu.app"))).toBeUndefined()
-    })
-  }
+  test("ignores a translated Account label instead of rendering it", () => {
+    setNativeTranslations({ locale: "de", messages: { ...english.messages, "desktop.menu.account": "Konto" } })
+    for (const os of ["darwin", "win32", "linux"]) {
+      const labels = render(os)
+        .flatMap(entries)
+        .map((item) => item.label)
+      expect(labels).not.toContain("Konto")
+    }
+  })
 
   test("installs navigation immediately, with billing actions and notices owned by the Settings page", () => {
     const labels = render()
@@ -149,26 +142,5 @@ describe("native Account navigation", () => {
     }
     expect(template.length).toBeGreaterThan(1)
     expect(JSON.stringify(template)).not.toContain("Cmd+")
-  })
-
-  test("localizes both the top-level Account label and its action", () => {
-    setNativeTranslations({ locale: "de", messages: { ...english.messages, "desktop.menu.account": "Konto" } })
-    const group = render("linux").at(-1)
-    expect(group?.label).toBe("Konto")
-    expect(submenu(group)[0].label).toBe("Konto")
-    click(submenu(group)[0])
-    expect(trigger.mock.calls).toEqual([["settings.account"]])
-  })
-
-  test("falls back to the shared English Account label for an older native bundle", () => {
-    setNativeTranslations({
-      locale: "de",
-      messages: { ...english.messages, "desktop.menu.account": undefined } as unknown as typeof english.messages,
-    })
-    const app = submenu(render().find((item) => item.label === copy("desktop.menu.app")))
-    const account = app.find((item) => item.label === copy("desktop.menu.account"))
-    expect(account?.enabled).toBe(true)
-    click(account)
-    expect(trigger.mock.calls).toEqual([["settings.account"]])
   })
 })

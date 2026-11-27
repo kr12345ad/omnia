@@ -21,12 +21,7 @@ type Deps = {
 }
 
 export function createMenu(deps: Deps) {
-  const platform = desktopPlatform()
-  const account = accountItem(deps)
-  const template =
-    platform === "macos"
-      ? applicationTemplate(deps, platform)
-      : [...applicationTemplate(deps, platform), { label: account.label, submenu: [account] }]
+  const template = applicationTemplate(deps, desktopPlatform())
   const menu = Menu.buildFromTemplate(template)
   Menu.setApplicationMenu(menu)
 }
@@ -50,7 +45,7 @@ function applicationTemplate(deps: Deps, platform: DesktopMenuPlatform): MenuIte
   })
 }
 
-/** The application menu, with Account under Settings where it belongs. */
+/** The application menu. Account was removed: there is no sign-in anywhere. */
 function appSubmenu(
   entries: readonly DesktopMenuEntry[],
   deps: Deps,
@@ -60,18 +55,10 @@ function appSubmenu(
   const at = settings < 0 ? 0 : settings + 1
   return [
     ...entries.slice(0, at).map((entry) => nativeItem(entry, deps, platform)),
-    accountItem(deps),
     ...entries.slice(at).map((entry) => nativeItem(entry, deps, platform)),
   ]
 }
 
-function accountItem(deps: Deps): MenuItemConstructorOptions {
-  return {
-    label: nativeT("desktop.menu.account") ?? DESKTOP_NATIVE_ENGLISH["desktop.menu.account"],
-    enabled: true,
-    click: () => deps.trigger("settings.account"),
-  }
-}
 
 function nativeItem(entry: DesktopMenuEntry, deps: Deps, platform: DesktopMenuPlatform): MenuItemConstructorOptions {
   if (entry.type === "separator") return { type: "separator" }

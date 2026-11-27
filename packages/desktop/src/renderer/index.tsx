@@ -294,10 +294,9 @@ const createPlatform = (windowState: DesktopWindowState): Platform => {
     legal: window.api.legal,
 
     computers: window.api.computers,
-
     chat: window.api.chat,
-
     computerUse: window.api.computerUse,
+    connections: window.api.connections,
     webrtcPairing: () => window.api.webrtc.pairing(),
 
     browserPanel: window.api.browserPanel,

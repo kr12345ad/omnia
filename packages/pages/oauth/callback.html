@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Omnia OAuth callback</title>
+<!--
+  Omnia OAuth callback receiver (static page, no build step, no external
+  dependencies: no CDN scripts, no stylesheets, no fonts, no fetch calls).
+
+  FLOW
+  ----
+  1. The Omnia app (desktop or mobile) opens the system browser at the
+     provider's authorize URL with:
+       redirect_uri=https://<pages-domain>/oauth/callback.html
+     plus its own PKCE code_challenge and an opaque state value it generated.
+  2. The provider redirects back here with ?code=...&state=... (or with
+     ?error=...&error_description=... when the user declines or something
+     fails upstream).
+  3. This page forwards code+state to the app via its registered deep link:
+       omnia://oauth/callback?code=...&state=...
+     The app validates state and exchanges the code for tokens using the PKCE
+     code_verifier it kept in memory. Validation stays in-app: this page
+     validates nothing and trusts nothing.
+
+  SECURITY PROPERTIES (do not weaken these)
+  ----------------------------------------
+  - This page performs zero network requests of its own: no fetch/XHR, no
+    beacons, no external resources. The authorization code only ever travels
+    from the provider (URL query) to the app (deep link).
+  - It never stores anything: no cookies, no localStorage, no sessionStorage,
+    no IndexedDB, no service worker.
+  - It never sees client secrets, PKCE verifiers, or tokens. Those stay in-app.
+  - Values from the query string are never rendered as visible text and are
+    only placed (URL-encoded) into the deep-link href. Do not add code that
+    echoes code/state into the DOM.
+
+  OPERATOR REGISTRATION (Google example; client IDs live in-app, never here)
+  --------------------------------------------------------------------------
+  1. Google Cloud console -> APIs & Services -> Credentials -> Create
+     Credentials -> OAuth client ID.
+  2. Application type: Web application.
+  3. Under "Authorized redirect URIs" add exactly:
+       https://<pages-domain>/oauth/callback.html
+     where <pages-domain> is where this directory is published
+     (for example <user>.github.io/<repo>). The redirect URI registered here
+     must match the redirect_uri the app sends, character for character.
+  4. Scopes are requested by the app when it builds the authorize URL, not by
+     this page. The Google connector requests:
+       openid email profile
+       https://www.googleapis.com/auth/gmail.readonly
+       https://www.googleapis.com/auth/calendar.readonly
+     Configure the OAuth consent screen for those scopes if Google requires it.
+  5. Put the resulting client ID into the app's sign-in settings
+     (desktop/mobile). Do NOT paste client IDs or secrets into this file.
+
+  MOBILE / DESKTOP HANDLING (already implemented, for reference)
+  -------------------------------------------------------------
+  - Mobile handles omnia:// links via the deep-link installer
+    (packages/mobile/src/platform/deep-links.ts) and the Android manifest
+    accepts the omnia scheme (android/app/src/main/AndroidManifest.xml).
+  - Desktop picks up omnia:// argv entries in the main process
+    (packages/desktop/src/main/index.ts) and registers itself as the default
+    protocol client for "omnia".
+-->
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    margin: 0;
+    padding: 2rem 1.25rem;
+    line-height: 1.5;
+  }
+  main { max-width: 36rem; margin: 0 auto; }
+  .card { border: 1px solid currentColor; border-radius: 0.5rem; padding: 1.25rem 1.5rem; }
+  .ok { font-weight: 600; }
+  .error { font-weight: 600; }
+  #return {
+    display: inline-block;
+    margin-top: 1rem;
+    padding: 0.6rem 1.2rem;
+    border: 1px solid currentColor;
+    border-radius: 0.5rem;
+    text-decoration: none;
+  }
+  code { font-size: 0.9em; }
+  .hint { margin-top: 1rem; font-size: 0.9em; opacity: 0.85; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <p id="status" class="ok">Returning to Omnia&hellip;</p>
+    <a id="return" href="#">Tap to return to Omnia</a>
+    <p id="hint" class="hint">If Omnia does not open automatically, tap the link above. Your browser may ask which app should handle the link &mdash; choose Omnia.</p>
+  </div>
+</main>
+<script>
+(function () {
+  "use strict";
+  var statusEl = document.getElementById("status");
+  var returnEl = document.getElementById("return");
+  var hintEl = document.getElementById("hint");
+
+  function fail(message) {
+    statusEl.textContent = message;
+    statusEl.className = "error";
+    returnEl.style.display = "none";
+    hintEl.textContent = "No information was sent anywhere. Go back to Omnia and try signing in again; Omnia itself will show what went wrong.";
+  }
+
+  var params = new URLSearchParams(window.location.search);
+
+  var providerError = params.get("error");
+  if (providerError) {
+    var detail = params.get("error_description") || params.get("error_uri") || "";
+    fail(
+      "Sign-in was not completed (" + providerError + ")" +
+      (detail ? ": " + detail : ".") +
+      " Omnia received nothing."
+    );
+    return;
+  }
+
+  var code = params.get("code");
+  var state = params.get("state");
+  if (!code || !state) {
+    var missing = [];
+    if (!code) missing.push("code");
+    if (!state) missing.push("state");
+    fail("This page did not receive " + missing.join(" and ") + " from the sign-in provider, so there is nothing to hand to Omnia.");
+    return;
+  }
+
+  // Forward only. Values are percent-encoded; they are never validated here.
+  var target = "omnia://oauth/callback?code=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(state);
+  returnEl.setAttribute("href", target);
+
+  // Automatic handoff. If the OS has no handler for omnia:// (app not
+  // installed, or the browser blocks the navigation), the page stays put and
+  // the visible link above is the manual fallback.
+  window.location.href = target;
+})();
+</script>
+</body>
+</html>

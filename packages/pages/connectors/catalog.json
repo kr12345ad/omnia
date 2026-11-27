@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "connectors": [
+    {
+      "id": "google",
+      "name": "Google",
+      "description": "Gmail and Calendar read access via Google OAuth 2.0 with PKCE. The app opens the system browser at Google's authorize endpoint and receives the authorization code either on a loopback redirect (desktop) or through the statically hosted callback page (hosted-callback). The app validates state and exchanges the code with its in-memory PKCE verifier; tokens never touch static hosting.",
+      "icon": "google",
+      "auth": {
+        "kind": "hosted-callback",
+        "scopes": [
+          "openid",
+          "email",
+          "profile",
+          "https://www.googleapis.com/auth/gmail.readonly",
+          "https://www.googleapis.com/auth/calendar.readonly"
+        ],
+        "docs": "https://developers.google.com/identity/protocols/oauth2"
+      },
+      "docs": "https://developers.google.com/identity/protocols/oauth2"
+    },
+    {
+      "id": "google-chat",
+      "name": "Google Chat",
+      "description": "Post agent turns to Google Chat spaces. Uses chat-channel credentials: a Google Cloud service-account JSON object plus the webhook audience, entered on-device and held by the bundled loopback server. No browser OAuth round-trip; the chat.bot grant is made to the service account in the Google Cloud console (Chat API configuration), not via OAuth scopes here.",
+      "icon": "google-chat",
+      "auth": {
+        "kind": "device",
+        "scopes": [],
+        "docs": "https://developers.google.com/chat"
+      },
+      "docs": "https://developers.google.com/chat"
+    }
+  ]
+}
