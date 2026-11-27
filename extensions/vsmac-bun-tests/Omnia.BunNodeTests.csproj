@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Modern VS for Mac 17.6 build. The installed 17.6.14 IDE is .NET 7 and uses
+    the Microsoft.VisualStudioMac.Sdk build targets (the AddinMaker successor).
+    This is the project that can be built on the machine where this scaffold was
+    prepared: dotnet build Omnia.BunNodeTests.csproj
+
+    For VS for Mac 17.0-17.5 / MonoDevelop 8.1 on Mono/.NET Framework 4.7.2, use
+    Omnia.BunNodeTests.Legacy.csproj instead.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net7.0</TargetFramework>
+    <AssemblyName>Omnia.BunNodeTests</AssemblyName>
+    <RootNamespace>Omnia.BunNodeTests</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <IsAddin>true</IsAddin>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <DebugType>portable</DebugType>
+    <NoWarn>$(NoWarn);CS0618;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudioMac.Sdk" Version="17.5.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Resolves MonoDevelop.UnitTesting.dll from the installed IDE and adds the
+         addin dependency to the generated manifest. MonoDevelop.Core/Ide are
+         added automatically by Microsoft.VisualStudioMac.Sdk. -->
+    <AddinReference Include="MonoDevelop.UnitTesting" />
+  </ItemGroup>
+</Project>

@@ -80,6 +80,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Extensions", "Extensions", 
 		extensions\vscode-omnia-file-icons\package.json = extensions\vscode-omnia-file-icons\package.json
 		extensions\vscode-omnia-file-icons\README.md = extensions\vscode-omnia-file-icons\README.md
 		extensions\vscode-omnia-file-icons\icons\file-icons-mono-icon-theme.json = extensions\vscode-omnia-file-icons\icons\file-icons-mono-icon-theme.json
+		extensions\vsmac-bun-tests\README.md = extensions\vsmac-bun-tests\README.md
+		extensions\vsmac-bun-tests\Omnia.BunNodeTests.csproj = extensions\vsmac-bun-tests\Omnia.BunNodeTests.csproj
+		extensions\vsmac-bun-tests\BunNodeTestProvider.cs = extensions\vsmac-bun-tests\BunNodeTestProvider.cs
+		extensions\vsmac-bun-tests\BunNodeTestProject.cs = extensions\vsmac-bun-tests\BunNodeTestProject.cs
+		extensions\vsmac-bun-tests\Detection\BunNodeProjectDetector.cs = extensions\vsmac-bun-tests\Detection\BunNodeProjectDetector.cs
+		extensions\vsmac-bun-tests\Execution\BunNodeTestRunner.cs = extensions\vsmac-bun-tests\Execution\BunNodeTestRunner.cs
 	EndProjectSection
 EndProject
 Global
