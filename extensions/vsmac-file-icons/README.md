@@ -181,9 +181,15 @@ This project uses `Microsoft.VisualStudioMac.Sdk` 17.5.0, which resolves the
 MonoDevelop addin references from the installed app bundle. If discovery fails,
 pass `/p:VSAppDir="/Applications/Visual Studio.app"`.
 
-If neither `msbuild` nor `dotnet` is on PATH, use **Build** in Visual Studio for
-Mac. This machine has no standalone SDK on PATH; the bundled .NET 7 runtime and
-Roslyn compiler were used only to validate the source.
+`dotnet` is not on PATH on this machine, but a .NET 7 SDK is installed at
+`/usr/local/share/dotnet/dotnet` (SDK 7.0.317). Use it explicitly if needed:
+
+```sh
+/usr/local/share/dotnet/dotnet build Omnia.FileIcons.Net7.csproj -c Release
+```
+
+The SDK build produces `bin/Release/net7.0/Omnia.FileIcons.dll`; use the Pack
+step below for the `.mpack`.
 
 ### Pack
 
@@ -267,6 +273,10 @@ only the target framework, references, and dependency version differ.
   .NET 7 runtime against the installed `MonoDevelop.Core.dll`,
   `MonoDevelop.Ide.dll`, `Xwt.dll` and `Mono.Addins.dll`. Both the
   `NET7_0_OR_GREATER` dependency branch and the legacy 8.1 branch compile.
+- `Omnia.FileIcons.Net7.csproj` builds with the installed .NET 7 SDK at
+  `/usr/local/share/dotnet/dotnet` (SDK 7.0.317, not on PATH): zero errors, two
+  MSB3243 warnings about `System.Security.Cryptography` version unification
+  from `Microsoft.VisualStudioMac.Sdk` 17.5.0.
 - `Mono.Addins.Description.AddinDescription.Read` parses the embedded
   `Manifest.addin.xml` and reports the two expected extension paths:
   `/MonoDevelop/Core/StockIcons` and `/MonoDevelop/Ide/Pads/ProjectPad`.
