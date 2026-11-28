@@ -1,19 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <ExtensionModel>
 	<Runtime>
 		<Import assembly="Omnia.FileIcons.dll" />
 	</Runtime>
 
-	<!-- Register the embedded PNG as a stock icon. ImageService will also pick
-	     up omnia-file-16@2x.png automatically on a Retina display. -->
-	<Extension path="/MonoDevelop/Core/StockIcons">
-		<StockIcon stockid="omnia-monochrome-file" resource="omnia-file-16.png" size="Menu" />
-	</Extension>
-
 	<!-- Add a NodeBuilderExtension to the Solution pad's builder chain. The
 	     core ProjectFileNodeBuilder is registered in the same extension point,
-	     so this runs after it and replaces NodeInfo.Icon. -->
+	     so this runs after it and replaces NodeInfo.Icon with the original
+	     file-icons/vscode glyph for that name or extension. -->
 	<Extension path="/MonoDevelop/Ide/Pads/ProjectPad">
-		<NodeBuilder class="Omnia.FileIcons.MonochromeFileIconNodeBuilder" />
+		<NodeBuilder class="Omnia.FileIcons.FileIconNodeBuilder" />
 	</Extension>
 </ExtensionModel>

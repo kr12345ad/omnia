@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
+using System.Text.Json;
 using MonoDevelop.Ide;
 using MonoDevelop.Ide.Gui.Components;
 using MonoDevelop.Projects;
@@ -8,27 +11,50 @@ using Xwt.Drawing;
 namespace Omnia.FileIcons
 {
 	/// <summary>
-	/// Overrides the icon of every file node in the Solution pad.
+	/// Per-file icons in the Solution pad, retrofitted from the original
+	/// file-icons/vscode package. The package is font-based, so its glyphs were
+	/// rendered to PNGs at build time (script/generate-icons.py) using the
+	/// package's own colors. Nothing here recolors them.
 	///
-	/// MonoDevelop 8.x has no per-file icon service or FileIconService extension
-	/// point. ProjectFileNodeBuilder hardcodes
-	/// IdeServices.DesktopService.GetIconForFile(...), so the only addin-level
-	/// hook is a NodeBuilderExtension in the ProjectPad builder chain. The chain
-	/// is evaluated in order, and this extension is registered after the core
-	/// builders, so assigning NodeInfo.Icon here wins over the MIME/type glyph.
-	///
-	/// IFileItem is implemented by ProjectFile, SystemFile (Show All Files) and
-	/// SolutionFolderFileNode, which covers every file node the Solution pad
-	/// creates without taking a compile-time dependency on the internal
-	/// SystemFile/SolutionFolderFileNode types.
+	/// MonoDevelop has no FileIconService. The supported hook is a
+	/// NodeBuilderExtension appended after the core ProjectFileNodeBuilder, so
+	/// assigning NodeInfo.Icon here replaces the generic MIME glyph.
 	/// </summary>
-	public class MonochromeFileIconNodeBuilder : NodeBuilderExtension
+	public class FileIconNodeBuilder : NodeBuilderExtension
 	{
-		const string IconId = "omnia-monochrome-file";
+		const string ResourcePrefix = "Omnia.FileIcons.icons.";
+		static Dictionary<string, string> byName;
+		static Dictionary<string, string> byExtension;
+		static readonly Dictionary<string, Image> cache = new Dictionary<string, Image> (StringComparer.Ordinal);
 
-		// ImageService owns the image; cache the sized view for the lifetime of
-		// the pad instead of resolving it for every row.
-		static Image icon;
+		static FileIconNodeBuilder ()
+		{
+			try {
+				var assembly = typeof (FileIconNodeBuilder).Assembly;
+				using (var stream = assembly.GetManifestResourceStream ("Omnia.FileIcons.icon-map.json")) {
+					if (stream == null)
+						return;
+					using (var document = JsonDocument.Parse (stream)) {
+						byName = ReadSection (document.RootElement, "fileNames");
+						byExtension = ReadSection (document.RootElement, "fileExtensions");
+					}
+				}
+			} catch {
+				// A missing map only means the default icons stay in place.
+			}
+		}
+
+		static Dictionary<string, string> ReadSection (JsonElement root, string name)
+		{
+			var result = new Dictionary<string, string> (StringComparer.OrdinalIgnoreCase);
+			if (!root.TryGetProperty (name, out var section))
+				return result;
+			foreach (var property in section.EnumerateObject ()) {
+				if (property.Value.ValueKind == JsonValueKind.String)
+					result[property.Name] = property.Value.GetString ();
+			}
+			return result;
+		}
 
 		public override bool CanBuildNode (Type dataType)
 		{
@@ -41,8 +67,7 @@ namespace Omnia.FileIcons
 			if (item == null)
 				return;
 
-			// ProjectFile also represents explicit folder entries. Leave those
-			// with the folder icon; only real files are recoloured.
+			// ProjectFile also represents explicit folder entries.
 			var projectFile = dataObject as ProjectFile;
 			if (projectFile != null && projectFile.Subtype == Subtype.Directory)
 				return;
@@ -51,7 +76,11 @@ namespace Omnia.FileIcons
 			if (string.IsNullOrEmpty (fileName) || Directory.Exists (fileName))
 				return;
 
-			var image = GetIcon ();
+			var definition = DefinitionFor (Path.GetFileName (fileName));
+			if (definition == null)
+				return;
+
+			var image = Load (definition);
 			if (image == null)
 				return;
 
@@ -59,14 +88,42 @@ namespace Omnia.FileIcons
 			nodeInfo.ClosedIcon = image;
 		}
 
-		static Image GetIcon ()
+		static string DefinitionFor (string fileName)
 		{
-			if (icon == null) {
-				var loaded = ImageService.GetIcon (IconId, false);
-				if (loaded != null)
-					icon = loaded.WithSize (16);
+			if (string.IsNullOrEmpty (fileName))
+				return null;
+			var name = fileName.ToLowerInvariant ();
+
+			string definition;
+			if (byName != null && byName.TryGetValue (name, out definition))
+				return definition;
+
+			var dot = name.LastIndexOf ('.');
+			// A leading dot is a dotfile, not an extension.
+			if (dot > 0 && byExtension != null && byExtension.TryGetValue (name.Substring (dot + 1), out definition))
+				return definition;
+
+			return null;
+		}
+
+		static Image Load (string definition)
+		{
+			Image image;
+			if (cache.TryGetValue (definition, out image))
+				return image;
+
+			try {
+				var assembly = typeof (FileIconNodeBuilder).Assembly;
+				using (var stream = assembly.GetManifestResourceStream (ResourcePrefix + definition + ".png")) {
+					if (stream == null)
+						return null;
+					image = Image.FromStream (stream).WithSize (16);
+				}
+			} catch {
+				return null;
 			}
-			return icon;
+			cache[definition] = image;
+			return image;
 		}
 	}
 }

@@ -20,14 +20,19 @@
     <PackageReference Include="Microsoft.VisualStudioMac.Sdk" Version="17.5.0" />
   </ItemGroup>
   <ItemGroup>
+    <Reference Include="Microsoft.macOS">
+      <HintPath>/Applications/Visual Studio.app/Contents/MonoBundle/Microsoft.macOS.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Update="Properties\Manifest.addin.xml">
       <LogicalName>Manifest.addin.xml</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="Resources\omnia-file-16.png">
-      <LogicalName>omnia-file-16.png</LogicalName>
+    <EmbeddedResource Include="Resources\icon-map.json">
+      <LogicalName>Omnia.FileIcons.icon-map.json</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="Resources\omnia-file-16%402x.png">
-      <LogicalName>omnia-file-16@2x.png</LogicalName>
+    <EmbeddedResource Include="Resources\icons\*.png">
+      <LogicalName>Omnia.FileIcons.icons.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 </Project>
