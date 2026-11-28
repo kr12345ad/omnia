@@ -26,13 +26,105 @@ namespace Omnia.Search
 	{
 		Unknown,
 		Bun,
-		Node
+		Node,
+		Jest,
+		Vitest,
+		Mocha,
+		Pytest,
+		Unittest,
+		Cargo,
+		CTest,
+		GoogleTest,
+		Catch2,
+		Doctest,
+		BoostTest,
+		JUnit,
+		KotlinJUnit,
+		XCTest,
+		SwiftTesting,
+		NUnit,
+		XUnit,
+		MSTest,
+		GoTest,
+		RSpec,
+		Minitest,
+		PhpUnit
+	}
+
+	public enum TestLanguage
+	{
+		Unknown,
+		JavaScript,
+		Python,
+		Rust,
+		Cpp,
+		Java,
+		Kotlin,
+		Swift,
+		CSharp,
+		FSharp,
+		Go,
+		Ruby,
+		Php
+	}
+
+	/// <summary>
+	/// How a test is executed. Discovery records this on every case and file so
+	/// the activation path can dispatch without language-specific branching.
+	/// </summary>
+	public enum TestRunnerKind
+	{
+		Unknown,
+		Bun,
+		Node,
+		Jest,
+		Vitest,
+		Mocha,
+		Pytest,
+		Cargo,
+		CTest,
+		Gradle,
+		Maven,
+		Swift,
+		Dotnet,
+		Go,
+		RSpec,
+		Minitest,
+		PhpUnit
 	}
 
 	public enum PackageManager
 	{
 		Npm,
 		Bun
+	}
+
+	/// <summary>
+	/// Runner inputs discovered at index time. The command builder turns this
+	/// into an executable plus ArgumentList; no shell string is ever produced.
+	/// </summary>
+	public sealed class TestCommandData
+	{
+		public TestRunnerKind Runner { get; set; }
+		public string ProjectDirectory { get; set; } = "";
+		public string RelativeFile { get; set; } = "";
+		public string TestName { get; set; } = "";
+		public string ClassName { get; set; } = "";
+		public string BuildDirectory { get; set; } = "";
+		public bool FileLevel { get; set; }
+
+		public TestCommandData Copy ()
+		{
+			return new TestCommandData {
+				Runner = Runner,
+				ProjectDirectory = ProjectDirectory,
+				RelativeFile = RelativeFile,
+				TestName = TestName,
+				ClassName = ClassName,
+				BuildDirectory = BuildDirectory,
+				FileLevel = FileLevel
+			};
+		}
 	}
 
 	/// <summary>
@@ -51,6 +143,9 @@ namespace Omnia.Search
 		public string ScriptName { get; set; } = "";
 		public string TestName { get; set; } = "";
 		public TestFramework Framework { get; set; }
+		public TestLanguage Language { get; set; }
+		public TestRunnerKind Runner { get; set; }
+		public TestCommandData TestCommand { get; set; }
 		public PackageManager PackageManager { get; set; }
 		public string SearchText { get; private set; } = "";
 
@@ -98,7 +193,19 @@ namespace Omnia.Search
 		public string Name { get; set; } = "";
 		public PackageManager Manager { get; set; }
 		public List<ScriptInfo> Scripts { get; } = new List<ScriptInfo> ();
+		public List<string> Dependencies { get; } = new List<string> ();
 		public string TestScript { get; set; } = "";
 		public string BuildScript { get; set; } = "";
+
+		public bool HasDependency (string name)
+		{
+			if (string.IsNullOrEmpty (name))
+				return false;
+			foreach (var dependency in Dependencies) {
+				if (string.Equals (dependency, name, StringComparison.OrdinalIgnoreCase))
+					return true;
+			}
+			return false;
+		}
 	}
 }

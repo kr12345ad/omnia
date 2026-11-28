@@ -1,6 +1,6 @@
 namespace Omnia.Search
 {
-	/// <summary>Test cases: literal test('...')/it('...') names and test files.</summary>
+	/// <summary>Test cases and test files across every supported language.</summary>
 	public sealed class CasesSearchCategory : OmniaSearchCategory
 	{
 		public CasesSearchCategory ()

@@ -21,4 +21,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.VisualStudioMac.Sdk" Version="17.5.0" PrivateAssets="all" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The fixture harness links the pure source files directly and is built
+         as its own console project; it must not become part of the addin. -->
+    <Compile Remove="tests/**/*.cs" />
+  </ItemGroup>
 </Project>

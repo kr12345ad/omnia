@@ -77,6 +77,18 @@ namespace Omnia.Search
 		public static string Npm => Resolve ("npm");
 		public static string Git => Resolve ("git") ?? (File.Exists ("/usr/bin/git") ? "/usr/bin/git" : null);
 		public static string Dotnet => Resolve ("dotnet");
+		public static string Python3 => Resolve ("python3") ?? Resolve ("python");
+		public static string Cargo => Resolve ("cargo");
+		public static string Ctest => Resolve ("ctest");
+		public static string Gradle => Resolve ("gradle");
+		public static string Maven => Resolve ("mvn");
+		public static string Swift => Resolve ("swift") ?? (File.Exists ("/usr/bin/swift") ? "/usr/bin/swift" : null);
+		public static string Go => Resolve ("go");
+		public static string Ruby => Resolve ("ruby") ?? (File.Exists ("/usr/bin/ruby") ? "/usr/bin/ruby" : null);
+		public static string Bundle => Resolve ("bundle");
+		public static string Php => Resolve ("php");
+		public static string PhpUnit => Resolve ("phpunit");
+		public static string RSpec => Resolve ("rspec");
 		public static string Open => File.Exists ("/usr/bin/open") ? "/usr/bin/open" : Resolve ("open");
 
 		public static string ScriptRunner (PackageManager manager)
@@ -103,7 +115,10 @@ namespace Omnia.Search
 		public static string BuildPath ()
 		{
 			var directories = new List<string> ();
-			foreach (var path in new[] { Bun, Node, Npm, Git, Dotnet }) {
+			foreach (var path in new[] {
+				Bun, Node, Npm, Git, Dotnet, Python3, Cargo, Ctest, Gradle, Maven,
+				Swift, Go, Ruby, Bundle, Php, PhpUnit, RSpec
+			}) {
 				if (!string.IsNullOrEmpty (path))
 					PathUtil.AddUnique (directories, PathUtil.DirectoryName (path));
 			}
@@ -126,6 +141,20 @@ namespace Omnia.Search
 			case "npm": return "OMNIA_NPM_PATH";
 			case "git": return "OMNIA_GIT_PATH";
 			case "dotnet": return "OMNIA_DOTNET_PATH";
+			case "python":
+			case "python3": return "OMNIA_PYTHON_PATH";
+			case "cargo": return "OMNIA_CARGO_PATH";
+			case "ctest": return "OMNIA_CTEST_PATH";
+			case "cmake": return "OMNIA_CMAKE_PATH";
+			case "gradle": return "OMNIA_GRADLE_PATH";
+			case "mvn": return "OMNIA_MAVEN_PATH";
+			case "swift": return "OMNIA_SWIFT_PATH";
+			case "go": return "OMNIA_GO_PATH";
+			case "ruby": return "OMNIA_RUBY_PATH";
+			case "bundle": return "OMNIA_BUNDLE_PATH";
+			case "php": return "OMNIA_PHP_PATH";
+			case "phpunit": return "OMNIA_PHPUNIT_PATH";
+			case "rspec": return "OMNIA_RSPEC_PATH";
 			default: return null;
 			}
 		}
@@ -160,8 +189,25 @@ namespace Omnia.Search
 				Path.Combine (home, ".local", "bin"),
 				Path.Combine (home, ".asdf", "shims"),
 				Path.Combine (home, ".npm-global", "bin"),
+				Path.Combine (home, ".cargo", "bin"),
+				Path.Combine (home, "go", "bin"),
+				Path.Combine (home, ".pyenv", "shims"),
+				Path.Combine (home, ".rbenv", "shims"),
+				Path.Combine (home, ".swiftly", "bin"),
+				Path.Combine (home, ".dotnet"),
+				Path.Combine (home, ".sdkman", "candidates", "gradle", "current", "bin"),
+				Path.Combine (home, ".sdkman", "candidates", "maven", "current", "bin"),
+				Path.Combine (home, ".sdkman", "candidates", "java", "current", "bin"),
 				"/opt/homebrew/bin",
+				"/opt/homebrew/opt/php/bin",
+				"/opt/homebrew/opt/maven/bin",
+				"/opt/homebrew/opt/gradle/bin",
+				"/opt/homebrew/opt/go/libexec/bin",
 				"/usr/local/bin",
+				"/usr/local/opt/php/bin",
+				"/usr/local/opt/maven/bin",
+				"/usr/local/opt/gradle/bin",
+				"/usr/local/go/bin",
 				"/opt/local/bin",
 				"/usr/local/share/dotnet",
 				"/usr/bin"
@@ -169,6 +215,7 @@ namespace Omnia.Search
 
 			AddVersionedDirectories (directories, Path.Combine (home, ".nvm", "versions", "node"));
 			AddVersionedDirectories (directories, Path.Combine (home, ".fnm", "node-versions"));
+			AddVersionedDirectories (directories, Path.Combine (home, ".gem", "ruby"));
 
 			foreach (var directory in directories) {
 				if (Directory.Exists (directory))

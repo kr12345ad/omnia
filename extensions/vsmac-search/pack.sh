@@ -11,7 +11,7 @@ command -v "$DOTNET" >/dev/null 2>&1 || DOTNET=/usr/local/share/dotnet/dotnet
 OUT="bin/Release/net7.0"
 cat > "$OUT/addin.info" <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
-<Addin id="Search" version="0.1" namespace="Omnia" name="Omnia Search" author="Omnia" description="Adds an Omnia category to the Visual Studio for Mac Search solution box. It indexes package scripts, test names, and workspace commands, then runs the selected item with intent-aware fuzzy matching." category="IDE extensions">
+<Addin id="Search" version="0.1" namespace="Omnia" name="Omnia Search" author="Omnia" description="Adds an Omnia category to the Visual Studio for Mac Search solution box. It indexes package scripts and test cases across Python, Rust, C/C++, JVM, Swift, .NET, Go, Ruby, PHP, and JavaScript, then runs the selected item with intent-aware fuzzy matching." category="IDE extensions">
   <Runtime>
     <Import assembly="Omnia.Search.dll" />
   </Runtime>

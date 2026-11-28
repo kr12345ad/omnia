@@ -52,6 +52,15 @@ namespace Omnia.Search
 					}
 				}
 
+				foreach (var section in new[] { "dependencies", "devDependencies", "peerDependencies" }) {
+					if (!root.TryGetProperty (section, out var dependencies) || dependencies.ValueKind != JsonValueKind.Object)
+						continue;
+					foreach (var property in dependencies.EnumerateObject ()) {
+						if (!string.IsNullOrEmpty (property.Name))
+							info.Dependencies.Add (property.Name);
+					}
+				}
+
 				info.Manager = DetectManager (info.Directory, packageManager);
 			} catch (Exception) {
 				// package.json is user input. A malformed file contributes no

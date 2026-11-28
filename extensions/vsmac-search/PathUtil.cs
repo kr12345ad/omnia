@@ -11,6 +11,10 @@ namespace Omnia.Search
 			get { return Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal; }
 		}
 
+		public static StringComparer Comparer {
+			get { return Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal; }
+		}
+
 		public static bool IsUnder (string path, string directory)
 		{
 			if (string.IsNullOrEmpty (path) || string.IsNullOrEmpty (directory))
@@ -81,6 +85,14 @@ namespace Omnia.Search
 			} catch {
 				return "";
 			}
+		}
+
+		public static string RootName (string root)
+		{
+			if (string.IsNullOrEmpty (root))
+				return "";
+			var name = FileName (TrimSeparator (root));
+			return string.IsNullOrEmpty (name) ? root : name;
 		}
 
 		public static string ExpandHome (string path)

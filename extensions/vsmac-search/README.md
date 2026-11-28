@@ -22,32 +22,47 @@ Resolution order:
 2. `~/.config/omnia/search-categories.conf`, one `key=value` per line
    (`cases=Scenarios`).
 3. Defaults: `Cases`, `Tasks`, `Commands`.
-- **How to open:** use the IDE's existing **Search solution** box. There is no
-  separate menu item, floating window, or keybinding; the category appears
-  alongside the built-in search providers.
 
-## What it indexes
+Use the IDE's existing **Search solution** box. There is no separate menu item,
+floating window, or keybinding; the category appears alongside the built-in
+search providers.
+
+## Coverage matrix
 
 The index is built lazily on the first search and cached for about five
 seconds. It scans each open workspace root and skips heavy/generated
 directories such as `node_modules`, `.git`, `dist`, `build`, `out`, `bin`,
-`obj`, `coverage`, `Pods`, `Library`, and `target`.
+`obj`, `target`, `Pods`, `Library`, `.venv`, `vendor`, and `__pycache__`.
 
-1. **Package scripts**: every script in every `package.json` becomes a `task`
-   entry. The package directory is the working directory.
-2. **Test files**: files whose names contain `.test.` or `.spec.` become
-   `test file` entries.
-3. **Literal test names**: `test('...')`, `it('...')`, and the
-   `.only`/`.skip`/`.todo`/`.concurrent`/`.failing` modifiers are recognized
-   with a small regex. Skipped and todo tests are not indexed.
-4. **Framework detection**: `bun:test` imports mark a test as Bun; `node:test`
-   imports mark it as Node. Otherwise a Bun lockfile marks the package as Bun.
-   Unknown tests prefer Bun when it is installed, then Node.
-5. **Workspace commands**: build, rebuild, run all tests, and git status.
+| Language | Test file discovery | Cases extracted | Project markers | Runner |
+| --- | --- | --- | --- | --- |
+| JavaScript/TypeScript | `.test.` / `.spec.` files, `test/`, `tests/`, `__tests__/` | `test('...')`, `it('...')` and `.only`/`.skip`/`.todo`/`.concurrent`/`.failing` | `package.json` | Bun, Node, Jest, Vitest, Mocha |
+| Python | `test_*.py`, `*_test.py`, `test/`, `tests/` | `def test_*`, `class Test*`, `unittest.TestCase` classes | `pyproject.toml`, `setup.cfg`, `pytest.ini` | pytest |
+| Rust | all `.rs` files (inline unit tests), `tests/` | `#[test]`, `#[tokio::test]`, `#[async_std::test]`, `#[actix_rt::test]`, `#[rstest]`, `fn` | `Cargo.toml` | cargo test |
+| C/C++ | `CMakeLists.txt`, test-like `.c`/`.cc`/`.cpp`/`.cxx`/headers, `test/`, `tests/` | CTest `add_test(NAME ...)`, GoogleTest `TEST`/`TEST_F`/`TEST_P`, Catch2 and doctest `TEST_CASE`, Boost.Test `BOOST_AUTO_TEST_CASE` | `CMakeLists.txt` | ctest |
+| Java | `src/test/**`, `*Test.java`, `*Tests.java`, `*IT.java`, `*Spec.java` | JUnit `@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory`, `@TestTemplate` | `build.gradle`, `build.gradle.kts`, `pom.xml` | Gradle, Maven |
+| Kotlin | `src/test/**`, `*Test.kt`, `*Tests.kt`, `*Spec.kt` | JUnit `@Test` on `fun`, including backtick names | `build.gradle`, `build.gradle.kts`, `pom.xml` | Gradle, Maven |
+| Swift | `Tests/**`, `*Tests.swift`, `*Test.swift` | XCTest `func test...`, Swift Testing `@Test` | `Package.swift` | swift test |
+| C# | test projects, `*Test.cs`, `*Tests.cs`, `*Spec.cs` | NUnit `[Test]`/`[TestCase]`, xUnit `[Fact]`/`[Theory]`, MSTest `[TestMethod]` | `*.csproj`, `*.sln`/`*.slnx` | dotnet test |
+| F# | test projects, `*Test.fs`, `*Tests.fs` | NUnit `[<Test>]`, xUnit `[<Fact>]`/`[<Theory>]`, MSTest `[<TestMethod>]` | `*.fsproj`, `*.sln`/`*.slnx` | dotnet test |
+| Go | `*_test.go` | `func Test...` (`TestMain` excluded) | `go.mod` | go test |
+| Ruby | `*_spec.rb`, `*_test.rb`, `spec/`, `test/` | RSpec `it`/`specify`/`describe`/`context`, Minitest `def test_` | `Gemfile`, `.rspec` | RSpec, Minitest |
+| PHP | `*Test.php`, `test/`, `tests/` | PHPUnit `function test...`, `#[Test]`, `/** @test */` | `composer.json` | PHPUnit |
 
-This is deliberately a lightweight scanner, not a JavaScript parser. Dynamic
-test names, `test.each` tables, and helper-generated tests fall back to a
-file-level entry.
+Each test file also gets a file-level entry, so a file with dynamic,
+table-driven, or generated test names remains runnable. Case subtitles include
+the language, relative file and line, and project label, for example:
+
+```
+python test - tests/test_math.py:4 - billing-service (services/billing)
+rust test - src/lib.rs:12 - fixture_rust
+c/c++ test - tests/math_test.cpp:3 - fixture_cpp
+```
+
+Project roots are the nearest language-appropriate marker above each test file,
+so nested Python/Rust/Java/Swift/.NET projects run in their own directory
+instead of the workspace root. `package.json` scripts still appear as `task`
+entries.
 
 ## Intent grammar
 
@@ -67,7 +82,7 @@ string with no tag.
 | `rebuild` | rebuild | Rebuild workspace command |
 | `run tests` / `test all` | test all | Run all tests command |
 | `git status` / `status` / `git:` | git | Git status command |
-| anything else | plain | Fuzzy match across all entries |
+| anything else | plain | Fuzzy match across all entries, all languages |
 
 `npm run build` and `bun run build` are accepted as task intent and normalize
 to the script name `build`.
@@ -89,50 +104,104 @@ synonyms, and fuzzy token scoring.
 
 Selecting a result starts one child process with `ProcessStartInfo.ArgumentList`
 and `UseShellExecute = false`. User input is never concatenated into a shell
+command. Regex-based filters are escaped, and every test name remains one
+argument, so names containing spaces or shell-looking text cannot inject a
 command.
 
-- `test <name>`: `bun test -t "<escaped name>" <file>` in the package
-  directory, or `node --test --test-name-pattern "<escaped name>" <file>` for
-  Node tests.
-- `task <name>`: `bun run <script>` or `npm run <script>` in the package
-  directory.
-- `build` / `rebuild`: the root package's `build` script, otherwise
-  `dotnet build` on a root `.sln`/`.slnx` (`--no-incremental` for rebuild).
-- `run tests`: the root `test` script, otherwise `bun test`, otherwise
-  `node --test`.
-- `git status`: `git status --short --branch`.
+| Runner | Case command | File-level command |
+| --- | --- | --- |
+| Bun | `bun test -t "<escaped name>" <file>` | `bun test <file>` |
+| Node | `node --test --test-name-pattern "<escaped name>" <file>` | `node --test <file>` |
+| Jest | `jest -t "<escaped name>" <file>` (local `node_modules/.bin/jest` preferred) | `jest <file>` |
+| Vitest | `vitest run -t "<escaped name>" <file>` (local binary preferred) | `vitest run <file>` |
+| Mocha | `mocha --grep "<escaped name>" <file>` (local binary preferred) | `mocha <file>` |
+| pytest | `python3 -m pytest -q -k "<name>"` in the project directory | `python3 -m pytest -q <relative file>` |
+| cargo | `cargo test <name>` | `cargo test` |
+| ctest | `ctest --output-on-failure -R "<escaped name>"` in the build directory | `ctest --output-on-failure` |
+| Gradle | `./gradlew test --tests "<name>"` (or `gradle`) | `./gradlew test --tests "<class>"` |
+| Maven | `mvn -Dtest=<name> test` (or `./mvnw`) | `mvn -Dtest=<class> test` |
+| Swift | `swift test --filter <name>` | `swift test --filter <class>` |
+| .NET | `dotnet test --filter "<name>"` | `dotnet test --filter "<class>"` |
+| Go | `go test -run ^<escaped name>$ ./...` | `go test ./...` |
+| RSpec | `bundle exec rspec -e "<name>"` (or `rspec`) | `bundle exec rspec <file>` |
+| Minitest | `ruby -Itest <file> -n <name>` | `ruby -Itest <file>` |
+| PHPUnit | `vendor/bin/phpunit --filter "<name>"` (or `phpunit`) | `vendor/bin/phpunit <file>` |
+
+CTest uses `build`, `cmake-build-debug`, `cmake-build-release`,
+`out/build`, or `.build` when present. If no build directory exists, the result
+shows a hint instead of running ctest from the source directory.
+
+`run tests` detects the root project type and runs its test command:
+`Cargo.toml` → `cargo test`, Python markers → `python3 -m pytest -q`,
+`CMakeLists.txt` → ctest in the build directory, Gradle/Maven, Swift,
+`go.mod` → `go test ./...`, Ruby, PHPUnit, .NET, then Bun/Node as a fallback.
+A root `package.json` test script still wins.
+
+`build` / `rebuild` use the root package's `build` script, otherwise
+`dotnet build` on a root `.sln`/`.slnx` (`--no-incremental` for rebuild).
 
 Output is captured for up to 120 seconds, then shown in a `MessageService`
 dialog with the command, directory, exit status, and up to about 8000
 characters of stdout/stderr. A timeout kills the process tree.
 
-## Robustness
+## Tool lookup
+
+Tool lookup checks explicit overrides, then `PATH`, then common Homebrew,
+Cargo, Go, pyenv, rbenv, SDKMAN, Bun, nvm, fnm, Volta, asdf, .NET, and system
+locations:
+
+| Tool | Override |
+| --- | --- |
+| Bun / Node / npm | `OMNIA_BUN_PATH` / `OMNIA_NODE_PATH` / `OMNIA_NPM_PATH` |
+| Git / dotnet | `OMNIA_GIT_PATH` / `OMNIA_DOTNET_PATH` |
+| Python 3 / pytest | `OMNIA_PYTHON_PATH` |
+| cargo / ctest / cmake | `OMNIA_CARGO_PATH` / `OMNIA_CTEST_PATH` / `OMNIA_CMAKE_PATH` |
+| gradle / mvn | `OMNIA_GRADLE_PATH` / `OMNIA_MAVEN_PATH` |
+| swift / go | `OMNIA_SWIFT_PATH` / `OMNIA_GO_PATH` |
+| ruby / bundle / rspec | `OMNIA_RUBY_PATH` / `OMNIA_BUNDLE_PATH` / `OMNIA_RSPEC_PATH` |
+| php / phpunit | `OMNIA_PHP_PATH` / `OMNIA_PHPUNIT_PATH` |
+
+## Fixtures
+
+`tests/Omnia.Search.Fixtures` is a console harness that links the pure addin
+sources and creates temporary workspaces for every supported language. It
+asserts discovery, project-root selection, subtitles, runner kind, executable,
+arguments, working directory, and missing-tool hints.
+
+It also runs real commands when the toolchain exists:
+
+- Python: `python3 -m pytest -q -k test_add`
+- Rust: `cargo test test_add`
+- JavaScript: `bun test -t adds <file>`
+
+Run it with:
+
+```sh
+cd extensions/vsmac-search
+./tests/run.sh
+```
+
+The harness uses `dotnet` from `PATH`, or `/usr/local/share/dotnet/dotnet` when
+the GUI-style PATH does not include the SDK.
+
+## Robustness and limits
 
 - No workspace: the category reports no results and does not throw.
-- No Bun or Node: the affected result says the runner is missing, and
-  activating it shows install/path hints instead of crashing.
+- Missing runner: the affected result says which tool is missing and how to
+  install or point to it; activation shows the hint instead of crashing.
 - No Git: the git result shows an install hint.
 - The addin does not depend on `gh` at all.
 - Missing or malformed `package.json` files contribute no scripts; file and
   test detection continue.
 - Indexing has directory/file/test-name caps so a very large workspace cannot
   stall the search box indefinitely.
-
-Tool lookup checks `OMNIA_BUN_PATH`, `OMNIA_NODE_PATH`, `OMNIA_NPM_PATH`,
-`OMNIA_GIT_PATH`, and `OMNIA_DOTNET_PATH`, then `PATH`, then common Homebrew,
-Bun, nvm, fnm, Volta, asdf, and system locations.
-
-## Limits
-
-- Test discovery is a literal regex scan, not a JavaScript parser. Dynamic
-  names, `test.each`, and helper-generated tests fall back to a file-level
-  entry.
-- Only Bun and npm are used to run package scripts. A pnpm/yarn-only workspace
-  falls back to npm, which may not reproduce its intended script environment.
-- Only Bun and Node test runners are supported. Other runners are expected to
-  be wrapped by a package `test` script.
-- The index is intentionally capped; very large monorepos may omit deep files
-  or extra test names.
+- Test discovery is a set of literal regex scanners, not full language parsers.
+  Dynamic names, generated tests, and table-driven tests fall back to a
+  file-level entry.
+- CTest needs a configured build directory; CMake configure/build is not
+  performed by the addin.
+- Test-all uses root-level project markers; nested projects can still be run
+  case-by-case from their own Cases entries.
 
 ## Build and package
 
@@ -156,16 +225,20 @@ for Mac is left to the owner.
 ## Files
 
 - `OmniaSearchCategory.cs`: SearchCategory implementation, result activation,
-  output messages, cache.
-- `SearchIndex.cs`: workspace scan, package/test entries, commands, matching.
-- `SearchModel.cs`: entry and package model.
+  runner dispatch, output messages, cache.
+- `SearchIndex.cs`: workspace scan, project/test entries, commands, matching.
+- `SearchModel.cs`: entry, package, language, runner, and command-data models.
+- `TestSourceParser.cs`: literal test-name extraction for every language.
+- `TestFileClassifier.cs`: test-file and language classification.
+- `TestProjectLocator.cs`: nearest project marker resolution.
+- `TestCommandBuilder.cs`: runner kind → executable + ArgumentList.
 - `IntentParser.cs`: tag and space-prefix grammar.
 - `FuzzyMatcher.cs`: lexical scoring.
-- `TestSourceParser.cs`: literal test-name extraction.
-- `PackageJsonReader.cs`: scripts, package name, package manager detection.
+- `PackageJsonReader.cs`: scripts, package name, dependencies, manager detection.
 - `WorkspaceLocator.cs`: workspace root discovery.
-- `ToolResolver.cs`: Bun/Node/npm/Git/dotnet lookup.
+- `ToolResolver.cs`: tool lookup and PATH construction.
 - `CommandRunner.cs`: argument-list process execution, capture, timeout.
+- `tests/Omnia.Search.Fixtures`: multi-language fixture harness.
 - `Properties/Manifest.addin.xml`: SearchCategories extension.
 - `Properties/AddinInfo.cs`: addin metadata and Core/Ide 17.6 dependencies.
 - `pack.sh`: build, addin.info, mpack.
