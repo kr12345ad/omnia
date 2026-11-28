@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExtensionModel>
+	<Runtime>
+		<Import assembly="Omnia.Search.dll" />
+	</Runtime>
+
+	<!-- Adds the "Omnia" category to the IDE's existing Search solution box.
+	     The category supplies ranked results and activates them; the IDE owns
+	     the toolbar UI and the results popup. -->
+	<Extension path="/MonoDevelop/Ide/SearchCategories">
+		<Class class="Omnia.Search.OmniaSearchCategory" />
+	</Extension>
+</ExtensionModel>
