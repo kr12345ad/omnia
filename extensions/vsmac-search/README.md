@@ -5,11 +5,23 @@ floating window and does not replace the toolbar search. The IDE owns the search
 field and results popup; this addin contributes ranked results and runs the
 selected item.
 
-- **Category name:** `Omnia`
-- **Tags:** `test`, `task`, `run`, `build`, `git`
+- **Categories:** `Cases` (tests), `Tasks` (package scripts), `Commands`
+  (build/test-all/git). Names are configurable, not hardcoded.
+- **Tags:** `test`/`case`/`spec`, `task`/`script`, `build`/`git`, plus `run`
+  across all three.
 - **Target host:** Visual Studio for Mac 17.6.14, .NET 7 addin host
-- **Entry point:** `Omnia.Search.OmniaSearchCategory`, registered at
-  `/MonoDevelop/Ide/SearchCategories`
+- **Entry points:** `CasesSearchCategory`, `TasksSearchCategory`,
+  `CommandsSearchCategory`, registered at `/MonoDevelop/Ide/SearchCategories`
+
+## Category names
+
+Resolution order:
+
+1. Environment: `OMNIA_SEARCH_CASES_NAME`, `OMNIA_SEARCH_TASKS_NAME`,
+   `OMNIA_SEARCH_COMMANDS_NAME`.
+2. `~/.config/omnia/search-categories.conf`, one `key=value` per line
+   (`cases=Scenarios`).
+3. Defaults: `Cases`, `Tasks`, `Commands`.
 - **How to open:** use the IDE's existing **Search solution** box. There is no
   separate menu item, floating window, or keybinding; the category appears
   alongside the built-in search providers.

@@ -18,7 +18,7 @@ namespace Omnia.Search
 	/// this class only supplies ranked results and runs the selected command.
 	/// No AppKit, Xwt, or window code lives in this addin.
 	/// </summary>
-	public sealed class OmniaSearchCategory : SearchCategory
+	public class OmniaSearchCategory : SearchCategory
 	{
 		const int CacheSeconds = 5;
 		const int MaxResults = 40;
@@ -31,18 +31,29 @@ namespace Omnia.Search
 		static DateTime cacheTime = DateTime.MinValue;
 		static string cacheSignature = "";
 
-		public OmniaSearchCategory () : base ("Omnia")
+		readonly EntryKind[] kinds;
+		readonly string[] tags;
+
+		public OmniaSearchCategory (string name, EntryKind[] kinds, string[] tags) : base (name)
 		{
+			this.kinds = kinds;
+			this.tags = tags;
 			sortOrder = SearchInSolutionOrder;
 		}
 
 		public override string[] Tags {
-			get { return IntentParser.Tags; }
+			get { return tags; }
 		}
 
 		public override bool IsValidTag (string tag)
 		{
-			return IntentParser.IsKnownTag (tag);
+			if (string.IsNullOrEmpty (tag))
+				return false;
+			foreach (var known in tags) {
+				if (string.Equals (known, tag, StringComparison.OrdinalIgnoreCase))
+					return true;
+			}
+			return false;
 		}
 
 		public override async Task GetResults (
@@ -56,7 +67,7 @@ namespace Omnia.Search
 				if (token.IsCancellationRequested)
 					return;
 
-				var matches = SearchIndex.Match (index, query, MaxResults);
+				var matches = SearchIndex.Match (index, query, MaxResults, kinds);
 				for (int i = 0; i < matches.Count; i++) {
 					if (token.IsCancellationRequested)
 						return;

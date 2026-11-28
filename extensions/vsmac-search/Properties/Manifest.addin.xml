@@ -4,10 +4,12 @@
 		<Import assembly="Omnia.Search.dll" />
 	</Runtime>
 
-	<!-- Adds the "Omnia" category to the IDE's existing Search solution box.
-	     The category supplies ranked results and activates them; the IDE owns
-	     the toolbar UI and the results popup. -->
+	<!-- Categories for the IDE's existing Search solution box. Labels come from
+	     SearchCategoryNames (env or ~/.config/omnia/search-categories.conf), so
+	     nothing here hardcodes a visible name. -->
 	<Extension path="/MonoDevelop/Ide/SearchCategories">
-		<Class class="Omnia.Search.OmniaSearchCategory" />
+		<Class class="Omnia.Search.CasesSearchCategory" />
+		<Class class="Omnia.Search.TasksSearchCategory" />
+		<Class class="Omnia.Search.CommandsSearchCategory" />
 	</Extension>
 </ExtensionModel>

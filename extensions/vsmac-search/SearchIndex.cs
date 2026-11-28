@@ -173,7 +173,7 @@ namespace Omnia.Search
 			}
 		}
 
-		public static List<SearchEntry> Match (SearchIndex index, ParsedQuery query, int maxResults)
+		public static List<SearchEntry> Match (SearchIndex index, ParsedQuery query, int maxResults, EntryKind[] kinds = null)
 		{
 			var result = new List<SearchEntry> ();
 			if (index == null || index.Entries.Count == 0)
@@ -181,6 +181,8 @@ namespace Omnia.Search
 
 			var scored = new List<ScoredEntry> ();
 			foreach (var entry in index.Entries) {
+				if (kinds != null && Array.IndexOf (kinds, entry.Kind) < 0)
+					continue;
 				if (!MatchesIntent (entry, query.Intent))
 					continue;
 				var score = FuzzyMatcher.Score (query.Argument, entry);
