@@ -69,10 +69,21 @@ namespace Omnia.BunNodeTests
 				} else if (testCase.IsFallback) {
 					result = run.ToUnitTestResult ();
 				} else if (run.Tests.Count == 0 && run.HasSummary) {
-					result = UnitTestResult.CreateInconclusive (
-						"The runner reported only aggregate counts, so this test could not be mapped individually.");
-					result.Inconclusive = 1;
-					result.ConsoleOutput = run.Output;
+					// A suite-level failure (missing module, syntax error, failed
+					// before hook) reports only aggregate counts. Every case in the
+					// file failed to run, so show failure — not inconclusive.
+					if (run.SummaryFailed + run.SummaryErrors > 0) {
+						var failure = UnitTestResult.CreateFailure (
+							"The test file failed before individual results were reported.", null);
+						failure.Failures = 1;
+						failure.ConsoleOutput = run.Output;
+						result = failure;
+					} else {
+						result = UnitTestResult.CreateInconclusive (
+							"The runner reported only aggregate counts, so this test could not be mapped individually.");
+						result.Inconclusive = 1;
+						result.ConsoleOutput = run.Output;
+					}
 				} else if (run.Tests.Count == 0) {
 					result = run.ToUnitTestResult ();
 				} else {

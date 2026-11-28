@@ -51,18 +51,19 @@ namespace Omnia.BunNodeTests
 
 		static string GetRoot (WorkspaceObject entry)
 		{
+			// Scan the topmost solution/workspace so every nested package is found
+			// no matter which node the Tests pad happens to ask about.
 			var project = entry as Project;
-			if (project != null)
+			if (project != null) {
+				var parent = project.ParentSolution;
+				if (parent != null && !string.IsNullOrEmpty (parent.BaseDirectory.ToString ()))
+					return parent.BaseDirectory.ToString ();
 				return project.BaseDirectory.ToString ();
+			}
 
 			var solution = entry as Solution;
 			if (solution != null)
 				return solution.BaseDirectory.ToString ();
-
-			// SolutionFolder is intentionally not handled here. The built-in
-			// SolutionFolderTestGroup already walks nested folders/projects; adding
-			// a folder group would scan the solution root twice in mixed solutions.
-			// A JS-only solution is handled by the Solution/Workspace branch below.
 
 			var workspace = entry as Workspace;
 			if (workspace != null)

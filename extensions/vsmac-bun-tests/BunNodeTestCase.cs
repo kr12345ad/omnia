@@ -70,7 +70,11 @@ namespace Omnia.BunNodeTests
 			}
 
 			var filter = sourceName;
-			var request = RunRequest.ForFile (file.Plan, file.AbsolutePath, filter);
+			// Run the whole file, not `-t <name>`. Bun marks every filtered-out
+			// test as skipped, so per-case filtering made the pad look like it
+			// skipped tests that were never run. Whole-file runs report every
+			// test and we pick this case's result out of them.
+			var request = RunRequest.ForFile (file.Plan, file.AbsolutePath, null);
 			var run = BunNodeTestRunner.Run (request, testContext.Monitor, testContext.Monitor.CancellationToken);
 
 			if (run.Canceled || run.TimedOut || !run.Started)

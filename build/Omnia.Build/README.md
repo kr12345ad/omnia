@@ -9,7 +9,8 @@ not separate projects.
 ## Requirements
 
 - Visual Studio 2022 with the **.NET desktop development** workload (MSBuild +
-  .NET SDK).
+  .NET SDK). The wrapper targets **net7.0** by default because VS for Mac 17.6
+  ships .NET 7; pass `-p:TargetFramework=net10.0` on a modern SDK.
 - [Bun](https://bun.sh) 1.3+ on `PATH` (`bun --version` in a terminal).
 - Optional, for Android: JDK 21 and the Android SDK.
 - Optional, for Windows packaging: the Windows build tools electron-builder
