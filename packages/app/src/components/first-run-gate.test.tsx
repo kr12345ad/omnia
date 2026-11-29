@@ -201,12 +201,17 @@ afterAll(() => {
 })
 
 describe.skipIf(isServer)("first-run gate", () => {
-  test("renders the app without an account when signed out", async () => {
+  test("blocks the app until signed in", async () => {
     const app = mountGate()
     await settle()
 
-    expect(app.container.querySelector("[data-testid=app]")).not.toBeNull()
-    expect(app.container.querySelector("[data-component=first-run-gate]")).toBeNull()
+    expect(app.container.querySelector("[data-testid=app]")).toBeNull()
+    const gate = app.container.querySelector("[data-component=first-run-gate]")
+    expect(gate).not.toBeNull()
+    expect(gate!.textContent).toContain("ui.github.signInTitle")
+    expect(gate!.textContent).toContain("ui.github.continue")
+    expect(gate!.textContent).toContain("ui.google.continue")
+    expect(app.container.querySelectorAll("button").length).toBe(2)
     app.unmount()
   })
 
@@ -220,7 +225,36 @@ describe.skipIf(isServer)("first-run gate", () => {
     app.unmount()
   })
 
-  test("stays in the app after the session signs out", async () => {
+  test("signs in through the gate and reveals the app", async () => {
+    const app = mountGate()
+    await settle()
+
+    const buttons = app.container.querySelectorAll("button")
+    expect(buttons.length).toBe(2)
+    buttons[1]!.click()
+    await settle()
+
+    expect(state.signInProviders).toEqual(["google"])
+    expect(state.status.authenticated).toBe(true)
+    expect(app.container.querySelector("[data-testid=app]")).not.toBeNull()
+    expect(app.container.querySelector("[data-component=first-run-gate]")).toBeNull()
+    app.unmount()
+  })
+
+  test("shows an error when sign-in fails", async () => {
+    state.signInError = new Error("The control plane is unreachable.")
+    const app = mountGate()
+    await settle()
+
+    app.container.querySelectorAll("button")[0]!.click()
+    await settle()
+
+    expect(app.container.querySelector("[data-testid=app]")).toBeNull()
+    expect(app.container.textContent).toContain("The control plane is unreachable.")
+    app.unmount()
+  })
+
+  test("returns to the gate when the session signs out", async () => {
     state.status = { authenticated: true, profile: { id: 1, login: "octocat" } }
     const app = mountGate()
     await settle()
@@ -230,8 +264,8 @@ describe.skipIf(isServer)("first-run gate", () => {
     authModule!.notifyGitHubAuthChanged()
     await settle()
 
-    expect(app.container.querySelector("[data-testid=app]")).not.toBeNull()
-    expect(app.container.querySelector("[data-component=first-run-gate]")).toBeNull()
+    expect(app.container.querySelector("[data-testid=app]")).toBeNull()
+    expect(app.container.querySelector("[data-component=first-run-gate]")).not.toBeNull()
     app.unmount()
   })
 
