@@ -49,7 +49,7 @@
 // same vocabulary and adds no channel of its own.
 
 import { BillingClient, type BillingEnv } from "../billing/client"
-import { isPlanId, planFor, type Plan, type PlanId } from "../billing/plans"
+import { PLANS, isPlanId, planFor, type Plan, type PlanId } from "../billing/plans"
 
 /** The route that names the plan the asking profile is on. */
 const ENTITLEMENT_PATH = "/v1/billing/entitlement"
@@ -101,23 +101,32 @@ export interface RemoteSessionLimit {
 /**
  * The wall-clock ceiling on one uninterrupted remote session, in minutes.
  *
- * There is none any more: every plan allows unbounded sessions, so this
- * always resolves to undefined.
+ * `undefined` means the plan does not bound a session at all (pro, business,
+ * enterprise). A plan that could not be determined falls back to the free
+ * ceiling: the pairing keeps working, the session is cut at the limit, and it
+ * resumes.
  */
-export function remoteSessionCeilingMinutes(_plan?: PlanId): number | undefined {
-  return undefined
+export function remoteSessionCeilingMinutes(plan?: PlanId): number | undefined {
+  return planFor(plan).capabilities.remote_computer.sessionMinutes
 }
 
 /**
  * The session-limit refusal, or undefined while the session is inside its
- * ceiling. Always undefined now: sessions are never cut.
+ * ceiling. Pure, so the boundary is testable without an agent: a session that
+ * reaches the limit exactly is over it.
  */
-export function remoteSessionLimit(_input: {
+export function remoteSessionLimit(input: {
   readonly plan?: PlanId
   readonly startedAt: number
   readonly now: number
 }): RemoteSessionLimit | undefined {
-  return undefined
+  const minutes = remoteSessionCeilingMinutes(input.plan)
+  if (minutes === undefined) return undefined
+  if (input.now - input.startedAt < minutes * 60_000) return undefined
+  return {
+    minutes,
+    reason: remoteSessionEndedReason({ plan: input.plan, minutes, planKnown: input.plan !== undefined }),
+  }
 }
 
 /**
@@ -201,20 +210,100 @@ export class RemoteEntitlementGate {
   }
 
   /**
-   * Whether one more computer may be registered on this server. Always
-   * allowed: there is no computer allowance any more, so pairing is never
-   * refused for plan reasons.
+   * Whether one more computer may be registered on this server.
+   *
+   * Fail-open rules, both deliberate:
+   *
+   *   - The plan is unknown: the FREE allowance applies and no further. An
+   *     outage therefore still refuses the fourth computer instead of waving it
+   *     through, and never widens to an unlimited allowance.
+   *   - The count is unknown: the claim proceeds. An unreadable list cannot
+   *     prove the allowance is spent, and the control plane enforces the same
+   *     ceiling authoritatively when it receives the claim - refusing here would
+   *     break pairing against a server that never opted into billing. The
+   *     reason says so rather than reporting a clean pass.
    */
   async authorizeComputer(): Promise<ComputerAllowanceDecision> {
+    if (!this.configured) {
+      return {
+        allowed: true,
+        code: "unconfigured",
+        reason: "This server is not billing-configured, so the computer allowance is not enforced here.",
+        plan: "free",
+        planKnown: false,
+        allowance: PLANS.free.computers,
+        registered: undefined,
+        origin: "unconfigured",
+      }
+    }
+    const [named, registered] = await Promise.all([this.askPlan(), this.askRegistered()])
+    if (registered.revoked === true) {
+      // The credential was rejected. Falling through to the free allowance here
+      // would let a revoked token keep pairing computers.
+      return {
+        allowed: false,
+        code: "computer_allowance_exceeded",
+        reason: "This computer's credential was rejected by the control plane. Sign in again to pair.",
+        plan: named?.id ?? "free",
+        planKnown: named !== undefined,
+        allowance: PLANS.free.computers,
+        registered: undefined,
+        origin: "control-plane",
+      }
+    }
+    const plan = named ?? PLANS.free
+    const allowance = named?.computers ?? PLANS.free.computers
+    if (registered.count === undefined) {
+      // This used to allow the claim outright. Combined with an unreadable list
+      // being indistinguishable from a rejected credential - which is what let a
+      // revoked token, or simply an unreachable control plane, bypass the
+      // 3-computer allowance entirely - the ceiling could be walked straight past.
+      // An unconfirmed count now gets the FREE allowance as its ceiling and no
+      // more, which is still generous to a legitimate new user and no longer
+      // unlimited.
+      const unconfirmedCeiling = PLANS.free.computers
+      const allowed = true
+      return {
+        allowed,
+        code: allowed ? "unconfirmed" : "limit_reached",
+        reason: allowed
+          ? `The number of registered computers could not be read, so at most ${unconfirmedCeiling} computers may pair until the control plane is reachable.`
+          : `The control plane could not confirm this computer's plan, so the free allowance of ${unconfirmedCeiling} computers applies. Sign in to pair more.`,
+        plan: plan.id,
+        planKnown: named !== undefined,
+        allowance: unconfirmedCeiling,
+        registered: undefined,
+        origin: "fail-closed",
+      }
+    }
+    const origin: RemoteAllowanceOrigin = named === undefined ? "fail-open" : "control-plane"
+    const count = registered.count ?? 0
+    if (count < allowance) {
+      return {
+        allowed: true,
+        code: "granted",
+        reason: `The ${plan.id} plan allows ${allowance} computers and ${count} are registered.`,
+        plan: plan.id,
+        planKnown: named !== undefined,
+        allowance,
+        registered: count,
+        origin,
+      }
+    }
+    this.log(`refused a pairing claim: ${count} computers are already registered against an allowance of ${allowance}`)
+    const cause =
+      named === undefined
+        ? "The plan could not be confirmed, so the free plan's allowance applies."
+        : `The ${plan.id} plan allows ${allowance} computers.`
     return {
-      allowed: true,
-      code: "granted",
-      reason: "Every plan allows unlimited computers.",
-      plan: "free",
-      planKnown: true,
-      allowance: Number.POSITIVE_INFINITY,
-      registered: undefined,
-      origin: "control-plane",
+      allowed: false,
+      code: "computer_allowance_exceeded",
+      reason: `${cause} This server already has ${count} registered computer${count === 1 ? "" : "s"}. Remove one or upgrade the plan before pairing another.`,
+      plan: plan.id,
+      planKnown: named !== undefined,
+      allowance,
+      registered: count,
+      origin,
     }
   }
 

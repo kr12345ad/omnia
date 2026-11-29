@@ -119,7 +119,14 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "Les pièces jointes sélectionnées dépassent la limite de {{limit}} Mo",
 
   "desktop.menu.plan": "Forfait : {{plan}}",
+  "desktop.menu.upgradePro": "Passer à Pro",
+  "desktop.menu.upgradeBusiness": "Passer à Business",
+  "desktop.menu.manageBilling": "Gérer la facturation",
 
+  "desktop.billing.title": "Facturation",
+  "desktop.billing.notConfigured": "La facturation n'est pas configurée sur ce serveur.",
+  "desktop.billing.signedOut": "Connectez-vous à Omnia pour voir votre forfait et passer à un forfait supérieur.",
+  "desktop.billing.unreachable": "Omnia n'a pas pu joindre le serveur pour vérifier votre forfait.",
 
   "command.category.suggested": "Suggéré",
   "command.category.view": "Affichage",
@@ -321,9 +328,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "Les modèles {{provider}} ne sont plus disponibles.",
   "model.tag.free": "Gratuit",
   "model.tag.latest": "Le plus récent",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

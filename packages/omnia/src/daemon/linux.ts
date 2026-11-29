@@ -16,7 +16,7 @@ import type {
   Observation,
   UIElement,
 } from "../protocol"
-import type { Capability, PlanId } from "../billing/plans"
+import { PLANS, planFor, type Capability, type PlanId } from "../billing/plans"
 import { retrieveElements } from "../retrieval"
 import { ATSPI_SCRIPT } from "./atspi-script"
 import { CLIPBOARD_SCRIPT } from "./clipboard-script"
@@ -652,11 +652,16 @@ export function refusedCapability(capability: Capability, plan: PlanId): ActionR
 /**
  * The gate, asked BEFORE a command is spawned or the clipboard is touched.
  *
- * Everything is free, so this always allows. Kept as a stub so the call sites
- * keep their shape.
+ * Callers run this first and return the refusal without invoking the dispatch,
+ * so a refused remote_shell spawns nothing and a refused clipboard never
+ * reaches the python helper: there is no process to kill and no selection to
+ * restore afterwards.
  */
-export function allowCapability(_access: DriverAccess, _capability: Capability): ActionResult | undefined {
-  return undefined
+export function allowCapability(access: DriverAccess, capability: Capability): ActionResult | undefined {
+  if ((access.surface ?? "local") === "local") return undefined
+  const plan = planFor(access.plan)
+  if (plan.capabilities[capability].limit > 0) return undefined
+  return refusedCapability(capability, plan.id)
 }
 
 // Extracts the display number from a local X11 display name. Remote

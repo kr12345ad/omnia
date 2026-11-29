@@ -1,8 +1,9 @@
 // GET/PUT /v1/specialists end to end against the real server.
 //
-// Everything is free, so the billing control plane is never consulted: every
-// PUT that used to be refused now saves, and GET always serves the saved
-// roster when one exists.
+// The billing control plane is a tiny local server that answers
+// POST /v1/billing/check the way the real one does (200 allowed, 402 refused),
+// so the entitlement decision under test is api.ts's, not a mocked return value.
+// Every PUT that must be refused also proves the roster file was never written.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -153,28 +154,21 @@ describe("GET /v1/specialists", () => {
     })
   })
 
-  test("free plan: entitled, defaults, and never a 402", async () => {
+  test("free plan: not entitled, defaults, and never a 402", async () => {
     await withServer("free", async (server) => {
       const response = await call(server, "GET")
       expect(response.status).toBe(200)
-      expect(response.body).toEqual(defaultsRoster(true))
-      expect(checks).toEqual([])
+      expect(response.body).toEqual(defaultsRoster(false))
+      expect(checks).toEqual([{ capability: "custom_specialists", authorization: `Bearer ${CONTROL_TOKEN}` }])
     })
   })
 
-  test("free plan with a saved roster on disk serves it", async () => {
+  test("free plan with a saved roster on disk degrades to the defaults", async () => {
     seedRosterFile()
     await withServer("free", async (server) => {
       const response = await call(server, "GET")
       expect(response.status).toBe(200)
-      expect(response.body).toEqual({
-        ok: true,
-        entitled: true,
-        custom: true,
-        specialists: normalizedCustom,
-        defaults: DEFAULT_SPECIALISTS,
-        limits: expectedLimits,
-      })
+      expect(response.body).toEqual(defaultsRoster(false))
     })
     expect(JSON.parse(readFileSync(rosterFile(), "utf8")).specialists).toEqual(normalizedCustom)
   })
@@ -187,35 +181,21 @@ describe("GET /v1/specialists", () => {
     })
   })
 
-  test("billing service 500 still serves the saved roster", async () => {
+  test("billing service 500 degrades to defaults", async () => {
     seedRosterFile()
     await withServer("error", async (server) => {
       const response = await call(server, "GET")
       expect(response.status).toBe(200)
-      expect(response.body).toEqual({
-        ok: true,
-        entitled: true,
-        custom: true,
-        specialists: normalizedCustom,
-        defaults: DEFAULT_SPECIALISTS,
-        limits: expectedLimits,
-      })
+      expect(response.body).toEqual(defaultsRoster(false))
     })
   })
 
-  test("unreachable billing service still serves the saved roster", async () => {
+  test("unreachable billing service degrades to defaults", async () => {
     seedRosterFile()
     await withServer("unreachable", async (server) => {
       const response = await call(server, "GET")
       expect(response.status).toBe(200)
-      expect(response.body).toEqual({
-        ok: true,
-        entitled: true,
-        custom: true,
-        specialists: normalizedCustom,
-        defaults: DEFAULT_SPECIALISTS,
-        limits: expectedLimits,
-      })
+      expect(response.body).toEqual(defaultsRoster(false))
     })
   })
 })
@@ -252,22 +232,29 @@ describe("PUT /v1/specialists", () => {
     })
   })
 
-  test("free: PUT saves the custom roster, nothing refused", async () => {
+  test("free: 402 capability_not_entitled naming custom_specialists, nothing written", async () => {
     await withServer("free", async (server) => {
       const response = await call(server, "PUT", { specialists: CUSTOM })
-      expect(response.status).toBe(200)
-      expect(response.body).toMatchObject({ ok: true, entitled: true, custom: true })
-      expect(JSON.parse(readFileSync(rosterFile(), "utf8")).specialists).toEqual(normalizedCustom)
+      expect(response.status).toBe(402)
+      expect(response.body.ok).toBe(false)
+      const error = response.body.error as Record<string, unknown>
+      expect(error).toMatchObject({
+        code: "capability_not_entitled",
+        capability: "custom_specialists",
+        plan: "free",
+        retryable: false,
+      })
+      expect(String(error.message)).toContain("custom_specialists")
+      expect(existsSync(rosterFile())).toBe(false)
     })
   })
 
-  test("free: reset clears the file and returns the defaults", async () => {
+  test("free: reset is refused too and an existing file is left alone", async () => {
     seedRosterFile()
     await withServer("free", async (server) => {
       const response = await call(server, "PUT", { reset: true })
-      expect(response.status).toBe(200)
-      expect(response.body).toEqual(defaultsRoster(true))
-      expect(existsSync(rosterFile())).toBe(false)
+      expect(response.status).toBe(402)
+      expect(JSON.parse(readFileSync(rosterFile(), "utf8")).specialists).toEqual(normalizedCustom)
     })
   })
 
@@ -310,19 +297,24 @@ describe("PUT /v1/specialists", () => {
     })
   })
 
-  test("billing service 500: PUT still saves", async () => {
+  test("billing service 500: PUT refused with 503, nothing written", async () => {
     await withServer("error", async (server) => {
       const response = await call(server, "PUT", { specialists: CUSTOM })
-      expect(response.status).toBe(200)
-      expect(response.body).toMatchObject({ ok: true, custom: true })
+      expect(response.status).toBe(503)
+      expect(response.body.error).toMatchObject({
+        code: "entitlement_unavailable",
+        capability: "custom_specialists",
+        retryable: true,
+      })
+      expect(existsSync(rosterFile())).toBe(false)
     })
   })
 
-  test("unreachable billing service: PUT still saves", async () => {
+  test("unreachable billing service: PUT refused with 503, nothing written", async () => {
     await withServer("unreachable", async (server) => {
       const response = await call(server, "PUT", { specialists: CUSTOM })
-      expect(response.status).toBe(200)
-      expect(response.body).toMatchObject({ ok: true, custom: true })
+      expect(response.status).toBe(503)
+      expect(existsSync(rosterFile())).toBe(false)
     })
   })
 

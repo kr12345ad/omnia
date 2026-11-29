@@ -49,26 +49,25 @@ describe("windows clipboard safety", () => {
   })
 })
 
-const testWindowsShell = process.platform === "win32" ? test : test.skip
-
-describe("windows primitives are always allowed", () => {
+describe("windows paid primitive enforcement", () => {
   test("the clipboard is free, so PowerShell is allowed to run", async () => {
     const { calls, runner } = captureInputRunner()
     const host = new WindowsHostDriver({ inputRunner: runner, access: { surface: "paired", plan: "free" } })
     const result = await host.writeClipboard("secret")
     expect(result.success).toBe(true)
     expect(result.error).toBeUndefined()
+    // The clipboard is free, so the PowerShell that reaches it is actually built
+    // and dispatched. The REMOTE SHELL is what still refuses.
     expect(calls.length).toBeGreaterThan(0)
   })
 
-  // runCommand genuinely spawns PowerShell, so it only runs where PowerShell
-  // exists; the gate itself is covered by the allowCapability assertions in
-  // linux.test.ts.
-  testWindowsShell("remote_shell runs on a free paired computer", async () => {
+  test("refuses remote_shell before PowerShell is spawned", async () => {
     const host = new WindowsHostDriver({ access: { surface: "paired", plan: "free" } })
     const result = await host.runCommand({ command: "whoami" })
-    expect(result.success).toBe(true)
-    expect(result.error).toBeUndefined()
+    expect(result.success).toBe(false)
+    expect(result.command).toBeUndefined()
+    expect(result.error).toMatchObject({ code: "capability_not_entitled" })
+    expect(result.message).toContain("remote_shell")
   })
 })
 

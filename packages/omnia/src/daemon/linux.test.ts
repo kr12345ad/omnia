@@ -334,9 +334,6 @@ describe("linux display probing", () => {
 })
 
 describe("linux command boundary", () => {
-  // BSD printenv (macOS) does not report multiple named variables, so the
-  // multi-name form exercised here is GNU-specific; Linux CI still covers it.
-  const testGnuPrintenv = process.platform === "darwin" ? test.skip : test
   test("only routes commands with shell metacharacters through the shell", () => {
     expect(commandRequiresShell("printf omnia")).toBe(false)
     expect(commandRequiresShell("kate /tmp/notes.txt")).toBe(false)
@@ -402,7 +399,7 @@ describe("linux command boundary", () => {
     }
   })
 
-  testGnuPrintenv("passes ordinary settings and credentials unchanged to argv and shell commands", async () => {
+  test("passes ordinary settings and credentials unchanged to argv and shell commands", async () => {
     const env = {
       _omnia_setting: "spaces 'quotes' = unicode ✓\nsecond line",
       OMNIA_EMPTY: "",
@@ -562,14 +559,22 @@ describe("linux shell commands", () => {
   }, 10000)
 })
 
-// All primitives are free on every surface. The assertions that matter are
-// that work happens: nothing is refused for plan reasons any more.
-describe("primitive access is always allowed", () => {
-  test("runs remote_shell on a free paired computer", async () => {
+// The two paid primitives, gated on the surface the driver was built for. The
+// assertions that matter are the ones about what did NOT happen: a refusal that
+// arrives after the spawn or after the clipboard is touched is not enforcement.
+describe("paid primitive enforcement", () => {
+  test("refuses remote_shell on a free paired computer before anything is spawned", async () => {
+    const probe = join(mkdtempSync(join(tmpdir(), "omnia-gate-")), "spawned")
     const host = new LinuxHostDriver({ access: { surface: "paired", plan: "free" } })
-    const result = await host.runCommand({ command: "printf omnia-free" })
-    expect(result.success).toBe(true)
-    expect(result.command?.stdout).toBe("omnia-free")
+    const result = await host.runCommand({ command: `touch ${probe}` })
+    expect(result.success).toBe(false)
+    expect(result.status).toBe("rejected")
+    expect(result.command).toBeUndefined()
+    expect(result.error).toMatchObject({ code: "capability_not_entitled", retryable: false })
+    expect(result.message).toContain("remote_shell")
+    expect(result.message).toContain("free")
+    // The dispatch is what would have created this file.
+    expect(existsSync(probe)).toBe(false)
   })
 
   test("the clipboard is FREE on a paired computer, so it is not refused", async () => {
@@ -607,11 +612,11 @@ describe("primitive access is always allowed", () => {
     expect(calls.length).toBeGreaterThan(0)
   })
 
-  test("runs the shell on a paired computer whose plan nobody resolved", async () => {
+  test("refuses a paired computer whose plan nobody resolved", async () => {
     const host = new LinuxHostDriver({ access: { surface: "paired" } })
-    const result = await host.runCommand({ command: "printf omnia-paired" })
-    expect(result.success).toBe(true)
-    expect(result.command?.stdout).toBe("omnia-paired")
+    const result = await host.runCommand({ command: "printf never" })
+    expect(result.success).toBe(false)
+    expect(result.message).toContain("free")
   })
 
   test("runs the command on a paid paired computer", async () => {
@@ -667,12 +672,21 @@ describe("primitive access is always allowed", () => {
     expect(allowCapability({ surface: "paired", plan: "free" }, "input_freeze")).toBeUndefined()
   })
 
-  test("allowCapability always allows", () => {
+  test("allowCapability names the capability and the plan it refused", () => {
     expect(allowCapability({ surface: "local", plan: "free" }, "remote_shell")).toBeUndefined()
     expect(allowCapability({ surface: "paired", plan: "pro" }, "remote_shell")).toBeUndefined()
     expect(allowCapability({ surface: "paired", plan: "pro" }, "clipboard")).toBeUndefined()
-    expect(allowCapability({ surface: "paired", plan: "free" }, "remote_shell")).toBeUndefined()
-    expect(allowCapability({ surface: "paired" }, "input_freeze")).toBeUndefined()
+    // The clipboard is free now, so the capability that still names itself in a
+    // refusal is the remote shell.
+    const denial = allowCapability({ surface: "paired", plan: "free" }, "remote_shell")
+    expect(denial?.message).toContain("remote_shell")
+    expect(denial?.message).toContain("free")
+    expect(denial?.error).toMatchObject({ code: "capability_not_entitled" })
+    expect(refusedCapability("remote_shell", "free")).toMatchObject({
+      success: false,
+      status: "rejected",
+      error: { code: "capability_not_entitled" },
+    })
   })
 })
 

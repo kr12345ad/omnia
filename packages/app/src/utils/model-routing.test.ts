@@ -1,11 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import {
-  AUTO_MODEL,
-  isAutoModel,
   normalizeModelRef,
   pickModelForTask,
   resolveSendModel,
-  routedModelOf,
   type AvailableModel,
   type ModelRoutingSettings,
   type ModelRoutingTask,
@@ -206,44 +203,5 @@ describe("normalizeModelRef", () => {
     expect(normalizeModelRef(undefined)).toBeUndefined()
     expect(normalizeModelRef("local/small")).toBeUndefined()
     expect(normalizeModelRef({ providerID: 1, modelID: "small" })).toBeUndefined()
-  })
-
-  test("keeps the shared auto wire value intact", () => {
-    expect(AUTO_MODEL).toEqual({ providerID: "", modelID: "auto" })
-    expect(isAutoModel(AUTO_MODEL)).toBe(true)
-    expect(isAutoModel({ providerID: "", modelID: "auto" })).toBe(true)
-    expect(isAutoModel({ providerID: "", modelID: "" })).toBe(false)
-    expect(isAutoModel({ providerID: "local", modelID: "auto" })).toBe(false)
-    expect(isAutoModel(undefined)).toBe(false)
-    expect(normalizeModelRef({ providerID: "", modelID: "auto" })).toEqual(AUTO_MODEL)
-  })
-})
-
-describe("routedModelOf", () => {
-  const selected = { providerID: "local", modelID: "small" }
-  test("returns nothing when the turn used the selected model", () => {
-    expect(
-      routedModelOf([{ role: "assistant", providerID: "local", modelID: "small" }], selected),
-    ).toBeUndefined()
-  })
-  test("returns the concrete model when the turn was routed elsewhere", () => {
-    expect(
-      routedModelOf(
-        [
-          { role: "user" },
-          { role: "assistant", providerID: "cloud", modelID: "large" },
-        ],
-        selected,
-      ),
-    ).toEqual({ providerID: "cloud", modelID: "large" })
-  })
-  test("returns the concrete model when nothing is selected", () => {
-    expect(routedModelOf([{ role: "assistant", providerID: "cloud", modelID: "large" }], undefined)).toEqual({
-      providerID: "cloud",
-      modelID: "large",
-    })
-    expect(routedModelOf([], selected)).toBeUndefined()
-    expect(routedModelOf(undefined, selected)).toBeUndefined()
-    expect(routedModelOf([{ role: "assistant" }], selected)).toBeUndefined()
   })
 })

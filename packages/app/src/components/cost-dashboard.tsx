@@ -48,10 +48,6 @@ export const CostDashboard: Component = () => {
   const percent = createMemo(
     () => new Intl.NumberFormat(language.intl(), { style: "percent", maximumFractionDigits: 0 }),
   )
-  const dayFormat = createMemo(
-    () => new Intl.DateTimeFormat(language.intl(), { month: "short", day: "numeric" }),
-  )
-  const dayLabel = (day: number) => dayFormat().format(new Date(day))
 
   const modelLabel = (model: ModelRef) => catalog().get(modelKey(model))?.label ?? modelKey(model)
   const meta = (bucket: UsageBucket) =>
@@ -146,7 +142,8 @@ export const CostDashboard: Component = () => {
             <div class="flex flex-col gap-3">
               <h4 class="text-[13px] font-[530] text-v2-text-text-base">
                 {language.t("settings.usage.cost.models")}
-              </h4>              <div class="flex flex-col rounded-md border border-v2-border-border-muted bg-v2-background-bg-layer-01 px-4">
+              </h4>
+              <div class="flex flex-col rounded-md border border-v2-border-border-muted bg-v2-background-bg-layer-01 px-4">
                 <For each={summary().models}>
                   {(item) => (
                     <div class="flex flex-col gap-2 border-b border-v2-border-border-muted py-3 last:border-none">
@@ -207,39 +204,6 @@ export const CostDashboard: Component = () => {
                   )}
                 </For>
               </div>
-            </div>
-          </div>
-
-          <div class="flex flex-col gap-3">
-            <h4 class="text-[13px] font-[530] text-v2-text-text-base">
-              {language.t("settings.usage.cost.days")}
-            </h4>
-            <div class="flex flex-col rounded-md border border-v2-border-border-muted bg-v2-background-bg-layer-01 px-4">
-              <For each={summary().days}>
-                {(item) => (
-                  <div class="flex flex-col gap-2 border-b border-v2-border-border-muted py-3 last:border-none">
-                    <div class="flex items-start justify-between gap-4">
-                      <div class="flex min-w-0 flex-col gap-1">
-                        <span class="truncate text-[13px] font-[440] text-v2-text-text-base">
-                          {dayLabel(item.day)}
-                        </span>
-                        <span class="text-[11px] font-[440] text-v2-text-text-muted">{meta(item)}</span>
-                      </div>
-                      <div class="flex shrink-0 flex-col items-end gap-1 text-end">
-                        <span class="tabular-nums text-[13px] font-[530] text-v2-text-text-base">
-                          {usd().format(item.cost)}
-                        </span>
-                        <span class="text-[11px] font-[440] text-v2-text-text-muted">
-                          {tokensValue(item.tokens)}
-                        </span>
-                      </div>
-                    </div>
-                    <div class="h-1 overflow-hidden rounded-xs bg-v2-background-bg-layer-04" aria-hidden="true">
-                      <div class="h-full bg-v2-icon-icon-muted" style={{ width: `${item.share * 100}%` }} />
-                    </div>
-                  </div>
-                )}
-              </For>
             </div>
           </div>
         </div>

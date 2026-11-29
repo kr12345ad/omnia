@@ -107,6 +107,13 @@ export const dict = {
   "desktop.picker.error.notSelected": "Το αρχείο δεν επιλέχθηκε από τον επιλογέα",
   "desktop.picker.error.sizeLimit": "Τα επιλεγμένα συνημμένα υπερβαίνουν το όριο των {{limit}} MB",
   "desktop.menu.plan": "Πλάνο: {{plan}}",
+  "desktop.menu.upgradePro": "Αναβάθμιση σε Pro",
+  "desktop.menu.upgradeBusiness": "Αναβάθμιση σε Business",
+  "desktop.menu.manageBilling": "Διαχείριση χρεώσεων",
+  "desktop.billing.title": "Χρέωση",
+  "desktop.billing.notConfigured": "Η χρέωση δεν έχει ρυθμιστεί σε αυτόν τον διακομιστή.",
+  "desktop.billing.signedOut": "Συνδεθείτε στο Omnia για να δείτε το πλάνο σας και να αναβαθμίσετε.",
+  "desktop.billing.unreachable": "Το Omnia δεν μπόρεσε να συνδεθεί στον διακομιστή για να ελέγξει το πλάνο σας.",
   "command.category.suggested": "Προτεινόμενο",
   "command.category.view": "Προβολή",
   "command.category.project": "Έργο",
@@ -304,9 +311,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} μοντέλα δεν είναι πλέον διαθέσιμα.",
   "model.tag.free": "Δωρεάν",
   "model.tag.latest": "Τελευταία",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

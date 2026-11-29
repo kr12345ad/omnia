@@ -1,9 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
+import { networkInterfaces } from "node:os"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import QRCode from "qrcode"
 import { RTCPeerConnection, type RTCDataChannel } from "werift"
-import { isPrivateHost, lanAddress, tailscaleAddresses, BUNDLED_OMNIA_PORT } from "./bundled-server"
-import { ensureRemoteTunnelStarted, remoteTunnelUrl } from "./remote-tunnel"
 
 // The phone runs the normal app renderer, but every session request goes over
 // a WebRTC data channel to this process. The desktop remains the only place
@@ -35,6 +34,7 @@ const ICE_SERVERS = [
     credential: "openrelayproject",
   },
 ]
+const DEFAULT_PAIR_RELAY_URL = "https://omnia.openfoodpantry.org"
 const RELAY_REQUEST_TIMEOUT_MS = 3_000
 const RELAY_POLL_INTERVAL_MS = 1_000
 const RELAY_TTL_MS = 5 * 60_000
@@ -46,14 +46,6 @@ export interface WebRtcServerTarget {
   readonly url: string
   readonly username?: string
   readonly password?: string
-}
-
-export interface WebRtcPairingAddress {
-  /** loopback is the desktop itself; lan/tailscale/public reach it from a phone. */
-  readonly kind: "loopback" | "lan" | "tailscale" | "public"
-  readonly url: string
-  /** The omnia:// link for this address, carrying the one-time signaling token. */
-  readonly link: string
 }
 
 export interface WebRtcPairing {
@@ -71,8 +63,6 @@ export interface WebRtcPairing {
     readonly link: string
     readonly qr: string
   }
-  /** Every address a phone can pair with, so the Mobile tab can offer them all. */
-  readonly addresses?: readonly WebRtcPairingAddress[]
 }
 
 /**
@@ -176,8 +166,19 @@ function tokenMatches(expected: string, presented: unknown): boolean {
   return timingSafeEqual(left, right)
 }
 
-function pairLink(url: string, token: string): string {
-  return `omnia://pair?v=1&url=${encodeURIComponent(url)}&token=${encodeURIComponent(token)}`
+function lanAddress(): string | undefined {
+  const interfaces = networkInterfaces()
+  // Prefer the Wi-Fi/Ethernet interface macOS and Linux users actually share.
+  const preferred = ["en0", "en1", "eth0", "wlan0"]
+  for (const name of preferred) {
+    const address = interfaces[name]?.find((entry) => entry.family === "IPv4" && !entry.internal)
+    if (address) return address.address
+  }
+  for (const entries of Object.values(interfaces)) {
+    const address = entries?.find((entry) => entry.family === "IPv4" && !entry.internal)
+    if (address) return address.address
+  }
+  return undefined
 }
 
 function waitForIce(pc: RTCPeerConnection): Promise<void> {
@@ -193,23 +194,22 @@ function waitForIce(pc: RTCPeerConnection): Promise<void> {
 }
 
 function resolveRelayUrl(value: string | null | undefined): string | undefined {
-  // No hosted relay anymore: off unless OMNIA_PAIR_RELAY_URL names one (or the
-  // caller passes the desktop's own public origin when remote expose is on).
-  // LAN omnia:// pairing plus the bundled server's own pair relay cover
-  // same-network and tailnet phones without it.
-  const configured = value === undefined ? process.env.OMNIA_PAIR_RELAY_URL : value
-  if (configured === undefined || configured === null) return undefined
+  const configured = value === undefined ? (process.env.OMNIA_PAIR_RELAY_URL ?? DEFAULT_PAIR_RELAY_URL) : value
+  if (configured === null) return undefined
   const trimmed = configured.trim()
   if (trimmed.length === 0 || trimmed.toLowerCase() === "off") return undefined
   try {
     const url = new URL(trimmed)
     if (url.protocol === "https:") return url.origin
-    // Plain http only reaches the relay privately: loopback, LAN, or tailnet.
-    if (url.protocol === "http:" && isPrivateHost(url.hostname)) return url.origin
+    if (url.protocol === "http:" && isLoopbackHost(url.hostname)) return url.origin
     return undefined
   } catch {
     return undefined
   }
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]"
 }
 
 function delay(ms: number): Promise<void> {
@@ -266,11 +266,9 @@ function chunk(value: Uint8Array): string {
 export async function startWebRtcHost(options: {
   server: WebRtcServerTarget
   log?: (message: string, data?: Record<string, unknown>) => void
-  /** Relay origin. Defaults to OMNIA_PAIR_RELAY_URL; off when unset. null or "off" disables it. */
+  /** Relay origin. Defaults to OMNIA_PAIR_RELAY_URL, then the production relay. null or "off" disables it. */
   relayUrl?: string | null
   relayFetch?: typeof fetch
-  /** The desktop's public origin when remote expose is on: the relay fallback and a listed address. */
-  publicUrl?: string
   /** Production pairing through the control plane's computer-pair claim. */
   production?: ProductionPairingAdapter
 }): Promise<WebRtcHost> {
@@ -279,19 +277,9 @@ export async function startWebRtcHost(options: {
   const channels = new Set<RTCDataChannel>()
   const pending = new Map<string, PendingRequest>()
   const sockets = new Map<string, { socket: WebSocket; channel: RTCDataChannel }>()
-  const relayBase = (): string | undefined =>
-    // An explicit relay always wins. Otherwise prefer the live OpenTunnel URL
-    // (it appears once the tunnel attaches), then the relay env, then the
-    // public origin from opt-in remote expose.
-    options.relayUrl !== undefined
-      ? resolveRelayUrl(options.relayUrl)
-      : (remoteTunnelUrl() ?? resolveRelayUrl(undefined) ?? options.publicUrl?.replace(/\/+$/, ""))
+  const relayBase = resolveRelayUrl(options.relayUrl)
   const relayFetch = options.relayFetch ?? fetch
   const production = options.production
-  // Anywhere pairing: attach the OpenTunnel route when opted in. Fire-and-
-  // forget on purpose — pairing falls back to LAN until the tunnel is ready,
-  // and first-run certificate issuance can take a minute.
-  void ensureRemoteTunnelStarted(`127.0.0.1:${BUNDLED_OMNIA_PORT}`, options.log).catch(() => undefined)
   let relayActive: { pc: RTCPeerConnection; abort: AbortController; connected: boolean } | undefined
   let productionActive:
     | { pc?: RTCPeerConnection; abort: AbortController; linkId: string; code?: string; connected: boolean }
@@ -652,13 +640,12 @@ export async function startWebRtcHost(options: {
   }
 
   const startRelayPairing = async (): Promise<WebRtcPairing | undefined> => {
-    const base = relayBase()
-    if (base === undefined) return undefined
+    if (relayBase === undefined) return undefined
     stopRelay()
     let peer: Awaited<ReturnType<typeof createOfferPeer>> | undefined
     try {
       peer = await createOfferPeer("relay")
-      const response = await relayFetch(`${base}/v1/pair`, {
+      const response = await relayFetch(`${relayBase}/v1/pair`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ offer: { type: "offer", sdp: peer.sdp }, name: "Omnia Desktop" }),
@@ -673,12 +660,12 @@ export async function startWebRtcHost(options: {
       // Prefer the relay origin this desktop actually called. A reverse proxy
       // that forwards a loopback Host must not put an unreachable URL in the QR.
       const link =
-        serverLink !== undefined && serverLink.startsWith(`${base}/pair/`)
+        serverLink !== undefined && serverLink.startsWith(`${relayBase}/pair/`)
           ? serverLink
-          : `${base}/pair/${encodeURIComponent(body.id)}`
+          : `${relayBase}/pair/${encodeURIComponent(body.id)}`
       const expiresAt = typeof body.expiresAt === "number" ? body.expiresAt : Date.now() + RELAY_TTL_MS
       relayActive = { pc: peer.pc, abort: peer.abort, connected: false }
-      void pollRelayAnswer(peer.pc, base, body.id, expiresAt, peer.abort.signal)
+      void pollRelayAnswer(peer.pc, relayBase, body.id, expiresAt, peer.abort.signal)
       options.log?.("phone relay pairing ready", { id: body.id, expiresAt })
       return { url, token, link, qr: await renderQr(link), mode: "relay", expiresAt }
     } catch (error) {
@@ -770,27 +757,8 @@ export async function startWebRtcHost(options: {
   server = http
 
   const url = `http://${lanAddress() ?? "127.0.0.1"}:${port}`
-  const lanLink = pairLink(url, token)
+  const lanLink = `omnia://pair?v=1&url=${encodeURIComponent(url)}&token=${encodeURIComponent(token)}`
   let qr: string | undefined
-
-  // Every address a phone can reach this host on. Loopback is the desktop
-  // itself; LAN covers the same network; each tailnet address rides the
-  // existing 0.0.0.0 bind over Tailscale with no code of its own. Public
-  // origins pair through the relay link instead: the signaling port is
-  // dynamic, so a direct link at the public origin would 404.
-  const directAddresses = (): WebRtcPairingAddress[] => {
-    const entries: WebRtcPairingAddress[] = [
-      { kind: "loopback", url: `http://127.0.0.1:${port}`, link: pairLink(`http://127.0.0.1:${port}`, token) },
-    ]
-    const lan = lanAddress()
-    if (lan !== undefined) {
-      entries.push({ kind: "lan", url: `http://${lan}:${port}`, link: pairLink(`http://${lan}:${port}`, token) })
-    }
-    for (const ip of tailscaleAddresses()) {
-      entries.push({ kind: "tailscale", url: `http://${ip}:${port}`, link: pairLink(`http://${ip}:${port}`, token) })
-    }
-    return entries
-  }
 
   const closeProductionPeer = () => {
     const active = productionActive
@@ -915,49 +883,16 @@ export async function startWebRtcHost(options: {
     return { kind: "answer", sdp: value.sdp, linkId: active.linkId }
   }
 
-  options.log?.("phone signaling ready", {
-    url,
-    port,
-    relay: relayBase(),
-    tailscale: tailscaleAddresses(),
-    publicUrl: options.publicUrl,
-    production: production !== undefined,
-  })
+  options.log?.("phone signaling ready", { url, port, relay: relayBase, production: production !== undefined })
 
   return {
     pairing: async () => {
       const claimed = await startProductionPairing()
-      if (claimed !== undefined) {
-        const pairing: WebRtcPairing = { ...claimed, addresses: directAddresses() }
-        options.log?.("phone pairing addresses", {
-          mode: pairing.mode,
-          addresses: pairing.addresses?.map((address) => `${address.kind}=${address.url}`),
-        })
-        return pairing
-      }
+      if (claimed !== undefined) return claimed
       const relay = await startRelayPairing()
-      if (relay !== undefined) {
-        const base = relayBase()
-        const pairing: WebRtcPairing = {
-          ...relay,
-          addresses: [
-            ...directAddresses(),
-            ...(base === undefined ? [] : [{ kind: "public" as const, url: base, link: relay.link }]),
-          ],
-        }
-        options.log?.("phone pairing addresses", {
-          mode: pairing.mode,
-          addresses: pairing.addresses?.map((address) => `${address.kind}=${address.url}`),
-        })
-        return pairing
-      }
+      if (relay !== undefined) return relay
       qr ??= await renderQr(lanLink)
-      const pairing: WebRtcPairing = { url, token, link: lanLink, qr, mode: "lan", addresses: directAddresses() }
-      options.log?.("phone pairing addresses", {
-        mode: pairing.mode,
-        addresses: pairing.addresses?.map((address) => `${address.kind}=${address.url}`),
-      })
-      return pairing
+      return { url, token, link: lanLink, qr, mode: "lan" }
     },
     signal,
     close: async () => {

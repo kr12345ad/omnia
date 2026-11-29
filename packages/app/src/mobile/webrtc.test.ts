@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { connectRemote, pairingLink, parsePairingPayload } from "./webrtc"
+import { DEFAULT_PAIR_RELAY, connectRemote, pairingLink, parsePairingPayload } from "./webrtc"
 
 const ID = "AbCdEfGhIjKlMnOpQrStUv"
 const LINK_ID = "Lk9d2fQ1s7Vx4mNp8RtY6bWc"
@@ -24,7 +24,10 @@ describe("parsePairingPayload", () => {
     expect(
       parsePairingPayload(`https://omnia.openfoodpantry.org/?link=${LINK_ID}#${CODE}`),
     ).toMatchObject({ kind: "claim", code: CODE, linkId: LINK_ID })
-    expect(parsePairingPayload(`omnia://pair/claim?code=${CODE}&link=${LINK_ID}`)).toBeUndefined()
+    expect(parsePairingPayload(`omnia://pair/claim?code=${CODE}&link=${LINK_ID}`)).toMatchObject({
+      kind: "claim",
+      relay: DEFAULT_PAIR_RELAY,
+    })
   })
 
   test("rejects claim links without a link capability or a valid code", () => {
@@ -53,11 +56,14 @@ describe("parsePairingPayload", () => {
     })
   })
 
-  test("parses the omnia remote deep link with an explicit relay", () => {
-    // No cloud default: a remote deep link without a relay is not parseable.
-    // Relay-per-QR only.
-    expect(parsePairingPayload(`omnia://pair/remote?id=${ID}`)).toBeUndefined()
-    expect(parsePairingPayload(`omnia://pair/remote/${ID}`)).toBeUndefined()
+  test("parses the omnia remote deep link", () => {
+    expect(parsePairingPayload(`omnia://pair/remote?id=${ID}`)).toEqual({
+      kind: "remote",
+      relay: DEFAULT_PAIR_RELAY,
+      id: ID,
+      link: `${DEFAULT_PAIR_RELAY}/pair/${ID}`,
+    })
+    expect(parsePairingPayload(`omnia://pair/remote/${ID}`)).toMatchObject({ kind: "remote", id: ID })
     expect(parsePairingPayload(`omnia://pair/remote?id=${ID}&relay=https://staging.example.test`)).toMatchObject({
       kind: "remote",
       relay: "https://staging.example.test",

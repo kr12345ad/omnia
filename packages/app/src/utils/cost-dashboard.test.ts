@@ -134,23 +134,6 @@ describe("summarizeUsage", () => {
     expect(summary.sessions).toHaveLength(1)
   })
 
-  test("groups spend by local day, newest first", () => {
-    const summary = summarizeUsage({
-      now,
-      sessions: [],
-      records: [
-        record({ id: "today-a", at: at(15, 9), cost: 1, tokens: 100 }),
-        record({ id: "today-b", at: at(15, 18), cost: 3, tokens: 300 }),
-        record({ id: "yesterday", at: at(14, 23), cost: 2, tokens: 200 }),
-      ],
-    })
-
-    expect(summary.days).toHaveLength(2)
-    expect(summary.days[0]).toMatchObject({ day: startOfLocalDay(at(15, 9)), cost: 4, tokens: 400, turns: 2 })
-    expect(summary.days[0].share).toBeCloseTo(4 / 6)
-    expect(summary.days[1]).toMatchObject({ day: startOfLocalDay(at(14, 23)), cost: 2, tokens: 200, turns: 1 })
-  })
-
   test("reports an empty dashboard without inventing zeros as data", () => {
     const summary = summarizeUsage({ now, sessions: [], records: [] })
     expect(summary.hasData).toBe(false)

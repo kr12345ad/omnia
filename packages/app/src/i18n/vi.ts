@@ -113,7 +113,14 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "Các tệp đính kèm đã chọn vượt quá giới hạn {{limit}} MB",
 
   "desktop.menu.plan": "Gói: {{plan}}",
+  "desktop.menu.upgradePro": "Nâng cấp lên Pro",
+  "desktop.menu.upgradeBusiness": "Nâng cấp lên Business",
+  "desktop.menu.manageBilling": "Quản lý thanh toán",
 
+  "desktop.billing.title": "Thanh toán",
+  "desktop.billing.notConfigured": "Thanh toán chưa được cấu hình trên máy chủ này.",
+  "desktop.billing.signedOut": "Đăng nhập vào Omnia để xem gói của bạn và nâng cấp.",
+  "desktop.billing.unreachable": "Omnia không thể kết nối với máy chủ để kiểm tra gói của bạn.",
 
   "command.category.suggested": "Đề xuất",
   "command.category.view": "Xem",
@@ -312,9 +319,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "Các mô hình {{provider}} không còn khả dụng.",
   "model.tag.free": "Miễn phí",
   "model.tag.latest": "Mới nhất",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

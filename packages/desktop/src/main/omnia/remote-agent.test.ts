@@ -393,46 +393,6 @@ describe("control-plane client", () => {
     await expect(controlPlane.controlPlaneCall("/v1/computers", "GET")).rejects.toThrow("Sign in")
   })
 
-  test("serves unsigned callers through the bundled loopback credential", async () => {
-    const requests: Array<{ url: string; authorization: string | null }> = []
-    const server = Bun.serve({
-      port: 0,
-      fetch(request) {
-        requests.push({ url: request.url, authorization: request.headers.get("authorization") })
-        return Response.json({ ok: true, computers: [] })
-      },
-    })
-    try {
-      // No auth session on disk: unsigned is the supported happy path, served
-      // by the bundled server under its per-launch operator credential.
-      controlPlane.setLocalControlPlaneAuth({ url: `http://127.0.0.1:${server.port}`, clientToken: "operator-token" })
-      expect(controlPlane.isReady()).toBe(true)
-      expect(controlPlane.controlPlaneFingerprint()).toBe(`http://127.0.0.1:${server.port}\noperator-token`)
-      const response = await controlPlane.fetchControlPlane("/v1/computers")
-      expect(response.status).toBe(200)
-      expect(requests).toEqual([
-        { url: `http://127.0.0.1:${server.port}/v1/computers`, authorization: "Bearer operator-token" },
-      ])
-      expect(await controlPlane.controlPlaneCall("/v1/computers", "GET")).toEqual({ ok: true, computers: [] })
-    } finally {
-      controlPlane.setLocalControlPlaneAuth(undefined)
-      server.stop(true)
-    }
-  })
-
-  test("prefers the signed-in session over the bundled loopback credential", async () => {
-    try {
-      controlPlane.setLocalControlPlaneAuth({ url: "http://127.0.0.1:18787", clientToken: "operator-token" })
-      writeFileSync(sessionPath, JSON.stringify({ url: "https://cp.example.com", clientToken: "client-token" }), {
-        mode: 0o600,
-      })
-      expect(controlPlane.controlPlaneAuth()).toEqual({ url: "https://cp.example.com", clientToken: "client-token" })
-    } finally {
-      controlPlane.setLocalControlPlaneAuth(undefined)
-      rmSync(sessionPath, { force: true })
-    }
-  })
-
   // The sidecar is re-forked when this value changes, so a rotated token has to
   // read as a different session even though the URL is unchanged.
   test("fingerprints the stored session, not just its URL", () => {

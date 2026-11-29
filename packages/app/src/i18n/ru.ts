@@ -123,7 +123,14 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "Размер выбранных вложений превышает лимит {{limit}} МБ",
 
   "desktop.menu.plan": "Тариф: {{plan}}",
+  "desktop.menu.upgradePro": "Перейти на Pro",
+  "desktop.menu.upgradeBusiness": "Перейти на Business",
+  "desktop.menu.manageBilling": "Управление оплатой",
 
+  "desktop.billing.title": "Оплата",
+  "desktop.billing.notConfigured": "Оплата не настроена на этом сервере.",
+  "desktop.billing.signedOut": "Войдите в Omnia, чтобы увидеть свой тариф и перейти на другой план.",
+  "desktop.billing.unreachable": "Omnia не удалось связаться с сервером, чтобы проверить ваш тариф.",
 
   "command.category.suggested": "Предложено",
   "command.category.view": "Просмотр",
@@ -337,9 +344,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "Модели {{provider}} больше недоступны.",
   "model.tag.free": "Бесплатно",
   "model.tag.latest": "Последняя",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

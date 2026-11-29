@@ -60,10 +60,7 @@ const ICE_SERVERS = [
   },
 ]
 
-// No cloud default: pairing is LAN or relay-per-QR only, so a deep link that
-// names no relay is not a remote pairing. The empty default keeps every
-// no-relay claim and remote link unparseable instead of pointing at a cloud.
-export const DEFAULT_PAIR_RELAY = ""
+export const DEFAULT_PAIR_RELAY = "https://omnia.openfoodpantry.org"
 
 const REMOTE_ID = /^[A-Za-z0-9_-]{16,64}$/
 const LINK_ID = /^[A-Za-z0-9_-]{16,64}$/
@@ -139,11 +136,8 @@ function parseOmniaLink(url: URL): Pairing | undefined {
   if (url.host === "pair" && (url.pathname === "/remote" || pathID !== undefined)) {
     const id = pathID ?? url.searchParams.get("id")
     if (id === null || id === undefined || !REMOTE_ID.test(id)) return
-    // No cloud default: a remote link without an explicit relay is not a
-    // remote pairing. Relay-per-QR only.
     const relayParam = url.searchParams.get("relay")
-    if (relayParam === null) return
-    const relay = normalizeRelay(relayParam)
+    const relay = relayParam === null ? DEFAULT_PAIR_RELAY : normalizeRelay(relayParam)
     if (relay === undefined) return
     return { kind: "remote", relay, id, link: `${relay}/pair/${id}` }
   }
@@ -518,7 +512,7 @@ export class WebRtcTransport implements SocketHost {
 
   static async connect(
     pairing: Pairing,
-    origin = "",
+    origin = "https://omnia.openfoodpantry.org",
     onState?: (state: WebRtcState) => void,
   ): Promise<WebRtcTransport> {
     if (pairing.kind === "claim") {
@@ -530,14 +524,13 @@ export class WebRtcTransport implements SocketHost {
 }
 
 /**
- * Joins a desktop that published its offer through a relay. The link
- * is `https://<relay>/pair/<id>` or `omnia://pair/remote?id=<id>&relay=<relay>`;
- * the id is the only credential and the relay forgets it after five minutes.
- * There is no default relay: a remote link always names its own.
+ * Joins a desktop that published its offer through the public relay. The link
+ * is `https://<relay>/pair/<id>` or `omnia://pair/remote?id=<id>`; the id is
+ * the only credential and the relay forgets it after five minutes.
  */
 export async function connectRemote(
   link: string,
-  origin = "",
+  origin = "https://omnia.openfoodpantry.org",
   onState?: (state: WebRtcState) => void,
 ): Promise<WebRtcTransport> {
   const pairing = parsePairingPayload(link)

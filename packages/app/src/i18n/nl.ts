@@ -107,7 +107,14 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "De geselecteerde bijlagen overschrijden de limiet van {{limit}} MB",
 
   "desktop.menu.plan": "Abonnement: {{plan}}",
+  "desktop.menu.upgradePro": "Upgraden naar Pro",
+  "desktop.menu.upgradeBusiness": "Upgraden naar Business",
+  "desktop.menu.manageBilling": "Facturering beheren",
 
+  "desktop.billing.title": "Facturering",
+  "desktop.billing.notConfigured": "Facturering is niet geconfigureerd op deze server.",
+  "desktop.billing.signedOut": "Meld je aan bij Omnia om je abonnement te zien en te upgraden.",
+  "desktop.billing.unreachable": "Omnia kon de server niet bereiken om je abonnement te controleren.",
   "command.category.suggested": "Voorgesteld",
   "command.category.view": "Weergave",
   "command.category.project": "Project",
@@ -305,9 +312,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}}-modellen zijn niet langer beschikbaar.",
   "model.tag.free": "Gratis",
   "model.tag.latest": "Nieuwste",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

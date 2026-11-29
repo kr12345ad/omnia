@@ -107,6 +107,13 @@ export const dict = {
   "desktop.picker.error.notSelected": "Ingen fil valdes i filväljaren",
   "desktop.picker.error.sizeLimit": "De valda bilagorna överskrider gränsen på {{limit}} MB",
   "desktop.menu.plan": "Plan: {{plan}}",
+  "desktop.menu.upgradePro": "Uppgradera till Pro",
+  "desktop.menu.upgradeBusiness": "Uppgradera till Business",
+  "desktop.menu.manageBilling": "Hantera fakturering",
+  "desktop.billing.title": "Fakturering",
+  "desktop.billing.notConfigured": "Fakturering är inte konfigurerad på den här servern.",
+  "desktop.billing.signedOut": "Logga in i Omnia för att se din plan och uppgradera.",
+  "desktop.billing.unreachable": "Omnia kunde inte nå servern för att kontrollera din plan.",
   "command.category.suggested": "Föreslagna",
   "command.category.view": "Visa",
   "command.category.project": "Projekt",
@@ -304,9 +311,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}}-modeller är inte längre tillgängliga.",
   "model.tag.free": "Gratis",
   "model.tag.latest": "Senaste",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

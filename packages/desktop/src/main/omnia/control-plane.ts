@@ -11,27 +11,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-// The bundled loopback server's operator credential. No account exists
-// unsigned: the only credential is the sidecar password the main process
-// generated at startup (the bundled server's bearer token), plus, when remote
-// access is opted in, the tunnel identity in the SDK's XDG store. Set once the
-// sidecar password exists, before any control-plane call runs.
-let localAuth: ControlPlaneAuth | undefined
-
-export function setLocalControlPlaneAuth(auth: ControlPlaneAuth | undefined): void {
-  localAuth = auth
-}
-
 export function controlPlaneAuth(): ControlPlaneAuth | undefined {
   const session = readAuthSession()
-  if (session !== undefined) {
-    const url = readControlPlaneUrl() ?? session.url
-    return { url: url.replace(/\/+$/, ""), clientToken: session.clientToken }
-  }
-  // No sign-in is required to use the app: unsigned is a normal supported
-  // state, served by the bundled loopback server under its operator
-  // credential. Enterprise sessions still win when one is stored.
-  return localAuth
+  if (session === undefined) return undefined
+  const url = readControlPlaneUrl() ?? session.url
+  return { url: url.replace(/\/+$/, ""), clientToken: session.clientToken }
 }
 
 export function isReady(): boolean {
@@ -39,11 +23,8 @@ export function isReady(): boolean {
 }
 
 /**
- * A value that changes with the active credential, so a caller can tell "the
- * same credential" apart from "signed in, signed out, or a different token".
- * Unsigned the fingerprint is the bundled server plus the per-launch operator
- * credential, which is stable for the life of the sidecar that was forked
- * with it.
+ * A value that changes with the signed-in session, so a caller can tell "the same
+ * sign-in" apart from "signed in, signed out, or a different token".
  */
 export function controlPlaneFingerprint(): string | undefined {
   const auth = controlPlaneAuth()

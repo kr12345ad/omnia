@@ -371,7 +371,7 @@ Severity: P0 breaks interaction or native feel; P1 visible cheapness; P2 polish.
 | --- | --- | --- | --- |
 | P1 | `index.html:7` | `maximum-scale=1, user-scalable=no` blocks pinch zoom. | Remove both unless the native wrapper requires it; keep `viewport-fit=cover`. |
 | P2 | `index.html:9`, `state.ts:92` | Theme-color is raw `#ffffff` / `#212121` / `#ffffff` outside theme tokens. | Derive from a shared constant or CSS variable. |
-| P2 | `api.ts:4` | No cloud server default (relay-per-QR only). | Keep it empty; pairing supplies the origin. `friendlyError` already strips URLs. |
+| P2 | `api.ts:4` | Hardcoded `https://omnia.openfoodpantry.org`. | Move to config/env; never render it. `friendlyError` already strips URLs. |
 | P2 | `app.tsx:30`, `screens/types.ts:8` | `onOpenDrawer` is passed as `() => undefined` and is unused. | Remove the prop or wire it to the drawer. |
 | P2 | `components/ui.tsx:16`, `theme.css:286` | `IconButton variant="filled"` is unused. | Remove the prop and dead CSS, or use it for one clear action. |
 | P2 | `components/ui.tsx:224,228,259` | `List`, `Empty`, and `IconList` are unused. | Remove or document as available primitives. |

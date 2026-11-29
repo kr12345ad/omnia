@@ -2,7 +2,9 @@ import { For, Show, createEffect, createMemo, createUniqueId, onMount } from "so
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode-ai/ui/button"
 import { IconButton } from "@opencode-ai/ui/icon-button"
+import { Paywall } from "@opencode-ai/ui/paywall"
 import { TextField } from "@opencode-ai/ui/text-field"
+import { checkoutPlan, useEntitlement } from "@/context/entitlement"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 
@@ -59,6 +61,7 @@ function same(rows: readonly Row[], list: readonly Specialist[]) {
 export function SpecialistsEditor(props: { onCount?: (count: number | undefined) => void }) {
   const language = useLanguage()
   const platform = usePlatform()
+  const entitlement = useEntitlement()
   const bodyId = createUniqueId()
   let list: HTMLDivElement | undefined
   const [store, setStore] = createStore({
@@ -232,6 +235,9 @@ export function SpecialistsEditor(props: { onCount?: (count: number | undefined)
     )
   })
 
+  const upgrade = () =>
+    entitlement.account()?.billingConfigured === true ? () => void checkoutPlan(platform, language, "pro") : undefined
+
   return (
     <Show when={platform.specialists}>
       <div
@@ -299,6 +305,11 @@ export function SpecialistsEditor(props: { onCount?: (count: number | undefined)
                             )}
                           </For>
                         </ul>
+                        <Paywall
+                          capability="custom_specialists"
+                          decision={{ code: "not_entitled" }}
+                          offer={{ onUpgrade: upgrade() }}
+                        />
                       </>
                     }
                   >

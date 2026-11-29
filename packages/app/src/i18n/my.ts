@@ -101,6 +101,16 @@ export const dict = {
   "desktop.wsl.error.failedPort": "ဆိပ်ကမ်းကို ရယူရန် မအောင်မြင်ပါ။",
   "desktop.picker.error.notSelected": "ဖိုင်ကို ရွေးချယ်သူမှ ရွေးချယ်မထားပါ။",
   "desktop.picker.error.sizeLimit": "ရွေးချယ်ထားသော ပူးတွဲပါဖိုင်များသည် {{limit}} MB ကန့်သတ်ချက်ထက် ကျော်လွန်ပါသည်။",
+  "desktop.menu.account": "Account", // TODO(i18n): needs a native review
+  "desktop.menu.plan": "Plan: {{plan}}", // TODO(i18n): needs a native review
+  "desktop.menu.upgradePro": "Upgrade to Pro", // TODO(i18n): needs a native review
+  "desktop.menu.upgradeBusiness": "Upgrade to Business", // TODO(i18n): needs a native review
+  "desktop.menu.manageBilling": "Manage Billing", // TODO(i18n): needs a native review
+  "desktop.billing.title": "Billing", // TODO(i18n): needs a native review
+  "desktop.billing.notConfigured": "Billing is not configured on this server.", // TODO(i18n): needs a native review
+  "desktop.billing.signedOut": "Sign in to Omnia to see your plan and upgrade.", // TODO(i18n): needs a native review
+  "desktop.billing.unreachable": "Omnia could not reach the server to check your plan.", // TODO(i18n): needs a native review
+  "command.category.suggested": "အကြံပြုထားသည်။",
   "command.category.view": "ကြည့်ရန်",
   "command.category.project": "ပရောဂျက်",
   "command.category.provider": "ပံ့ပိုးပေးသူ",
@@ -298,10 +308,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} မော်ဒယ်များကို မရနိုင်တော့ပါ။",
   "model.tag.free": "အခမဲ့",
   "model.tag.latest": "နောက်ဆုံးထွက်",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
-  "settings.usage.cost.days": "Spend by day", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",
@@ -1184,6 +1190,17 @@ export const dict = {
   "workspace.reset.archived.many": "{{count}} ဆက်ရှင်များကို သိမ်းဆည်းထားပါမည်။",
   "workspace.reset.note": "၎င်းသည် မူရင်းဌာနခွဲနှင့် ကိုက်ညီစေရန် အလုပ်ခွင်ကို ပြန်လည်သတ်မှတ်ပါမည်။",
   "dialog.usageExceeded.dontShowAgain": "ထပ်မပြပါနှင့်",
+  "settings.usage.title": "Usage limits", // TODO(i18n): needs a native review
+  "settings.usage.description": "What your plan allows, before a limit stops you.", // TODO(i18n): needs a native review
+  "settings.usage.unavailable": "Sign in to see what your plan allows.", // TODO(i18n): needs a native review
+  "settings.usage.unlimited": "Unlimited", // TODO(i18n): needs a native review
+  "settings.usage.allowed": "{{limit}} allowed", // TODO(i18n): needs a native review
+  "settings.usage.used": "{{used}} of {{limit}} used", // TODO(i18n): needs a native review
+  "settings.usage.usedPerDay": "{{used}} of {{limit}} used per day", // TODO(i18n): needs a native review
+  "settings.usage.usedPerMonth": "{{used}} of {{limit}} used this month", // TODO(i18n): needs a native review
+  "settings.usage.sessionLength": "{{minutes}} minutes per remote session", // TODO(i18n): needs a native review
+  "settings.usage.computersUsed": "{{used}} of {{limit}} computers", // TODO(i18n): needs a native review
+  "settings.usage.resetsOn": "Resets {{date}}", // TODO(i18n): needs a native review,
   "settings.runs.title": "Scheduled runs", // TODO(i18n): needs a native review
   "settings.runs.description": "Let your AI employee run recurring work even when the app is closed.", // TODO(i18n): needs a native review
   "settings.runs.loading": "Loading scheduled runs...", // TODO(i18n): needs a native review

@@ -107,6 +107,13 @@ export const dict = {
   "desktop.picker.error.notSelected": "فایل توسط انتخاب کننده انتخاب نشده است",
   "desktop.picker.error.sizeLimit": "پیوست های انتخابی بیش از حد مجاز {{limit}} مگابایت است",
   "desktop.menu.plan": "طرح: {{plan}}",
+  "desktop.menu.upgradePro": "ارتقا به Pro",
+  "desktop.menu.upgradeBusiness": "ارتقا به Business",
+  "desktop.menu.manageBilling": "مدیریت صورتحساب",
+  "desktop.billing.title": "صورتحساب",
+  "desktop.billing.notConfigured": "صورتحساب روی این سرور پیکربندی نشده است.",
+  "desktop.billing.signedOut": "برای دیدن طرح خود و ارتقا، به Omnia وارد شوید.",
+  "desktop.billing.unreachable": "Omnia نتوانست برای بررسی طرح شما به سرور متصل شود.",
   "command.category.suggested": "پیشنهاد شده است",
   "command.category.view": "مشاهده کنید",
   "command.category.project": "پروژه",
@@ -303,9 +310,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "مدل های {{provider}} دیگر در دسترس نیستند.",
   "model.tag.free": "رایگان",
   "model.tag.latest": "آخرین",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

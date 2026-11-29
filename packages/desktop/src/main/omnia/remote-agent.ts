@@ -228,9 +228,7 @@ export function readControlPlaneUrl(): string | undefined {
 }
 
 // The configured control-plane URL wins; otherwise fall back to the URL the
-// user signed in with, so pairing resolves through the same server the rest
-// of the client talks to. Unsigned there is no session, so callers use the
-// bundled loopback default through the local operator credential.
+// user signed in with, so pairing resolves through the hosted server.
 export function resolvedControlPlaneUrl(): string | undefined {
   return readControlPlaneUrl() ?? readAuthSession()?.url
 }
@@ -649,9 +647,8 @@ function stopControlPlaneRuntime(): void {
 }
 
 // The thin client registers the local runtime as a remote computer on every
-// launch and after the credential changes. The returned computer token only
-// lives in memory; the durable credential is the auth session when signed in,
-// otherwise the bundled server's per-launch operator credential.
+// launch and after sign-in. The returned computer token only lives in memory;
+// the client token in the auth session is the durable credential.
 export async function registerWithControlPlane(): Promise<{ computerId: string; serverUrl: string }> {
   const auth = controlPlaneAuth()
   if (auth === undefined) {
@@ -718,8 +715,6 @@ export async function ensurePhonePairingRegistration(): Promise<{ computerId: st
   // Prefer the runtime that is already registered with the control plane.
   // Only refuse when a remote-host config exists and no control-plane runtime
   // is running; re-registering in that case would stop the existing host.
-  // Unsigned is supported: the bundled loopback server answers to the local
-  // operator credential, so no sign-in is needed to get here.
   if (controlPlane !== undefined && agent?.running === true) return controlPlane
   if (config !== undefined) return undefined
   if (controlPlaneAuth() === undefined) return undefined

@@ -100,6 +100,16 @@ export const dict: Record<string, string> = {
   "desktop.wsl.error.failedPort": "পোর্ট পেতে ব্যর্থ",
   "desktop.picker.error.notSelected": "ফাইল পিকার দ্বারা নির্বাচন করা হয়নি",
   "desktop.picker.error.sizeLimit": "নির্বাচিত সংযুক্তিগুলি {{limit}} MB সীমা অতিক্রম করেছে৷",
+  "desktop.menu.account": "Account", // TODO(i18n): needs a native review
+  "desktop.menu.plan": "Plan: {{plan}}", // TODO(i18n): needs a native review
+  "desktop.menu.upgradePro": "Upgrade to Pro", // TODO(i18n): needs a native review
+  "desktop.menu.upgradeBusiness": "Upgrade to Business", // TODO(i18n): needs a native review
+  "desktop.menu.manageBilling": "Manage Billing", // TODO(i18n): needs a native review
+  "desktop.billing.title": "Billing", // TODO(i18n): needs a native review
+  "desktop.billing.notConfigured": "Billing is not configured on this server.", // TODO(i18n): needs a native review
+  "desktop.billing.signedOut": "Sign in to Omnia to see your plan and upgrade.", // TODO(i18n): needs a native review
+  "desktop.billing.unreachable": "Omnia could not reach the server to check your plan.", // TODO(i18n): needs a native review
+  "command.category.suggested": "প্রস্তাবিত",
   "command.category.view": "দেখুন",
   "command.category.project": "প্রকল্প",
   "command.category.provider": "প্রদানকারী",
@@ -295,10 +305,6 @@ export const dict: Record<string, string> = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} মডেল আর উপলব্ধ নেই৷",
   "model.tag.free": "বিনামূল্যে",
   "model.tag.latest": "সর্বশেষ",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
-  "settings.usage.cost.days": "Spend by day", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",
@@ -1160,6 +1166,17 @@ export const dict: Record<string, string> = {
   "workspace.reset.archived.many": "{{count}} সেশন আর্কাইভ করা হবে।",
   "workspace.reset.note": "এটি ডিফল্ট শাখার সাথে মেলে ওয়ার্কস্পেস রিসেট করবে।",
   "dialog.usageExceeded.dontShowAgain": "আবার দেখাবেন না",
+  "settings.usage.title": "Usage limits", // TODO(i18n): needs a native review
+  "settings.usage.description": "What your plan allows, before a limit stops you.", // TODO(i18n): needs a native review
+  "settings.usage.unavailable": "Sign in to see what your plan allows.", // TODO(i18n): needs a native review
+  "settings.usage.unlimited": "Unlimited", // TODO(i18n): needs a native review
+  "settings.usage.allowed": "{{limit}} allowed", // TODO(i18n): needs a native review
+  "settings.usage.used": "{{used}} of {{limit}} used", // TODO(i18n): needs a native review
+  "settings.usage.usedPerDay": "{{used}} of {{limit}} used per day", // TODO(i18n): needs a native review
+  "settings.usage.usedPerMonth": "{{used}} of {{limit}} used this month", // TODO(i18n): needs a native review
+  "settings.usage.sessionLength": "{{minutes}} minutes per remote session", // TODO(i18n): needs a native review
+  "settings.usage.computersUsed": "{{used}} of {{limit}} computers", // TODO(i18n): needs a native review
+  "settings.usage.resetsOn": "Resets {{date}}", // TODO(i18n): needs a native review,
   "settings.runs.title": "Scheduled runs", // TODO(i18n): needs a native review
   "settings.runs.description": "Let your AI employee run recurring work even when the app is closed.", // TODO(i18n): needs a native review
   "settings.runs.loading": "Loading scheduled runs...", // TODO(i18n): needs a native review

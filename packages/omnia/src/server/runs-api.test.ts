@@ -1,7 +1,8 @@
 // /v1/runs end to end against the real server.
 //
-// Everything is free, so runs are never gated: the entitlement checks under
-// test in the billing era are gone, and api.ts consults no control plane.
+// The billing control plane and the paired opencode server are both tiny local
+// servers, so the entitlement gate and the headless execution under test are
+// api.ts's real code, not a mocked return value.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -143,16 +144,16 @@ describe("GET /v1/runs", () => {
 })
 
 describe("POST /v1/runs", () => {
-  test("free plan creates the run: nothing is refused for billing", async () => {
+  test("free plan is refused with the paid capability named and nothing is stored", async () => {
     await withServer("free", async (server) => {
       const response = await fetch(`${server.url}/v1/runs`, {
         method: "POST",
         headers: headers(server),
         body: JSON.stringify({ name: "Morning summary", prompt: "Summarize my email.", intervalMinutes: 60 }),
       })
-      expect(response.status).toBe(200)
-      expect(checks).toEqual([])
-      expect(existsSync(runsFile())).toBe(true)
+      expect(response.status).toBe(402)
+      expect(checks).toContain("scheduled_runs")
+      expect(existsSync(runsFile())).toBe(false)
     })
   })
 
@@ -185,7 +186,7 @@ describe("POST /v1/runs", () => {
 })
 
 describe("PATCH/DELETE /v1/runs/:id", () => {
-  test("a different signed-in caller cannot inherit the operator's run ownership", async () => {
+  test("a different signed-in caller cannot inherit the operator's run ownership or bill its account", async () => {
     await withServer("pro", async (server) => {
       const created = await fetch(`${server.url}/v1/runs`, {
         method: "POST", headers: headers(server),
@@ -205,6 +206,7 @@ describe("PATCH/DELETE /v1/runs/:id", () => {
       })
       expect(otherRun.status).toBe(200)
       expect((await otherRun.json()).run.profileId).toBe("99")
+      expect(checkedProfiles.at(-1)).toBe("99")
       const operatorList = await fetch(`${server.url}/v1/runs`, { headers: headers(server) })
       expect((await operatorList.json()).runs.map((run: { id: string }) => run.id)).toEqual([ownerRun.id])
     })
@@ -251,13 +253,13 @@ describe("POST /v1/runs/once", () => {
         expect(body.ok).toBe(true)
         expect(body.sessionId).toBe("ses_run")
         expect(body.text).toBe("Done.")
-        expect(checks).toEqual([])
+        expect(checks).toContain("api_access")
       },
       { runner: true },
     )
   })
 
-  test("free plan reaches the opencode server too", async () => {
+  test("free plan never reaches the opencode server", async () => {
     await withServer(
       "free",
       async (server) => {
@@ -266,8 +268,8 @@ describe("POST /v1/runs/once", () => {
           headers: headers(server),
           body: JSON.stringify({ prompt: "Summarize my email." }),
         })
-        expect(response.status).toBe(200)
-        expect(checks).toEqual([])
+        expect(response.status).toBe(402)
+        expect(checks).toContain("api_access")
       },
       { runner: true },
     )

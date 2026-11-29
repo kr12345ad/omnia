@@ -5,7 +5,6 @@ import { join } from "node:path"
 import { handlers, opened, setEncryptionAvailable } from "../../../test-support/electron"
 import { activateTestUserData, useTestUserData } from "../../../test-support/user-data"
 import { forgetEnterpriseProfile } from "./enterprise"
-import { BUNDLED_OMNIA_URL } from "./bundled-server"
 
 // auth.ts imports Electron main-process modules that only exist inside a
 // running app. The shared substitution stands in for the whole main-process
@@ -62,9 +61,9 @@ describe("auth status", () => {
     expect(auth.authStatus()).toEqual({ authenticated: false, controlPlaneUrl: controlPlane })
   })
 
-  test("falls back to the bundled loopback server when none is configured", () => {
+  test("falls back to the deployment control plane when none is configured", () => {
     delete process.env.OMNIA_CONTROL_PLANE_URL
-    expect(auth.authStatus().controlPlaneUrl).toBe(BUNDLED_OMNIA_URL)
+    expect(auth.authStatus().controlPlaneUrl).toBe("https://omnia.openfoodpantry.org")
   })
 })
 

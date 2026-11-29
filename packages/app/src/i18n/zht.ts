@@ -114,6 +114,13 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "所選附件超過 {{limit}} MB 的限制",
 
   "desktop.menu.plan": "方案：{{plan}}",
+  "desktop.menu.upgradePro": "升級至 Pro",
+  "desktop.menu.upgradeBusiness": "升級至 Business",
+  "desktop.menu.manageBilling": "管理帳單",
+  "desktop.billing.title": "帳單",
+  "desktop.billing.notConfigured": "此伺服器尚未設定帳單功能。",
+  "desktop.billing.signedOut": "登入 Omnia 以查看您的方案並升級。",
+  "desktop.billing.unreachable": "Omnia 無法連線至伺服器以檢查您的方案。",
 
   "command.category.suggested": "建議",
   "command.category.view": "檢視",
@@ -323,9 +330,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} 模型已不再可用。",
   "model.tag.free": "免費",
   "model.tag.latest": "最新",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
 
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",

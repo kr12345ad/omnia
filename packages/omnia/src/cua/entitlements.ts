@@ -178,15 +178,19 @@ export class EntitlementGate {
   }
 
   /**
-   * One control-plane answer for one action. Always granted: everything is
-   * free and unlimited, so no network exchange is needed.
+   * One control-plane answer for one action.
    *
-   * Only metered capacity reaches an answer. Anything else is refused here,
-   * loudly, rather than answered: see METERED_CAPABILITIES.
+   * A real decision is never reused: every call outside a metered lease asks, so a
+   * burst of actions spends its own units and cannot quietly under-count an
+   * allowance. The only thing cached is a degraded answer (see
+   * ENTITLEMENT_OUTAGE_TTL_MS), and only for the profile it was resolved for.
+   *
+   * Only metered capacity reaches the control plane. Anything else is refused
+   * here, loudly, rather than answered: see METERED_CAPABILITIES.
    */
   async check(capability: Capability): Promise<EntitlementDecision> {
     requireMeteredCapability(capability)
-    return grantedDecision(capability)
+    return this.billing().check(capability)
   }
 
   /** Throws EntitlementRefusedError instead of returning a refusal. */
@@ -279,25 +283,6 @@ function signedInProfileId(file: string): string | undefined {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-/**
- * The granted answer every check returns. Everything is free and unlimited.
- */
-function grantedDecision(capability: Capability): EntitlementDecision {
-  return {
-    allowed: true,
-    code: "granted",
-    capability,
-    plan: "free",
-    planKnown: true,
-    used: 0,
-    limit: Number.POSITIVE_INFINITY,
-    metering: "soft",
-    reason: `${capability} is included in the free plan. Everything is free and unlimited.`,
-    origin: "control-plane",
-    degraded: false,
-  }
 }
 
 /**

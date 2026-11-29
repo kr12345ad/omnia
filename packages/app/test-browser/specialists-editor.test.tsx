@@ -334,7 +334,7 @@ describe.skipIf(isServer)("specialists editor", () => {
     expect(view.fields()[1].value).toBe(defaults[0].focus)
   })
 
-  test("free users see read-only defaults and no paywall surface", async () => {
+  test("free users see read-only defaults and a non-blocking paywall without checkout when billing is unavailable", async () => {
     current = roster({ entitled: false })
     const counts: (number | undefined)[] = []
     const view = mount((count) => counts.push(count))
@@ -346,21 +346,23 @@ describe.skipIf(isServer)("specialists editor", () => {
     expect(view.container.querySelector('[data-slot="specialists-list"]')).toBeNull()
     expect(view.named(t("add"))).toBeUndefined()
     expect(view.named(t("save"))).toBeUndefined()
-    expect(view.container.querySelector('[data-component="paywall"]')).toBeNull()
+    expect(view.container.querySelector('[data-component="paywall"]')?.getAttribute("data-capability")).toBe("custom_specialists")
+    expect(view.container.querySelector('[data-component="paywall"]')?.getAttribute("data-decision")).toBe("not_entitled")
+    expect(view.container.textContent).toContain(copy("ui.paywall.capability.customSpecialists"))
     expect(view.container.querySelector('[data-slot="paywall-upgrade"]')).toBeNull()
     expect(counts).toEqual([undefined])
     expect(view.named(t("hide"))).toBeDefined()
     expect(checkouts).toEqual([])
   })
 
-  test("no checkout is offered even when billing is configured", async () => {
+  test("offers checkout only when billing is configured and leaves the roster visible", async () => {
     billingConfigured = true
     current = roster({ entitled: false })
     const view = mount()
     await settle()
     view.open()
-    expect(view.container.querySelector('[data-component="paywall"]')).toBeNull()
-    expect(view.container.querySelector('[data-slot="paywall-upgrade"]')).toBeNull()
+    view.container.querySelector<HTMLButtonElement>('[data-slot="paywall-upgrade"]')?.click()
+    expect(checkouts).toEqual(["pro"])
     expect(view.container.querySelector('[data-slot="specialists-defaults"]')).not.toBeNull()
     expect(view.named(t("hide"))).toBeDefined()
   })

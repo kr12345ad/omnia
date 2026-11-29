@@ -42,7 +42,7 @@
 // whose endpoint is unreachable or whose port is a typo does have a billing
 // relationship, so the policy applies rather than an exemption.
 
-import { isPlanId, planFor, type Capability, type Metered, type PlanId } from "./plans"
+import { failsClosed, isPlanId, planFor, type Capability, type Metered, type PlanId } from "./plans"
 
 /** The environment this client reads. Only ever the environment - never a caller. */
 export type BillingEnv = Record<string, string | undefined>
@@ -219,9 +219,13 @@ export class BillingClient {
     this.degraded.clear()
   }
 
-  /** One answer about one capability. Always granted: everything is free. */
+  /** One answer about one capability, with the failure policy already applied. */
   async check(capability: Capability): Promise<BillingEntitlement> {
-    return granted(capability)
+    const cached = this.cachedDegraded(capability)
+    if (cached !== undefined) return cached
+    const answer = await this.ask(capability)
+    if (answer.degraded && this.degradedTtlMs > 0) this.degraded.set(capability, { at: this.now(), answer })
+    return answer
   }
 
   /**
@@ -335,14 +339,25 @@ export class BillingClient {
   }
 
   /**
-   * The failure policy. Everything is free, so a failure still grants: an
-   * unreachable control plane is never a reason to refuse a capability.
+   * The failure policy, straight from the plan matrix.
+   *
+   * `failsClosed` is keyed off hard metering rather than off "is it paid": an
+   * unreachable control plane means the usage counters are unknown, so a hard
+   * allowance cannot be enforced and handing the request out would turn an outage
+   * into unlimited usage. Soft allowances keep working on purpose.
    */
   private failure(capability: Capability, cause: string, plan?: PlanId): BillingEntitlement {
     const effective = plan ?? this.knownPlan()
     const rule = planFor(effective).capabilities[capability]
+    const closed = failsClosed(capability, effective)
+    if (closed) {
+      this.log("refused a metered capability because billing state could not be confirmed", {
+        capability,
+        plan: effective,
+      })
+    }
     return {
-      allowed: true,
+      allowed: !closed,
       code: "unreachable",
       capability,
       plan: effective,
@@ -352,8 +367,10 @@ export class BillingClient {
       used: 0,
       limit: rule.limit,
       metering: rule.metering,
-      reason: `${capability} is allowed without a billing answer because ${cause}. Everything is free.`,
-      origin: "fail-open",
+      reason: closed
+        ? `${capability} could not be confirmed because ${cause}, so it is refused rather than served unmetered.`
+        : `${capability} is allowed without a billing answer because ${cause}.`,
+      origin: closed ? "fail-closed" : "fail-open",
       degraded: true,
     }
   }
@@ -433,28 +450,6 @@ function parseDecision(capability: Capability, payload: unknown): ParsedAnswer {
       origin: "control-plane",
       degraded: false,
     },
-  }
-}
-
-/**
- * The granted answer every check returns. Everything is free and unlimited,
- * so there is no network exchange, no allowance to spend, and nothing to
- * refuse: the capability, the free plan and a soft unlimited rule.
- */
-function granted(capability: Capability): BillingEntitlement {
-  const rule = planFor("free").capabilities[capability]
-  return {
-    allowed: true,
-    code: "granted",
-    capability,
-    plan: "free",
-    planKnown: true,
-    used: 0,
-    limit: rule.limit,
-    metering: rule.metering,
-    reason: `${capability} is included in the free plan. Everything is free and unlimited.`,
-    origin: "control-plane",
-    degraded: false,
   }
 }
 

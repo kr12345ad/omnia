@@ -116,6 +116,13 @@ export const dict = {
   "desktop.picker.error.notSelected": "Soubor nebyl vybrán nástrojem pro výběr",
   "desktop.picker.error.sizeLimit": "Vybrané přílohy překračují limit {{limit}} MB",
   "desktop.menu.plan": "Plán: {{plan}}",
+  "desktop.menu.upgradePro": "Přejděte na Pro",
+  "desktop.menu.upgradeBusiness": "Přejděte na Business",
+  "desktop.menu.manageBilling": "Spravujte fakturaci",
+  "desktop.billing.title": "Fakturace",
+  "desktop.billing.notConfigured": "Fakturace není na tomto serveru nastavena.",
+  "desktop.billing.signedOut": "Pro zobrazení svého plánu a přechodu na vyšší plán se přihlaste k Omnia.",
+  "desktop.billing.unreachable": "Omnia se nepodařilo spojit se serverem a ověřit váš plán.",
   "command.category.suggested": "Doporučeno",
   "command.category.view": "Zobrazit",
   "command.category.project": "Projekt",
@@ -313,9 +320,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} modely již nejsou k dispozici.",
   "model.tag.free": "Zdarma",
   "model.tag.latest": "Nejnovější",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

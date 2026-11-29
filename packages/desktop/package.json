@@ -1,8 +1,9 @@
 {
   "name": "@omnisciens-technologies/omnia",
+  "private": true,
   "version": "26.11.0",
   "type": "module",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "homepage": "https://opencode.ai",
   "author": {
     "name": "OpenCode",
@@ -26,7 +27,6 @@
   "main": "./out/main/index.js",
   "dependencies": {
     "@opencode-ai/omnia": "workspace:*",
-    "@opentunnel/client": "0.6.2",
     "@zip.js/zip.js": "2.7.62",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",

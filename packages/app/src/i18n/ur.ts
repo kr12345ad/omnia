@@ -114,7 +114,14 @@ export const dict = {
   "desktop.picker.error.sizeLimit": "منتخب منسلکات {{limit}} MB کی حد سے زیادہ ہیں",
 
   "desktop.menu.plan": "پلان: {{plan}}",
+  "desktop.menu.upgradePro": "Pro میں اپ گریڈ کریں",
+  "desktop.menu.upgradeBusiness": "Business میں اپ گریڈ کریں",
+  "desktop.menu.manageBilling": "بلنگ مینیج کریں",
 
+  "desktop.billing.title": "بلنگ",
+  "desktop.billing.notConfigured": "اس سرور پر بلنگ ترتیب نہیں دی گئی ہے۔",
+  "desktop.billing.signedOut": "اپنا پلان دیکھنے اور اپ گریڈ کرنے کے لیے Omnia میں سائن اِن کریں۔",
+  "desktop.billing.unreachable": "Omnia آپ کا پلان دیکھنے کے لیے سرور تک نہیں پہنچ سکا۔",
 
   "command.category.suggested": "تجویز کردہ",
   "command.category.view": "دیکھیں",
@@ -314,9 +321,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} ماڈلز اب دستیاب نہیں ہیں۔",
   "model.tag.free": "مفت",
   "model.tag.latest": "تازہ ترین",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

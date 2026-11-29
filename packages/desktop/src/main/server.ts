@@ -5,18 +5,11 @@ import type { Details } from "electron"
 import { computerAliasesFile } from "./omnia/computers"
 import { getLogger } from "./logging"
 import { readSessionProfileId } from "./omnia/auth-session"
-import {
-  BUNDLED_OMNIA_HOST,
-  BUNDLED_OMNIA_PORT,
-  BUNDLED_OMNIA_URL,
-  normalizePublicUrl,
-  type OmniaSidecarConfig,
-} from "./omnia/bundled-server"
 import { controlPlaneAuth } from "./omnia/control-plane"
 import { enterprisePermissionEnv, enterprisePermissions } from "./omnia/enterprise"
 import { getUserShell, loadShellEnv } from "./shell-env"
 import { getStore } from "./store"
-import { DEFAULT_SERVER_URL_KEY, OMNIA_REMOTE_EXPOSE_KEY } from "./store-keys"
+import { DEFAULT_SERVER_URL_KEY } from "./store-keys"
 import { omniaStorageEnv } from "./omnia-storage"
 
 export type HealthCheck = { wait: Promise<void> }
@@ -34,8 +27,6 @@ const SIDECAR_STOP_TIMEOUT = 6_000
 
 export type SpawnLocalServerOptions = {
   userDataPath: string
-  /** Bundled Omnia server config; always sent so the loopback default holds. */
-  omnia: OmniaSidecarConfig
   onStdout?: (message: string) => void
   onStderr?: (message: string) => void
   onExit?: (code: number) => void
@@ -80,7 +71,7 @@ export async function spawnLocalServer(
   const sidecar = join(dirname(fileURLToPath(import.meta.url)), "sidecar.js")
   const child = utilityProcess.fork(sidecar, [], {
     cwd: process.cwd(),
-    env: createSidecarEnv(password, options.omnia),
+    env: createSidecarEnv(),
     serviceName: SIDECAR_SERVICE_NAME,
     stdio: "pipe",
   })
@@ -152,7 +143,6 @@ export async function spawnLocalServer(
       port,
       password,
       userDataPath: options.userDataPath,
-      omnia: options.omnia,
     })
   }).catch((error) => {
     if (!exited) child.kill()
@@ -161,9 +151,6 @@ export async function spawnLocalServer(
 
   const wait = (async () => {
     const url = `http://${hostname}:${port}`
-    // The bundled Omnia server answers on loopback even when it is publicly
-    // exposed, so the health check never leaves the machine.
-    const omniaUrl = `http://${BUNDLED_OMNIA_HOST}:${options.omnia.port}`
     let healthy = false
     let settled = false
     const gone = exit.promise.then((code) => {
@@ -178,7 +165,7 @@ export async function spawnLocalServer(
         // Without this the poller keeps hitting the dead port every 100ms
         // for the rest of the process lifetime once the exit race wins.
         if (settled) return
-        if ((await checkHealth(url, password)) && (await checkOmniaHealth(omniaUrl, password))) {
+        if (await checkHealth(url, password)) {
           healthy = true
           settled = true
           return
@@ -241,84 +228,20 @@ export async function checkHealth(url: string, password?: string | null): Promis
   return false
 }
 
-/** The bundled Omnia server answers /v1/health to its bearer token. */
-export async function checkOmniaHealth(url: string, token: string): Promise<boolean> {
-  let healthUrl: URL
-  try {
-    healthUrl = new URL("/v1/health", url)
-  } catch {
-    return false
-  }
-  try {
-    const res = await fetch(healthUrl, {
-      method: "GET",
-      headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(3000),
-    })
-    return res.ok
-  } catch {
-    return false
-  }
-}
-
-/**
- * The bundled Omnia server config for this launch. Loopback only by default;
- * publicly bound only on explicit opt-in (OMNIA_PUBLIC_URL or the settings
- * toggle), with token auth enforced either way.
- */
-export function resolveOmniaServerConfig(userDataPath: string): OmniaSidecarConfig {
-  const loopback = { port: BUNDLED_OMNIA_PORT, host: BUNDLED_OMNIA_HOST }
-  const raw = process.env.OMNIA_PUBLIC_URL?.trim() || readRemoteExposeUrl()
-  if (!raw) return loopback
-  let publicUrl: string
-  try {
-    publicUrl = normalizePublicUrl(raw)
-  } catch (error) {
-    getLogger().warn("ignoring invalid remote-expose URL; the bundled server stays on loopback", {
-      error: error instanceof Error ? error.message : String(error),
-    })
-    return loopback
-  }
-  return {
-    ...loopback,
-    host: "0.0.0.0",
-    publicUrl,
-    allowRemote: true,
-    enterpriseFile: join(userDataPath, "omnia-bundled-enterprise.json"),
-  }
-}
-
-/** The settings-toggle origin for remote expose, if the user set one. */
-export function readRemoteExposeUrl(): string | undefined {
-  const value = getStore().get(OMNIA_REMOTE_EXPOSE_KEY)
-  return typeof value === "string" ? value : undefined
-}
-
-export function writeRemoteExposeUrl(url: string | undefined): void {
-  if (url === undefined) {
-    getStore().delete(OMNIA_REMOTE_EXPOSE_KEY)
-    return
-  }
-  getStore().set(OMNIA_REMOTE_EXPOSE_KEY, normalizePublicUrl(url))
-}
-
-function createSidecarEnv(password: string, omnia: OmniaSidecarConfig): Record<string, string> {
+function createSidecarEnv(): Record<string, string> {
   const env = Object.fromEntries(
     Object.entries(process.env).flatMap(([key, value]) => (value === undefined ? [] : [[key, String(value)]])),
   )
   delete env.DEBUG
   if (process.platform === "linux") delete env.LD_PRELOAD
   // The agent sessions this sidecar serves must expose the Omnia computer
-  // tools. They always point at the bundled loopback server now (never the
-  // hosted control plane): its bearer is the sidecar password both processes
-  // already share.
-  env.OMNIA_SERVER_URL = BUNDLED_OMNIA_URL
-  env.OMNIA_SERVER_TOKEN = password
-  // Pairing links the server hands out follow the same origin: loopback by
-  // default, the public origin when remote expose is opted in.
-  env.OMNIA_PAIR_PUBLIC_URL = omnia.publicUrl ?? BUNDLED_OMNIA_URL
+  // tools. Without this env the tools never register and the agent cannot
+  // click, type, or capture the screen (the hosted control plane drives the
+  // paired runtime).
   const auth = controlPlaneAuth()
   if (auth !== undefined) {
+    env.OMNIA_SERVER_URL = auth.url
+    env.OMNIA_SERVER_TOKEN = auth.clientToken
     // Entitlements are per profile. Without this the sidecar's gates asked the
     // control plane anonymously, which answered for the free plan: a paying
     // customer was refused the features they had paid for, and the free hard

@@ -60,9 +60,6 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
       title: language.t("command.model.variant.cycle"),
       description: language.t("command.model.variant.cycle.description"),
       keybind: "shift+mod+d",
-      // The router decides effort per subtask in Auto, so there is no level
-      // to cycle to.
-      disabled: model.isAuto?.() === true,
       onSelect: () => model.variant.cycle(),
     }),
     agentCommand({

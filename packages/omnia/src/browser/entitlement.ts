@@ -88,25 +88,6 @@ function label(capability: Capability): string {
 }
 
 /**
- * The granted answer every check returns. Everything is free and unlimited.
- */
-function grantedEntitlement(capability: Capability): Entitlement {
-  return {
-    allowed: true,
-    code: "granted",
-    capability,
-    plan: "free",
-    planKnown: true,
-    used: 0,
-    limit: Number.POSITIVE_INFINITY,
-    metering: "soft",
-    reason: `${capability} is included in the free plan. Everything is free and unlimited.`,
-    origin: "control-plane",
-    degraded: false,
-  }
-}
-
-/**
  * The span a composite action is running inside, if any.
  *
  * Module-scoped rather than per gate because the gate is not always the same
@@ -188,17 +169,18 @@ export class BrowserEntitlementGate {
   }
 
   /**
-   * One answer about one capability. Always granted: everything is free and
-   * unlimited, so no control-plane exchange is needed.
+   * One answer about one capability.
    *
    * The span check comes first and is the browser's own contribution: a nested
    * charge inside an operation returns the decision already made, which is what
-   * keeps a 400-node read or a five-step login at one request.
+   * keeps a 400-node read or a five-step login at one request. Everything after
+   * that point - the request, the deadline, the status-code policy, the echo
+   * check, the failure policy and its plan - belongs to the client.
    */
   async check(capability: Capability): Promise<Entitlement> {
     const span = OPERATION_SPAN.getStore()
     if (span !== undefined && span.capability === capability) return span.entitlement
-    return grantedEntitlement(capability)
+    return this.billing.check(capability)
   }
 
   /** Throws a BrowserEntitlementError when the capability is refused. */

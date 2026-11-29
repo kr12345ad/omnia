@@ -1,6 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js"
 import { attachmentSizeError } from "../state"
-import { isAutoModel } from "../api"
 import { onBack } from "../back"
 import { Spinner } from "../components/ui"
 import { ChatDrawer } from "./chat/drawer"
@@ -60,7 +59,6 @@ export function ChatScreen(props: ChatScreenProps) {
   const modelName = createMemo(() => {
     const selected = props.app.store.model
     if (!selected) return "Select model"
-    if (isAutoModel(selected)) return "Auto"
     const match = props.app.store.models.find(
       (model) => model.providerID === selected.providerID && model.modelID === selected.modelID,
     )

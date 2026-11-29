@@ -65,13 +65,17 @@ describe("macOS command boundary", () => {
 
 const describeShell = process.platform === "win32" ? describe.skip : describe
 
-describe("macOS primitives are always allowed", () => {
-  test("runs remote_shell on a free paired computer", async () => {
+describe("macOS paid primitive enforcement", () => {
+  // Nothing here spawns: on a free paired computer the refusal replaces the
+  // dispatch, so there is no /bin/zsh and no pbpaste/pbcopy to observe.
+  test("refuses remote_shell and the clipboard on a free paired computer", async () => {
     const host = new DarwinHostDriver({ shell: "/bin/bash", access: { surface: "paired", plan: "free" } })
-    const command = await host.runCommand({ command: "printf omnia-free" })
-    expect(command.success).toBe(true)
-    expect(command.command?.stdout).toBe("omnia-free")
-    expect(command.error).toBeUndefined()
+    const command = await host.runCommand({ command: "printf never" })
+    expect(command.success).toBe(false)
+    expect(command.command).toBeUndefined()
+    expect(command.error).toMatchObject({ code: "capability_not_entitled", retryable: false })
+    expect(command.message).toContain("remote_shell")
+    expect(command.message).toContain("free")
   })
 
   // The clipboard is free on every platform now, so asserting it means actually

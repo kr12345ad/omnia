@@ -1,7 +1,9 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
+import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode-ai/ui/button"
+import { Paywall } from "@opencode-ai/ui/paywall"
 import { TextField } from "@opencode-ai/ui/text-field"
+import { useEntitlement } from "@/context/entitlement"
 import { useLanguage } from "@/context/language"
 import { usePlatform, type ScheduledRun } from "@/context/platform"
 import { useServer } from "@/context/server"
@@ -11,6 +13,7 @@ import { SettingsApprovals } from "./settings-approvals"
 export function SettingsRuns() {
   const language = useLanguage()
   const platform = usePlatform()
+  const entitlement = useEntitlement()
   const server = useServer()
   const [clock, setClock] = createSignal(Date.now())
   const [store, setStore] = createStore({
@@ -31,6 +34,7 @@ export function SettingsRuns() {
     error: "",
   })
   const api = () => platform.runs
+  const allowed = createMemo(() => entitlement.account()?.capabilities.scheduled_runs?.allowed === true)
 
   const refresh = async () => {
     const runs = api()
@@ -166,50 +170,55 @@ export function SettingsRuns() {
           </h3>
           <p class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("ops.runs.description")}</p>
         </div>
+        <Show when={entitlement.account() !== undefined && !allowed()}>
+          <Paywall capability="scheduled_runs" decision={{ code: "not_entitled" }} offer={entitlement.offer()} />
+        </Show>
         <Show when={api() === undefined}>
           <p class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("ops.runs.unavailable")}</p>
         </Show>
 
         <Show when={api()}>
-          <div class="flex flex-col gap-3 rounded-md border border-v2-border-border-muted p-3">
-            <p class="text-[13px] font-[530] text-v2-text-text-base">{language.t("ops.runs.createTitle")}</p>
-            <TextField
-              label={language.t("ops.runs.name")}
-              placeholder={language.t("ops.runs.namePlaceholder")}
-              value={store.name}
-              onChange={(value) => setStore("name", value)}
-            />
-            <TextField
-              label={language.t("ops.runs.prompt")}
-              placeholder={language.t("ops.runs.promptPlaceholder")}
-              value={store.prompt}
-              multiline
-              onChange={(value) => setStore("prompt", value)}
-            />
-            <TextField
-              label={language.t("ops.runs.interval")}
-              description={language.t("ops.runs.intervalHint")}
-              type="number"
-              value={String(store.intervalMinutes)}
-              onChange={(value) =>
-                setStore("intervalMinutes", Math.max(15, Math.min(10080, Number(value) || 60)))
-              }
-            />
-            <Button
-              variant="primary"
-              size="small"
-              disabled={store.saving || store.name.trim().length === 0 || store.prompt.trim().length === 0}
-              onClick={() => void create()}
-            >
-              {store.saving ? language.t("ops.runs.creating") : language.t("ops.runs.create")}
-            </Button>
-          </div>
+          <Show when={allowed()}>
+            <div class="flex flex-col gap-3 rounded-md border border-v2-border-border-muted p-3">
+              <p class="text-[13px] font-[530] text-v2-text-text-base">{language.t("ops.runs.createTitle")}</p>
+              <TextField
+                label={language.t("ops.runs.name")}
+                placeholder={language.t("ops.runs.namePlaceholder")}
+                value={store.name}
+                onChange={(value) => setStore("name", value)}
+              />
+              <TextField
+                label={language.t("ops.runs.prompt")}
+                placeholder={language.t("ops.runs.promptPlaceholder")}
+                value={store.prompt}
+                multiline
+                onChange={(value) => setStore("prompt", value)}
+              />
+              <TextField
+                label={language.t("ops.runs.interval")}
+                description={language.t("ops.runs.intervalHint")}
+                type="number"
+                value={String(store.intervalMinutes)}
+                onChange={(value) =>
+                  setStore("intervalMinutes", Math.max(15, Math.min(10080, Number(value) || 60)))
+                }
+              />
+              <Button
+                variant="primary"
+                size="small"
+                disabled={store.saving || store.name.trim().length === 0 || store.prompt.trim().length === 0}
+                onClick={() => void create()}
+              >
+                {store.saving ? language.t("ops.runs.creating") : language.t("ops.runs.create")}
+              </Button>
+            </div>
+          </Show>
 
           <Show when={store.loading}>
             <p class="text-[13px] font-[440] text-v2-text-text-muted">{language.t("ops.runs.loading")}</p>
           </Show>
 
-          <Show when={!store.loading && store.runs.length === 0}>
+          <Show when={!store.loading && store.runs.length === 0 && allowed()}>
             <div class="rounded-md border border-v2-border-border-muted p-3" role="status">
               <p class="text-[13px] font-[530] text-v2-text-text-base">{language.t("ops.runs.emptyTitle")}</p>
               <p class="mt-1 text-[12px] font-[440] text-v2-text-text-muted">

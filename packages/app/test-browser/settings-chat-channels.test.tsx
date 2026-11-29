@@ -152,10 +152,8 @@ mock.module("@/context/platform?chat-test", () => ({
   usePlatform: () => ({ chat }),
 }))
 
-// The entitlement answer no longer gates the panel: every feature is entitled,
-// so the suite drives it the way the server would have only to prove the list
-// renders directly in every case - an explicit refusal, an explicit grant, or
-// no answer at all.
+// The entitlement answer is what the panel gates on, so the suite drives it the
+// way the server would: an explicit refusal, an explicit grant, or no answer.
 let entitlement: unknown = undefined
 mock.module("@/context/entitlement?chat-test", () => ({
   useEntitlement: () => ({
@@ -272,13 +270,15 @@ describe.skipIf(isServer)("settings chat channels", () => {
     surface.unmount()
   })
 
-  test("an explicit refusal still renders the platform list", async () => {
-    // Every feature is entitled: a refusal from the server no longer gates
-    // the panel, so the platform list renders directly.
+  test("an explicit refusal offers an upgrade instead of the platform list", async () => {
     entitlement = account({ allowed: false, code: "not_entitled" }, "free")
     const surface = await mount()
-    expect(surface.container.querySelector('[data-platform="slack"]')).not.toBeNull()
-    expect(surface.text()).not.toContain("not included in your plan")
+    expect(surface.container.querySelector('[data-platform="slack"]')).toBeNull()
+    expect(surface.text()).not.toContain(en["settings.chatChannels.empty"])
+    // The refusal is explained rather than left as an empty list, and it names
+    // the capability the server actually refused.
+    expect(surface.text()).toContain("chat_channels")
+    expect(surface.text().toLowerCase()).toContain("not included in your plan")
     surface.unmount()
   })
 
@@ -318,11 +318,11 @@ describe.skipIf(isServer)("settings chat channels", () => {
     surface.unmount()
   })
 
-  test("a free plan is not gated when the capability is not named", async () => {
+  test("a free plan is still gated when the capability is not named", async () => {
     entitlement = account(undefined, "free")
     const surface = await mount()
-    expect(surface.container.querySelector('[data-platform="slack"]')).not.toBeNull()
-    expect(surface.text().toLowerCase()).not.toContain("not included in your plan")
+    expect(surface.container.querySelector('[data-platform="slack"]')).toBeNull()
+    expect(surface.text().toLowerCase()).toContain("not included in your plan")
     surface.unmount()
   })
 

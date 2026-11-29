@@ -3,20 +3,6 @@ export type ModelRef = {
   modelID: string
 }
 
-/**
- * The session-level Auto choice. The execution core routes each task to a
- * concrete model and reports that model on its own messages; this side only
- * stores and displays the choice. An empty providerID is what distinguishes
- * it from any catalog model.
- */
-export const AUTO_MODEL: ModelRef = { providerID: "", modelID: "auto" }
-
-export function isAutoModel(value: unknown): boolean {
-  if (!value || typeof value !== "object") return false
-  const candidate = value as Partial<ModelRef>
-  return candidate.providerID === "" && candidate.modelID === "auto"
-}
-
 export type ModelRoutingTask = "title" | "summary" | "code" | "agent" | "chat"
 
 export type ModelRoutingSettings = {
@@ -53,8 +39,6 @@ export function normalizeModelRef(value: unknown): ModelRef | undefined {
   if (!value || typeof value !== "object") return undefined
   const candidate = value as Partial<ModelRef>
   if (typeof candidate.providerID !== "string" || typeof candidate.modelID !== "string") return undefined
-  // Auto is the one ref allowed an empty provider: it names no catalog model.
-  if (candidate.providerID === "" && candidate.modelID === "auto") return { ...AUTO_MODEL }
   const providerID = candidate.providerID.trim()
   const modelID = candidate.modelID.trim()
   if (!providerID || !modelID) return undefined
@@ -161,25 +145,6 @@ function uniqueModels(models: readonly AvailableModel[]) {
   })
 }
 
-export function sameModel(a: ModelRef, b: ModelRef) {
+function sameModel(a: ModelRef, b: ModelRef) {
   return a.providerID === b.providerID && a.modelID === b.modelID
-}
-
-/**
- * The model that actually did the work on the latest assistant turn, when it
- * differs from what the composer has selected. The core tags each routed turn
- * with the concrete model on the message itself; comparing against the
- * selection is what surfaces an Auto (or per-task routed) send as "via X".
- * Undefined means nothing routed: no assistant turn yet, or the turn used the
- * selected model.
- */
-export function routedModelOf(
-  messages: readonly { role: string; providerID?: string; modelID?: string }[] | undefined,
-  selected: ModelRef | undefined,
-): ModelRef | undefined {
-  const last = messages?.findLast((message) => message.role === "assistant")
-  if (!last?.providerID || !last.modelID) return undefined
-  const actual = { providerID: last.providerID, modelID: last.modelID }
-  if (selected && sameModel(actual, selected)) return undefined
-  return actual
 }

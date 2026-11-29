@@ -139,12 +139,12 @@ describe.skipIf(isServer)("Account menu navigation", () => {
         expect(account.hasAttribute("data-disabled")).toBe(false)
         expect(account.hasAttribute("aria-haspopup")).toBe(false)
         expect(document.querySelectorAll("[role=menu]")).toHaveLength(1)
-        // The upgrade/manage billing actions were removed with billing, so
-        // their labels must not appear. The i18n keys are gone too, which is
-        // why the removed English copy is pinned here instead of read from
-        // the dictionary.
-        for (const label of ["Upgrade to Pro", "Upgrade to Business", "Manage Billing"])
-          expect(document.body.textContent).not.toContain(label)
+        for (const key of [
+          "desktop.menu.upgradePro",
+          "desktop.menu.upgradeBusiness",
+          "desktop.menu.manageBilling",
+        ] as const)
+          expect(document.body.textContent).not.toContain(en[key])
         account.focus()
         account.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
         await settle()

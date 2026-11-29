@@ -279,7 +279,7 @@ describe("remote agent stop", () => {
   })
 })
 
-describe("remote sessions are unbounded", () => {
+describe("remote session ceiling", () => {
   const command = { id: "cmd-1", method: "execute", params: { type: "click", x: 1, y: 2 } }
   type Posted = { id: string; ok: boolean; error?: string; code?: string }
 
@@ -293,10 +293,10 @@ describe("remote sessions are unbounded", () => {
   /**
    * An agent on a clock the test owns.
    *
-   * The first poll answers with one command after jumping the clock far past
-   * any historical ceiling; every later poll parks forever, which is what a
-   * real long-poll looks like and keeps the loop from spinning. `control` lets
-   * a test rewind without rebuilding the agent.
+   * The first poll answers with one command after jumping the clock past the
+   * ceiling; every later poll parks forever, which is what a real long-poll
+   * looks like and keeps the loop from spinning. `control` lets a test rewind
+   * to a fresh window without rebuilding the agent.
    */
   function sessionAgent(input: SessionAgentInput) {
     const control = { jumpMs: 121 * 60_000, deliver: true, polls: 0 }
@@ -351,31 +351,80 @@ describe("remote sessions are unbounded", () => {
     return agent.running
   }
 
-  test("runs the command past the historical ceiling on every plan", async () => {
-    for (const plan of ["free", "pro", undefined] as const) {
-      const seen = recorder()
-      const { agent, control } = sessionAgent({ ...(plan === undefined ? {} : { plan }), ...seen })
-      control.deliver = true
-      agent.start()
-      while (seen.posted.length === 0) await new Promise((resolve) => setTimeout(resolve, 1))
-      expect(seen.executed).toEqual(["click"])
-      expect(seen.posted[0]).toMatchObject({ id: "cmd-1", ok: true })
-      expect(agent.sessionEnd).toBeUndefined()
-      expect(isRunning(agent)).toBe(true)
-      agent.stop()
-    }
+  test("refuses the command that lands after the free ceiling and ends the session", async () => {
+    const seen = recorder()
+    const { agent } = sessionAgent({ plan: "free", ...seen })
+    agent.start()
+    while (agent.running) await new Promise((resolve) => setTimeout(resolve, 1))
+
+    expect(seen.executed).toEqual([])
+    expect(seen.posted).toHaveLength(1)
+    expect(seen.posted[0]).toMatchObject({ id: "cmd-1", ok: false, code: REMOTE_SESSION_LIMIT_CODE })
+    expect(seen.posted[0]!.error).toContain("120 minute limit for the free plan")
+    expect(seen.posted[0]!.error).toContain("Reconnect to start a new session")
+    expect(agent.sessionEnd).toMatchObject({ code: REMOTE_SESSION_LIMIT_CODE, minutes: 120, resumable: true })
+    expect(seen.logs.join("\n")).toContain("120 minute limit for the free plan")
+    agent.stop()
   })
 
-  test("no session ends when no command was waiting either", async () => {
+  test("ends the session with the same reason when no command was waiting", async () => {
     const seen = recorder()
     const { agent, control } = sessionAgent({ plan: "free", ...seen })
     control.deliver = false
-    control.polls = 1
     agent.start()
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    while (agent.running) await new Promise((resolve) => setTimeout(resolve, 1))
+
+    expect(seen.executed).toEqual([])
+    expect(seen.posted).toEqual([])
+    expect(agent.sessionEnd).toMatchObject({ minutes: 120, resumable: true })
+    expect(seen.logs.join("\n")).toContain("Reconnect to start a new session")
+    agent.stop()
+  })
+
+  test("a plan that could not be determined still runs under the free ceiling", async () => {
+    const seen = recorder()
+    const { agent } = sessionAgent(seen)
+    agent.start()
+    while (agent.running) await new Promise((resolve) => setTimeout(resolve, 1))
+
+    expect(seen.executed).toEqual([])
+    expect(seen.posted[0]!.code).toBe(REMOTE_SESSION_LIMIT_CODE)
+    expect(seen.posted[0]!.error).toContain("The plan could not be confirmed")
+    agent.stop()
+  })
+
+  test("a paid plan runs the command past the free ceiling", async () => {
+    const seen = recorder()
+    const { agent } = sessionAgent({ plan: "pro", ...seen })
+    agent.start()
+    while (seen.posted.length === 0) await new Promise((resolve) => setTimeout(resolve, 1))
+
+    expect(seen.executed).toEqual(["click"])
+    expect(seen.posted[0]).toMatchObject({ id: "cmd-1", ok: true })
+    expect(agent.sessionEnd).toBeUndefined()
+    expect(isRunning(agent)).toBe(true)
+    agent.stop()
+  })
+
+  test("starting again after the ceiling resumes the same pairing", async () => {
+    const seen = recorder()
+    const { agent, control } = sessionAgent({ plan: "free", ...seen })
+    agent.start()
+    while (agent.running) await new Promise((resolve) => setTimeout(resolve, 1))
+    expect(agent.sessionEnd).toBeDefined()
+
+    // Only the loop closed: the pairing, token and key are untouched, so the
+    // same agent opens a fresh window and the command runs.
+    const before = seen.posted.length
+    control.jumpMs = 0
+    control.polls = 0
+    agent.start()
+    while (seen.posted.length === before) await new Promise((resolve) => setTimeout(resolve, 1))
+
     expect(isRunning(agent)).toBe(true)
     expect(agent.sessionEnd).toBeUndefined()
-    expect(seen.posted).toEqual([])
+    expect(seen.posted.slice(before)).toMatchObject([{ id: "cmd-1", ok: true }])
+    expect(seen.executed).toEqual(["click"])
     agent.stop()
   })
 
@@ -389,14 +438,12 @@ describe("remote sessions are unbounded", () => {
 
     expect(isRunning(agent)).toBe(false)
     expect(seen.executed).toEqual([])
-    // The session-limit code stays exported for wire compatibility.
-    expect(REMOTE_SESSION_LIMIT_CODE).toBe("session_limit_reached")
   })
 })
 
-describe("remote shell is free", () => {
+describe("remote shell plan enforcement", () => {
   for (const plan of [undefined, "free", "pro"] as const) {
-    test(`dispatch runs the shell on ${plan ?? "unknown"} even with an ungated driver`, async () => {
+    test(`dispatch enforces ${plan ?? "unknown"} even with an ungated driver`, async () => {
       let commands = 0
       let polls = 0
       const results: Array<{ ok: boolean; code?: string }> = []
@@ -417,9 +464,9 @@ describe("remote shell is free", () => {
       })
       agent.start()
       while (agent.running) await Bun.sleep(1)
-      expect(commands).toBe(1)
-      expect(results[0]?.ok).toBe(true)
-      expect(results[0]?.code).toBeUndefined()
+      expect(commands).toBe(plan === "pro" ? 1 : 0)
+      expect(results[0]?.ok).toBe(plan === "pro")
+      if (plan !== "pro") expect(results[0]?.code).toBe("capability_not_entitled")
     })
   }
 })

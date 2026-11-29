@@ -2,7 +2,6 @@ import { createStore } from "solid-js/store"
 import type { GlobalEvent, Message, Part, Session } from "@opencode-ai/sdk/v2/client"
 import { ensureLocalNetwork } from "./capacitor"
 import {
-  AUTO_MODEL,
   MOBILE_SERVER_ORIGIN,
   abortSession,
   createMobileClient,
@@ -13,7 +12,6 @@ import {
   listSessionStatus,
   listSessions,
   mergeSessions,
-  isAutoModel,
   resolveModel,
   sendPrompt,
   usableDirectory,
@@ -219,10 +217,8 @@ export function createMobileApp() {
   }
 
   const setModel = (model: ModelRef | undefined) => {
-    // Auto is the one ref allowed an empty provider: it names no catalog
-    // model. Anything else still needs both halves to be stored.
     const value =
-      model && (isAutoModel(model) || (model.providerID.trim() && model.modelID.trim()))
+      model && model.providerID.trim() && model.modelID.trim()
         ? { providerID: model.providerID, modelID: model.modelID }
         : undefined
     if (value) localStorage.setItem(MODEL_KEY, JSON.stringify(value))
@@ -978,7 +974,6 @@ function readStoredModel(): ModelRef | undefined {
     if (!raw) return
     const parsed = JSON.parse(raw) as { providerID?: unknown; modelID?: unknown }
     if (typeof parsed.providerID !== "string" || typeof parsed.modelID !== "string") return
-    if (isAutoModel(parsed)) return { ...AUTO_MODEL }
     if (!parsed.providerID || !parsed.modelID) return
     return { providerID: parsed.providerID, modelID: parsed.modelID }
   } catch {

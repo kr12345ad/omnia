@@ -64,9 +64,9 @@ window.addEventListener("omnia:app-resume", () => {
 
 ## Deep links
 
-The manifest accepts relay-per-QR pairing links (no cloud default):
+The manifest accepts:
 
-- `https://<relay>/pair/*`
+- `https://omnia.openfoodpantry.org/pair/*`
 - `omnia://pair/*`
 
 `installDeepLinks()` dispatches `omnia:deep-link` on `window`:

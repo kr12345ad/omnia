@@ -108,6 +108,13 @@ export const dict = {
   "desktop.picker.error.notSelected": "Файлът не е избран от инструмента за избор",
   "desktop.picker.error.sizeLimit": "Избраните прикачени файлове надхвърлят ограничението от {{limit}} MB",
   "desktop.menu.plan": "План: {{plan}}",
+  "desktop.menu.upgradePro": "Надграждане до Pro",
+  "desktop.menu.upgradeBusiness": "Надграждане до Business",
+  "desktop.menu.manageBilling": "Управление на плащанията",
+  "desktop.billing.title": "Плащания",
+  "desktop.billing.notConfigured": "Плащането не е конфигурирано на този сървър.",
+  "desktop.billing.signedOut": "Влезте в Omnia, за да видите плана си и да надградите.",
+  "desktop.billing.unreachable": "Omnia не можа да се свърже със сървъра, за да провери плана ви.",
   "command.category.suggested": "Предложено",
   "command.category.view": "Преглед",
   "command.category.project": "Проект",
@@ -306,9 +313,6 @@ export const dict = {
   "provider.disconnect.toast.disconnected.description": "{{provider}} модели вече не са налични.",
   "model.tag.free": "безплатно",
   "model.tag.latest": "Последни",
-  "model.auto.name": "Auto", // TODO(i18n): needs a native review
-  "model.auto.description": "Pick the right model per task", // TODO(i18n): needs a native review
-  "model.auto.via": "via {{model}}", // TODO(i18n): needs a native review
   "model.provider.anthropic": "Anthropic",
   "model.provider.openai": "OpenAI",
   "model.provider.google": "Google",

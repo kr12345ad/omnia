@@ -8,7 +8,7 @@
 //
 // The secret is read from the environment and never accepted from a caller.
 import { createHmac, timingSafeEqual } from "node:crypto"
-import type { PlanId } from "./plans.js"
+import { isPlanId, type PlanId } from "./plans.js"
 
 /** Stripe's own default. Anything older is a replay. */
 export const SIGNATURE_TOLERANCE_SECONDS = 300
@@ -174,8 +174,8 @@ export type SubscriptionStatus =
 export const REFUNDED: SubscriptionStatus = "refunded"
 
 /**
- * States that used to entitle a customer. Kept for compatibility; `entitles`
- * now always returns true because there are no paid plans.
+ * States that still entitle the customer. `past_due` is a grace period, and
+ * `refunded` is missing on purpose.
  */
 const ENTITLING: ReadonlySet<string> = new Set(["active", "trialing", "past_due"])
 
@@ -325,13 +325,14 @@ function normalizeStatus(status: string): SubscriptionStatus {
   }
 }
 
-export function entitles(_status: SubscriptionStatus): boolean {
-  return true
+export function entitles(status: SubscriptionStatus): boolean {
+  return ENTITLING.has(status)
 }
 
-/** Maps a Stripe price id onto a plan. Everything is free, so every price maps to free. */
-export function planForPrice(_priceId: string, _prices: Readonly<Record<string, PlanId>>): PlanId | undefined {
-  return "free"
+/** Maps a Stripe price id onto a plan. An unknown price grants nothing. */
+export function planForPrice(priceId: string, prices: Readonly<Record<string, PlanId>>): PlanId | undefined {
+  const plan = prices[priceId]
+  return isPlanId(plan) ? plan : undefined
 }
 
 /**

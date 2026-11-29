@@ -12,20 +12,18 @@ export function SessionErrorCard(props: { error: string; userMessageID: string }
   const language = useLanguage()
   const local = useLocal()
   const { params } = useSessionKey()
-  const details = createMemo(() => {
-    const auto = local.model.isAuto?.() === true
-    const current = local.model.current()
-    return [
+  const details = createMemo(() =>
+    [
       language.t("ops.settings.recovery.details.session", { id: params.id ?? language.t("common.unknown") }),
       language.t("ops.settings.recovery.details.message", { id: props.userMessageID }),
       language.t("ops.settings.recovery.details.model", {
-        provider: auto ? language.t("model.auto.name") : (current?.provider.name ?? language.t("common.unknown")),
-        model: auto ? "auto" : (current?.name ?? language.t("common.unknown")),
+        provider: local.model.current()?.provider.name ?? language.t("common.unknown"),
+        model: local.model.current()?.name ?? language.t("common.unknown"),
       }),
       "",
       props.error,
-    ].join("\n")
-  })
+    ].join("\n"),
+  )
   const recovery = useTurnRecovery({ userMessageID: () => props.userMessageID, details })
 
   return (

@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js"
-import { AUTO_MODEL, isAutoModel, type ModelChoice } from "../api"
+import type { ModelChoice } from "../api"
 import { Icon } from "../components/icons"
 import { Sheet } from "../components/ui"
 import { friendlyError } from "./chat/errors"
@@ -49,27 +49,9 @@ export function ModelPicker(props: ModelPickerProps) {
   const selected = (model: ModelChoice) =>
     props.app.store.model?.providerID === model.providerID && props.app.store.model?.modelID === model.modelID
 
-  // Auto names no catalog model, so it gets its own pinned row. Selecting it
-  // stores the shared `auto` wire value; the router picks the model per task.
-  const autoActive = () => isAutoModel(props.app.store.model)
-  const showAuto = () => {
-    const value = query().trim().toLowerCase()
-    return value === "" || "auto".includes(value)
-  }
-  const chooseAuto = () => {
-    try {
-      props.app.setModel({ ...AUTO_MODEL })
-      rememberRecentModel({ ...AUTO_MODEL })
-      setLocalError(undefined)
-      props.onClose()
-    } catch (cause) {
-      setLocalError(friendlyError(cause))
-    }
-  }
-
   const selectedFallback = createMemo(() => {
     const model = props.app.store.model
-    if (!model || isAutoModel(model)) return
+    if (!model) return
     const known = props.app.store.models.some(
       (entry) => entry.providerID === model.providerID && entry.modelID === model.modelID,
     )
@@ -99,16 +81,6 @@ export function ModelPicker(props: ModelPickerProps) {
       props.app.store.models.map((model) => [`${model.providerID}\n${model.modelID}`, model]),
     )
     const out: ModelChoice[] = []
-    // A remembered Auto choice is not in the catalog, so it gets its own
-    // recent entry rather than matching the known map.
-    if (!autoActive() && readRecentModels().some((ref) => isAutoModel(ref))) {
-      out.push({
-        providerID: AUTO_MODEL.providerID,
-        providerName: "",
-        modelID: AUTO_MODEL.modelID,
-        modelName: "Auto",
-      })
-    }
     for (const ref of readRecentModels()) {
       const match = known.get(`${ref.providerID}\n${ref.modelID}`)
       if (match && !selected(match)) out.push(match)
@@ -153,26 +125,6 @@ export function ModelPicker(props: ModelPickerProps) {
           <div class="chat-model-error" role="alert">
             {localError()}
           </div>
-        </Show>
-
-        <Show when={showAuto()}>
-          <section class="chat-model-group">
-            <div class="m-list">
-              <button
-                type="button"
-                class="m-row chat-model-row"
-                aria-current={autoActive() ? "true" : undefined}
-                onClick={chooseAuto}
-              >
-                <span class="m-row-label">Auto — pick the right model per task</span>
-                <Show when={autoActive()}>
-                  <span class="chat-model-check">
-                    <Icon name="check" size={20} />
-                  </span>
-                </Show>
-              </button>
-            </div>
-          </section>
         </Show>
 
         <Show when={selectedFallback()}>

@@ -123,7 +123,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/kr12345ad/omnia"
+    "url": "https://github.com/anomalyco/opencode"
   },
   "license": "MIT",
   "prettier": {
@@ -167,8 +167,6 @@
     "@ai-sdk/groq@3.0.31": "patches/@ai-sdk%2Fgroq@3.0.31.patch",
     "@ai-sdk/anthropic@3.0.111": "patches/@ai-sdk%2Fanthropic@3.0.111.patch",
     "@ai-sdk/amazon-bedrock@4.0.166": "patches/@ai-sdk%2Famazon-bedrock@4.0.166.patch",
-    "@ai-sdk/openai@3.0.88": "patches/@ai-sdk%2Fopenai@3.0.88.patch",
-    "@opentunnel/client@0.6.2": "patches/@opentunnel%2Fclient@0.6.2.patch",
-    "@opentunnel/protocol@0.6.2": "patches/@opentunnel%2Fprotocol@0.6.2.patch"
+    "@ai-sdk/openai@3.0.88": "patches/@ai-sdk%2Fopenai@3.0.88.patch"
   }
 }

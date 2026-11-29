@@ -1,12 +1,12 @@
 # web + desktop packages
-packages/app/      @kr12345ad
-packages/desktop/  @kr12345ad
+packages/app/      @Hona @Brendonovich
+packages/desktop/  @Hona @Brendonovich
 
 # Security-sensitive runtime, authentication, and deployment changes
-packages/omnia/                 @kr12345ad
-packages/opencode/src/server/   @kr12345ad
-packages/opencode/src/auth/     @kr12345ad
-packages/opencode/src/cli/      @kr12345ad
-packages/core/src/              @kr12345ad
-infra/                         @kr12345ad
-.github/workflows/              @kr12345ad
+packages/omnia/                 @Hona @Brendonovich
+packages/opencode/src/server/   @Hona @Brendonovich
+packages/opencode/src/auth/     @Hona @Brendonovich
+packages/opencode/src/cli/      @Hona @Brendonovich
+packages/core/src/              @Hona @Brendonovich
+infra/                         @Hona @Brendonovich
+.github/workflows/              @Hona @Brendonovich

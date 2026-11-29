@@ -325,7 +325,14 @@ export const DESKTOP_NATIVE_ENGLISH = {
   // a key shifts every menu string after it.
   "desktop.menu.account": "Account",
   "desktop.menu.plan": "Plan: {{plan}}",
+  "desktop.menu.upgradePro": "Upgrade to Pro",
+  "desktop.menu.upgradeBusiness": "Upgrade to Business",
+  "desktop.menu.manageBilling": "Manage Billing",
 
+  "desktop.billing.title": "Billing",
+  "desktop.billing.notConfigured": "Billing is not configured on this server.",
+  "desktop.billing.signedOut": "Sign in to Omnia to see your plan and upgrade.",
+  "desktop.billing.unreachable": "Omnia could not reach the server to check your plan.",
 
   "desktop.tray.show": "Show Omnia",
   "desktop.tray.quit": "Quit Omnia",

@@ -7,7 +7,6 @@ import { useSDK } from "@/context/sdk"
 import { useSync } from "@/context/sync"
 import { useProviders } from "@/hooks/use-providers"
 import { resolveDefaultModel } from "@/hooks/provider-catalog"
-import { isAutoModel } from "@/utils/model-routing"
 
 export function createPromptModelSelection(input: { agent: () => { model?: ModelKey; variant?: string } | undefined }) {
   const sdk = useSDK()
@@ -59,7 +58,6 @@ export function createPromptModelSelection(input: { agent: () => { model?: Model
     recent: recentModels,
     list: models.list,
     explicit: () => explicit || prompt.model.current() !== undefined,
-    isAuto: () => isAutoModel(prompt.model.current()),
     cycle(direction: 1 | -1) {
       const items = recentModels()
       const item = current()
@@ -75,8 +73,7 @@ export function createPromptModelSelection(input: { agent: () => { model?: Model
         batch(() => {
           prompt.model.set(item ? { ...item, variant: prompt.model.current()?.variant } : undefined)
           if (!item) return
-          // Auto names no catalog model, so there is nothing to pin visible.
-          if (!isAutoModel(item)) models.setVisibility(item, true)
+          models.setVisibility(item, true)
           if (options?.recent) models.recent.push(item)
         }),
       )

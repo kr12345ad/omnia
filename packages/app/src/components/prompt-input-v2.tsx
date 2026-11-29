@@ -20,8 +20,7 @@ import {
   PromptVoiceCancelButton,
 } from "@/components/prompt-input/voice-input"
 import { useEnterprise } from "@/context/enterprise"
-import { useModels } from "@/context/models"
-import { AUTO_MODEL, routedModelOf } from "@/utils/model-routing"
+import { useEntitlement, useEntitlementDecision } from "@/context/entitlement"
 import { selectionFromLines, type SelectedLineRange, useFile } from "@/context/file"
 import { useComments } from "@/context/comments"
 import { useCommand } from "@/context/command"
@@ -39,6 +38,7 @@ import { showToast } from "@/utils/toast"
 import { ComposerOpsIndicator } from "@/components/composer-ops-indicator"
 import {
   PromptInputV2,
+  type PromptInputV2Paywalls,
   type PromptInputV2Suggestion,
 } from "@opencode-ai/session-ui/v2/prompt-input"
 import {
@@ -58,7 +58,6 @@ export type PromptInputV2ComposerController = PromptInputV2Interaction & {
   readonly model: PromptInputProps["controls"]["model"]
   handleComposerKeyDown: (event: KeyboardEvent) => void
   intentHint: () => string | undefined
-  sessionID: () => string | undefined
 }
 
 export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
@@ -66,30 +65,10 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
   const command = useCommand()
   const language = useLanguage()
   const enterprise = useEnterprise()
-  const models = useModels()
-  const sync = useSync()
+  const entitlement = useEntitlement()
+  const vision = useEntitlementDecision("cloud_vision")
   const shellMode = () => props.controller.state.mode === "shell"
   let shell: HTMLDivElement | undefined
-
-  const autoSelected = () => props.controller.model.selection.isAuto?.() === true
-  // Which model actually did the work on the latest turn. The core tags each
-  // routed turn with the concrete model on the message; when it differs from
-  // the selection (Auto, or a per-task routed send) the pill says "via X".
-  const routedLabel = createMemo(() => {
-    const id = props.controller.sessionID()
-    const messages = id ? sync().data.message[id] : undefined
-    const current = props.controller.model.selection.current()
-    const selected = autoSelected()
-      ? { ...AUTO_MODEL }
-      : current
-        ? { providerID: current.provider.id, modelID: current.id }
-        : undefined
-    const routed = routedModelOf(messages, selected)
-    if (!routed) return undefined
-    const found = models.find(routed)
-    const name = found ? `${found.provider.name} · ${found.name}` : `${routed.providerID}/${routed.modelID}`
-    return language.t("model.auto.via", { model: name })
-  })
 
   const voice = createPromptVoiceInput({
     parts: () => props.controller.parts(),
@@ -117,15 +96,39 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
     onCleanup(() => shell?.removeEventListener("keydown", keydown, true))
   })
 
+  // Asked only once the user has reached for a shell, so mounting a composer
+  // never spends a billing read on a capability nobody asked about.
+  createEffect(() => {
+    if (!shellMode()) return
+    void entitlement.check("remote_shell")
+  })
+
+  const paywalls: PromptInputV2Paywalls = {
+    // Withholding a decision is how `Paywall` renders nothing, so a notice the
+    // user closed and one nobody asked for are the same absence rather than two
+    // ways for a notice to be half-drawn.
+    get cloudVision() {
+      return entitlement.dismissed("cloud_vision") ? undefined : vision()
+    },
+    get remoteShell() {
+      return entitlement.dismissed("remote_shell") ? undefined : entitlement.decision("remote_shell")
+    },
+    get offer() {
+      return entitlement.offer()
+    },
+    onDismiss: (capability) => entitlement.dismiss(capability),
+  }
+
   return (
     <div ref={(element) => (shell = element)} class="flex flex-col gap-3">
       <PromptInputV2
         controller={props.controller}
         borderUnderlay={props.borderUnderlay}
         class={props.class}
+        paywalls={paywalls}
         attachHidden={!enterprise.feature("fileAttachments")}
         shellHidden={enterprise.permission("bash") === "deny"}
-        variantControlVisible={!props.controller.model.loading && !autoSelected()}
+        variantControlVisible={!props.controller.model.loading}
         attachKeybind={command.keybindParts("file.attach")}
         attachShortcut={command.keybind("file.attach")}
         voiceControl={voice.supported() && !shellMode() ? <PromptInputVoiceButton voice={voice} /> : undefined}
@@ -145,13 +148,8 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
             title={language.t("command.model.choose")}
             keybind={command.keybindParts("model.choose")}
             model={props.controller.model.selection}
-            providerID={autoSelected() ? undefined : props.controller.model.selection.current()?.provider?.id}
-            modelName={
-              autoSelected()
-                ? language.t("model.auto.name")
-                : (props.controller.model.selection.current()?.name ?? language.t("dialog.model.select.title"))
-            }
-            via={routedLabel()}
+            providerID={props.controller.model.selection.current()?.provider?.id}
+            modelName={props.controller.model.selection.current()?.name ?? language.t("dialog.model.select.title")}
             onClose={props.controller.restoreFocus}
             onUnpaidClick={() =>
               dialog.show(() => <DialogSelectModelUnpaidV2 model={props.controller.model.selection} />)
@@ -519,7 +517,7 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
     setIntent(next)
     void submission.handleSubmit(new Event("submit")).finally(() => setIntent(undefined))
   }
-  Object.assign(controller, { handleComposerKeyDown, sessionID: () => props.controls.session.id })
+  Object.assign(controller, { handleComposerKeyDown })
 
   command.register("prompt-input", () => [
     {
@@ -587,7 +585,6 @@ function PromptInputV2ModelControl(props: {
   model: PromptInputV2ComposerController["model"]["selection"]
   providerID?: string
   modelName: string
-  via?: string
   onClose: () => void
   onUnpaidClick: () => void
 }) {
@@ -604,9 +601,6 @@ function PromptInputV2ModelControl(props: {
         )}
       </Show>
       <span class="truncate leading-4">{props.modelName}</span>
-      <Show when={props.via}>
-        {(via) => <span class="shrink-0 text-[11px] font-[440] text-v2-text-text-muted">{via()}</span>}
-      </Show>
       <span class="-ml-0.5 -mr-1 flex shrink-0">
         <Icon name="chevron-down" />
       </span>

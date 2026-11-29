@@ -3,6 +3,7 @@ import { Icon } from "@opencode-ai/ui/icon"
 import { Icon as IconV2 } from "@opencode-ai/ui/v2/icon"
 import { Tooltip } from "@opencode-ai/ui/tooltip"
 import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
+import type { PaywallDecision, PaywallOffer } from "@opencode-ai/ui/paywall"
 import { AttachmentCardV2 } from "@opencode-ai/session-ui/v2/attachment-card-v2"
 import { CommentCardV2 } from "@opencode-ai/session-ui/v2/comment-card-v2"
 import { typeLabel } from "@opencode-ai/session-ui/message-file"
@@ -22,6 +23,23 @@ type PromptImageAttachmentsProps = {
   commentActive?: (item: PromptCommentItem) => boolean
   onOpenComment?: (item: PromptCommentItem) => void
   onRemoveComment?: (item: PromptCommentItem) => void
+  /**
+   * NOT metered, so nothing here draws a notice.
+   *
+   * An attached screenshot is sent to the account's own model, so attaching one
+   * costs nothing and is never gated. Rendering `cloud_vision` here was charging
+   * for a free action: the capability is refused on the vision-model fallback in
+   * the computer-use path, which a pasted screenshot never enters.
+   *
+   * These props are kept only because the composer still supplies them. The
+   * `cloud_vision` refusal belongs on the computer-use result it comes from
+   * (`errorCode: "capability_required"`, `metadata.capability: "cloud_vision"`)
+   * in `session-ui`'s `computer_visual` tool renderer, which reads the decision
+   * from the same entitlement snapshot rather than from this component.
+   */
+  vision?: PaywallDecision
+  visionOffer?: PaywallOffer
+  onDismissVision?: () => void
 }
 
 const fallbackClass = "size-16 rounded-md bg-surface-base flex items-center justify-center border border-border-base"

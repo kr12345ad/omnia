@@ -1,14 +1,11 @@
 /**
- * Re-forks the app's sidecar when the control-plane credential changes.
+ * Re-forks the app's sidecar when the control-plane session changes.
  *
- * The sidecar forks with its credentials in its environment (see
- * `createSidecarEnv`), and the Omnia computer tools only register while the
- * forked values match the current ones. Nothing re-reads them afterwards, so
- * a credential change that lands after the app had already started leaves
- * `switch_computer` and every other computer tool off the agent's tool list
- * for the rest of the launch, in every session mode. Unsigned the credential
- * is the per-launch operator credential, which is stable, so staying unsigned
- * never re-forks.
+ * The sidecar forks with the control-plane credentials in its environment (see
+ * `createSidecarEnv`), and the Omnia computer tools only register while both are
+ * present. Nothing re-reads them afterwards, so a sign-in that landed after the
+ * app had already started left `switch_computer` and every other computer tool
+ * off the agent's tool list for the rest of the launch, in every session mode.
  *
  * The fingerprint this watch remembers is the one the running sidecar was forked
  * with, and it only advances once a restart has succeeded, so a restart that
