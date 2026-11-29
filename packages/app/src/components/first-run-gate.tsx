@@ -21,7 +21,8 @@ import { GITHUB_AUTH_CHANGED_EVENT, SignInOptions } from "./github-auth"
 export function FirstRunGate(props: ParentProps) {
   const platform = usePlatform()
   const auth = platform.auth
-  if (auth === undefined) return <>{props.children}</>
+  // No enterprise identity, no gate: the app opens without an account.
+  if (auth?.enterprise === undefined) return <>{props.children}</>
 
   const [error, setError] = createSignal<unknown>()
   const [status, { refetch, mutate }] = createResource(async () => {
@@ -43,11 +44,6 @@ export function FirstRunGate(props: ParentProps) {
   // The profile is packaged with the installer, so it is available before the
   // first sign-in and does not depend on the network.
   const [profile] = createResource(async () => auth.enterprise?.profile().catch(() => undefined))
-
-  // No tenant identity, no gate: public builds open without an account. A
-  // packaged profile arriving late still takes over the screen when it
-  // resolves, so tenants stay fail-closed.
-  if (!managed && profile() === undefined) return <>{props.children}</>
 
   const refresh = () => void refetch()
   onMount(() => window.addEventListener(GITHUB_AUTH_CHANGED_EVENT, refresh))
