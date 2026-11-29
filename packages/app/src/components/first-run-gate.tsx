@@ -21,8 +21,7 @@ import { GITHUB_AUTH_CHANGED_EVENT, SignInOptions } from "./github-auth"
 export function FirstRunGate(props: ParentProps) {
   const platform = usePlatform()
   const auth = platform.auth
-  // No enterprise identity, no gate: the app opens without an account.
-  if (auth?.enterprise === undefined) return <>{props.children}</>
+  if (auth === undefined) return <>{props.children}</>
 
   const [error, setError] = createSignal<unknown>()
   const [status, { refetch, mutate }] = createResource(async () => {

@@ -1749,6 +1749,14 @@ export const dict = {
   "ui.onboarding.projectBody":
     "Omnia works inside project folders. Create a default one now, or skip and open any folder later.",
   "ui.onboarding.createProject": "Create default project",
+  "ui.github.signInTitle": "Sign in to Omnia",
+  "ui.github.signInDescription": "Use your GitHub or Google account to sign in or create an account.",
+  "ui.github.continue": "Continue with GitHub",
+  "ui.github.waiting": "Waiting for GitHub...",
+  "ui.github.retry": "Try again",
+  "ui.github.error": "GitHub sign-in failed. Try again.",
+  "ui.google.continue": "Continue with Google",
+  "ui.google.waiting": "Waiting for Google...",
   "mobile.pair.title": "Connect to your computer",
   "mobile.pair.description":
     "Open Omnia on your desktop, choose Connect phone, and scan the QR code. Sessions, files, and tools stay on the desktop and stream over WebRTC.",
